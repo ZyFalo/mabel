@@ -4,9 +4,21 @@ import userEvent from '@testing-library/user-event'
 import { renderEnRuta } from '../../test/render'
 // `?raw` trae el archivo como texto, como en `tokens-de-color.test.ts`.
 import fuenteOnboarding from '../Onboarding.tsx?raw'
-import fuenteAjustes from '../Settings.tsx?raw'
+import fuenteDelDialogo from '../../components/settings/Settings.tsx?raw'
+import fuenteDePrivacidad from '../../components/settings/PrivacidadSection.tsx?raw'
+import fuenteDeVoz from '../../components/settings/VoiceSection.tsx?raw'
+import fuenteDeCuenta from '../../components/settings/CuentaSection.tsx?raw'
+import fuenteDeDatos from '../../components/settings/ArcoSection.tsx?raw'
 import fuenteInicio from '../Home.tsx?raw'
 import cssFuente from '../../index.css?raw'
+
+const fuenteAjustes = [
+  fuenteDelDialogo,
+  fuenteDePrivacidad,
+  fuenteDeVoz,
+  fuenteDeCuenta,
+  fuenteDeDatos,
+].join('\n')
 
 /**
  * El check-in deja la acción a la vista (P03 del lote de D1, aprobada por el

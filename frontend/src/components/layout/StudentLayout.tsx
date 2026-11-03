@@ -4,7 +4,8 @@ import { Menu } from 'lucide-react'
 import StudentSidebarV3 from './StudentSidebarV3'
 import SosPanel from '../sos/SosPanel'
 import { useChatStore } from '../../stores/chatStore'
-import Settings, { type TabId as SettingsTabId } from '../../pages/Settings'
+import Settings from '../settings/Settings'
+import type { TabId as SettingsTabId } from '../../types/studentOutlet'
 import { useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts'
 // NOTE: previously imported `useChatStore` and `useToastStore` to create a
 // session synchronously on "Nueva sesión" click. That eager-create flow was

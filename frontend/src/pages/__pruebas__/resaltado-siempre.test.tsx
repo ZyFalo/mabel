@@ -6,7 +6,7 @@ import apiClient from '../../api/client'
 import { useChatStore } from '../../stores/chatStore'
 import { usePreferencesStore, type PreferencesData } from '../../stores/preferencesStore'
 import Onboarding from '../Onboarding'
-import Settings from '../Settings'
+import Settings from '../../components/settings/Settings'
 
 /**
  * Las preferencias a medias, fuera (decisiones 25 y 49 del PO, cambio

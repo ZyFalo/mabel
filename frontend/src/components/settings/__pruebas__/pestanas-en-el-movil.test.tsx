@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 
-import Settings from '../../../pages/Settings'
+import Settings from '../Settings'
 import { useAuthStore } from '../../../stores/authStore'
 import { usePreferencesStore, type PreferencesData } from '../../../stores/preferencesStore'
 // `?raw` trae la hoja como texto, como en `tokens-de-color.test.ts`.

@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { crearEnunciado, elegirVoz } from '../vozDeMabel'
 import useTts from '../../hooks/useTts'
-import Settings from '../../pages/Settings'
+import Settings from '../../components/settings/Settings'
 import { usePreferencesStore } from '../../stores/preferencesStore'
 
 /**

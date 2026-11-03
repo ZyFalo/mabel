@@ -163,7 +163,7 @@
 ### #15 — Settings / Preferencias
 - **Estado**: **MODAL GLOBAL**, no ruta. `/settings` redirige a `/home`.
 - **Apertura**: vía `useOutletContext<{ openSettings: (tab?) => void }>().openSettings('privacy' | 'voice' | 'account' | 'data')`.
-- **Archivo de orquestación**: `frontend/src/pages/Settings.tsx` (montado como Outlet context por `StudentLayout`).
+- **Archivo de orquestación**: `frontend/src/components/settings/Settings.tsx` (lo monta `StudentLayout`; no es una ruta, y por eso salió de `pages/` el 2026-11-03).
 - **Primitivos**: `components/settings/primitives/{Input, PrimaryButton, SecondaryButton, SectionHeader, SettingsGroup, SettingsRow, Interruptor, SettingsNavItem}.tsx` (2026-10-17: fuera `SaveBar`, `SettingsField` y `Toggle`, que solo usaba la sección de Accesibilidad retirada).
 - **Tabs reales (4, no 5)**:
   1. **Privacidad** — `save_history`, `checkin_enabled`, `ConfirmHideHistoryModal`.

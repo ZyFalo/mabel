@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 
-import Settings from '../../../pages/Settings'
+import Settings from '../Settings'
 import ArcoExportModal from '../ArcoExportModal'
 import ConfirmHideHistoryModal from '../ConfirmHideHistoryModal'
 import apiClient from '../../../api/client'

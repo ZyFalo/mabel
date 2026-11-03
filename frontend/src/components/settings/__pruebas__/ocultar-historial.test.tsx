@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 
 import ConfirmHideHistoryModal from '../ConfirmHideHistoryModal'
-import Settings from '../../../pages/Settings'
+import Settings from '../Settings'
 import apiClient from '../../../api/client'
 import { useAuthStore } from '../../../stores/authStore'
 import { usePreferencesStore, type PreferencesData } from '../../../stores/preferencesStore'
@@ -15,7 +15,22 @@ import {
 } from '../../../constants/textosDelHistorial'
 // `?raw` trae el archivo como texto, como en `tokens-de-color.test.ts`.
 import fuenteOnboarding from '../../../pages/Onboarding.tsx?raw'
-import fuenteAjustes from '../../../pages/Settings.tsx?raw'
+import fuenteDelDialogo from '../Settings.tsx?raw'
+import fuenteDePrivacidad from '../PrivacidadSection.tsx?raw'
+import fuenteDeVoz from '../VoiceSection.tsx?raw'
+import fuenteDeCuenta from '../CuentaSection.tsx?raw'
+import fuenteDeDatos from '../ArcoSection.tsx?raw'
+import fuenteDelHistorial from '../../../hooks/useHistorialYAlcance.ts?raw'
+
+// Ajustes ya no es un solo archivo: el diálogo, sus cuatro secciones y el hook del historial.
+const fuenteAjustes = [
+  fuenteDelDialogo,
+  fuenteDePrivacidad,
+  fuenteDeVoz,
+  fuenteDeCuenta,
+  fuenteDeDatos,
+  fuenteDelHistorial,
+].join('\n')
 
 /**
  * Apagar «Guardar historial»: el diálogo dice lo que hará el servidor (P06 del

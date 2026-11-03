@@ -25,7 +25,7 @@ import UserMenu from './UserMenu'
 import SessionSearchModal from '../chat/SessionSearchModal'
 import ConfirmDeleteSessionModal from '../chat/ConfirmDeleteSessionModal'
 import apiClient from '../../api/client'
-import type { TabId as SettingsTabId } from '../../pages/Settings'
+import type { TabId as SettingsTabId } from '../../types/studentOutlet'
 import Scrollable from '../ui/Scrollable'
 
 interface StudentSidebarV3Props {

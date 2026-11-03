@@ -143,7 +143,7 @@ describe('Vistas de sesión', () => {
   })
 
   it('Ajustes no tiene violaciones de accesibilidad', async () => {
-    const { default: Settings } = await import('../Settings')
+    const { default: Settings } = await import('../../components/settings/Settings')
     const { container } = renderEnRuta(<Settings open onClose={vi.fn()} />, { ruta: '/home' })
     await esperar()
     await esperar()

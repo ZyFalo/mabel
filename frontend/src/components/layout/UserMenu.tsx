@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { Database, LogOut, Settings as SettingsIcon, Shield, User, Volume2 } from 'lucide-react'
 import { useAuthStore } from '../../stores/authStore'
 import ConfirmModal from '../ui/ConfirmModal'
-import type { TabId } from '../../pages/Settings'
+import type { TabId } from '../../types/studentOutlet'
 
 interface UserMenuProps {
   open: boolean

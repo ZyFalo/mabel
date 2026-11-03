@@ -392,7 +392,7 @@ const EXCEPCIONES: Excepcion[] = [
     motivo: 'el separador de la miga de pan: un glifo decorativo entre dos enlaces',
   },
   {
-    archivo: 'pages/Settings.tsx',
+    archivo: 'components/settings/Settings.tsx',
     fragmento: '}}>/</span>',
     tipo: 'icono',
     motivo: 'el separador de la miga de pan: un glifo decorativo entre dos textos',

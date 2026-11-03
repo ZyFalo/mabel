@@ -55,3 +55,4 @@ docs/FASE_9_AVATAR_3D_SPEC.md | frontend/src/components/avatar3d/AvatarCanvas.ts
 docs/LOCAL_DEV_SETUP.md | .vscode/settings.json | No se versiona a propósito, para no imponer configuración personal; el documento lo dice.
 docs/MODEL_TRAINING.md | scripts/verify_external_docs.py | Propuesta futura del índice de documentos externos, sin implementar.
 docs/PLAN_DE_MITIGACION_2026-09-24.md | settings/primitives/Card.tsx | Componente muerto retirado el 2026-09-27 en `limpieza-previa` (MUE2-03); la fila del plan lo cuenta.
+docs/AUDITORIA_MANUALES_2026-05-24.md | frontend/src/pages/Settings.tsx | Auditoría histórica del 2026-05-24: dice dónde estaba el archivo entonces. Hoy es components/settings/Settings.tsx (2026-11-03, cambio `archivos-grandes`, A-10).

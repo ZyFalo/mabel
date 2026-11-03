@@ -37,7 +37,7 @@ Este documento es la **versión ejecutiva** del avatar 3D para Fase 9: qué falt
 **Modificaciones**:
 - `frontend/package.json` — añadir `@react-three/fiber`, `@react-three/drei`, `three`, `@pixiv/three-vrm`.
 - `frontend/src/stores/chatStore.ts` — flag `avatarMode: '2d' | '3d'`.
-- `frontend/src/pages/Settings.tsx` — toggle "Preferir avatar 3D" (persistido en `preferences.preferred_chat_mode`).
+- `frontend/src/components/settings/VoiceSection.tsx` — toggle "Preferir avatar 3D" (persistido en `preferences.preferred_chat_mode`).
 
 ### 2.2 Cambios en backend
 **Ninguno necesario.** La BD ya tiene `preferences.preferred_chat_mode` y `sessions.avatar_used` desde el initial migration. El TTS corre en el navegador (`speechSynthesis`, D-23); no hay endpoint de audio. El frontend hace todo el lip sync local con Web Audio API — cero load en el backend.

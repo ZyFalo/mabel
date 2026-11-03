@@ -802,6 +802,9 @@ Constantes compartidas (`CHART_PALETTE`, `CHART_AXIS_STROKE`, `CHART_GRID_STROKE
 
 ### Settings overlay (`components/settings/` + `primitives/`)
 
+#### `Settings.tsx` y sus cuatro pestañas (2026-11-03, cambio `archivos-grandes`, A-10)
+El diálogo de Ajustes no es una ruta (`/settings` redirige a `/home`): lo abre `StudentLayout` con `openSettings(tab?)`. Vivía en la carpeta `pages/` con sus cuatro pestañas dentro (1 174 líneas); ahora `Settings.tsx` es el marco —estado de los interruptores, guardado automático, trampa de foco, Escape y sub-modales— y cada pestaña es un archivo hermano: `PrivacidadSection.tsx`, `VoiceSection.tsx`, `CuentaSection.tsx` y `ArcoSection.tsx`, más `CloseButton.tsx`. Tres hooks de `hooks/` sacan lo que tenía un recorrido propio: `useHistorialYAlcance` (el interruptor «Guardar historial», el diálogo de confirmación y el alcance del consentimiento que lee), `useVistaPreviaDeLaVoz` («Probar voz») y `useDesplazamientoDeAvisos` (aparta los avisos de la tira de pestañas en móvil). Nada de lo que se ve cambió.
+
 #### `ChangePasswordModal.tsx`
 Modal con campos current/new/confirm y las reglas a la vista (`PasswordRules`: las cuatro del backend —8+ chars, mayúscula, dígito, símbolo— más «Distinta de tu contraseña actual», propia de este diálogo). Toast + `useAuthStore` no se desloguea (cambio in-place). Lo montan `Settings`, para el estudiante, y `AdminLayout`, para el personal (2026-10-13).
 
@@ -1539,7 +1542,7 @@ interface StudentOutletContext {
   openSettings: (tab?: TabId) => void
 }
 ```
-Tipo para `useOutletContext<StudentOutletContext>()` desde cualquier page bajo `StudentLayout`. `TabId = 'privacy' | 'accessibility' | 'voice' | 'account' | 'arco'` viene de `pages/Settings`.
+Tipo para `useOutletContext<StudentOutletContext>()` desde cualquier page bajo `StudentLayout`. `TabId = 'privacy' | 'voice' | 'account' | 'arco'` se declara en este mismo archivo (hasta el 2026-11-03 salía del archivo del diálogo, que estaba en `pages/`, y la barra lateral, el menú de la cuenta y el contexto importaban de una página; `paginas-son-rutas.test.ts` lo impide).
 
 ## API client (`api/client.ts`)
 
