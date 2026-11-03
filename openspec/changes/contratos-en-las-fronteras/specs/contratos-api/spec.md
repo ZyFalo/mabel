@@ -69,24 +69,24 @@ Toda respuesta que se serializa entera SHALL heredar de `Respuesta`, cuyos campo
 - **Verificado por**: mutaciones M5a y M5b del diseño
 
 ### Requirement: Las rutas de métricas declaran su contrato sin cambiar su respuesta
-`GET /api/v1/admin/dashboard` y `GET /api/v1/admin/metrics/usage`, `…/wellbeing`, `…/technical`, `…/safety` y `…/study` SHALL declarar `response_model`, con modelos de `backend/app/schemas/metricas.py` que prohíben las claves no declaradas (`extra="forbid"`). Para los mismos datos, SHALL responder el mismo JSON que antes del cambio: las mismas claves, presentes en los mismos casos y con los mismos valores. El servicio (`metrics_service.py`) NO SHALL cambiar ni devolver modelos. Un `NaN` SHALL seguir saliendo como `null`.
+`GET /api/v1/admin/dashboard` y `GET /api/v1/admin/metrics/usage`, `…/wellbeing`, `…/technical` y `…/safety` (sin `…/study`, que se retiró el 2026-10-18, decisión 63) SHALL declarar `response_model`, con modelos de `backend/app/schemas/metricas.py` que prohíben las claves no declaradas (`extra="forbid"`). Para los mismos datos, SHALL responder el mismo JSON que antes del cambio: las mismas claves, presentes en los mismos casos y con los mismos valores. El servicio (`metrics_service.py`) NO SHALL cambiar ni devolver modelos. Un `NaN` SHALL seguir saliendo como `null`.
 
 #### Scenario: Cada ruta publica su modelo
 - **WHEN** se lee el contrato publicado
-- **THEN** la respuesta 200 de cada una de las seis rutas es una referencia a su modelo, no un objeto con `additionalProperties`
+- **THEN** la respuesta 200 de cada una de las cinco rutas es una referencia a su modelo, no un objeto con `additionalProperties`
 - **Verificado por**: `backend/tests/test_contrato_de_metricas.py::test_cada_ruta_de_metricas_publica_su_modelo` (parametrizada por ruta)
 
 #### Scenario: El mismo JSON que antes
-- **GIVEN** las respuestas capturadas con el código anterior al cambio sobre una base local sembrada, en `backend/tests/datos/respuestas_de_metricas.json`
+- **GIVEN** diccionarios con las formas exactas que arma el servicio, y lo que servía con ellos una ruta anotada `-> dict[str, Any]`, como las cinco antes del cambio
 - **WHEN** el servicio entrega esos mismos diccionarios a la ruta con contrato y se pide por HTTP
-- **THEN** el JSON de la respuesta es igual al capturado
+- **THEN** la respuesta es la misma, byte a byte
 - **Verificado por**: `backend/tests/test_contrato_de_metricas.py::test_la_respuesta_no_cambia_con_el_contrato` (parametrizada por ruta, más el Resumen con grupo)
 
 #### Scenario: Contra PostgreSQL local, antes y después
-- **GIVEN** una base local propia, sembrada por `backend/scripts/capturar_metricas.py`
-- **WHEN** se capturan las seis rutas y el Resumen con grupo antes y después del cambio
-- **THEN** las siete respuestas son iguales, salvo `shapiro_p` en el caso de varianza cero, que depende de la versión de scipy
-- **Verificado por**: la comparación de la tarea 4.6
+- **GIVEN** una base PostgreSQL con conversaciones, mensajes, eventos, valoraciones y un reporte sembrados
+- **WHEN** se piden las cinco rutas, el Resumen con grupo y Uso con grupo por HTTP
+- **THEN** cada respuesta es byte a byte lo que servía la anotación `dict[str, Any]` con el diccionario que devolvió el servicio de verdad
+- **Verificado por**: `backend/tests/postgres/test_contrato_de_metricas_en_postgres.py::test_con_filas_de_verdad_cada_ruta_responde_lo_mismo_que_antes`
 
 #### Scenario: Una clave nueva no desaparece en silencio
 - **GIVEN** un servicio que añade una clave que el modelo no declara
@@ -95,7 +95,7 @@ Toda respuesta que se serializa entera SHALL heredar de `Respuesta`, cuyos campo
 - **Verificado por**: `backend/tests/test_contrato_de_metricas.py::test_una_clave_nueva_del_servicio_hace_fallar_la_respuesta`
 
 #### Scenario: Un NaN sigue saliendo como null
-- **GIVEN** un `shapiro_p` igual a `NaN` en la pestaña Estudio
+- **GIVEN** una media igual a `NaN` en la pestaña Uso
 - **WHEN** se pide por HTTP
 - **THEN** la respuesta es 200 y el valor llega como `null`, como hoy
 - **Verificado por**: `backend/tests/test_contrato_de_metricas.py::test_un_nan_sigue_saliendo_como_null`

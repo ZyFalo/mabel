@@ -1605,6 +1605,21 @@ export function setOnSessionExpired(cb: () => void): void
 
 Callback set por `App.tsx` para mostrar `SessionExpiredModal` en lugar de redirect duro.
 
+## Los tipos de la API (`api/tipos.ts`, `api/generado/`; cambio `contratos-en-las-fronteras`, 2026-11-03)
+
+El cliente ya no escribe a mano la forma de lo que responde el servidor: la toma del contrato que el servidor publica.
+
+- **`api/generado/openapi.json`**: el documento OpenAPI de la aplicación, que escribe `python -m scripts.exportar_openapi` desde `backend/` (y que `backend/tests/test_contrato_publicado.py` exige al día).
+- **`api/generado/esquema.d.ts`**: los tipos generados de ese documento con `openapi-typescript` (`npm run api:tipos`). Solo tipos: es un `.d.ts` y nada de él llega al bundle. `--default-non-nullable false`, para que un campo con valor por defecto que puede faltar (el `risk_detected` del cierre del chat, el `safety_hidden_for_cohort` del Resumen) no se genere como si llegara siempre. El CI corre `npm run api:comprobar` (lo mismo con `--check`) antes de `tsc`. ESLint y Prettier no miran `api/generado/`.
+- **`api/tipos.ts`**: los tipos con nombre propio, alias de los generados: los vocabularios cerrados (`Rol`, `RolDeActor`, `EstadoDeEvento`, `EstadoDeReporte`, `MotivoDeReporte`, `EstadoDeConsentimiento`, `EstadoDelModelo`), las respuestas que el cliente ya tipa (la sesión, el listado y la ficha de cuentas, el Resumen y las cuatro pestañas de Métricas, `/llm/health`) y los cinco eventos del chat. El resto del cliente importa de aquí y no toca `components['schemas'][…]`.
+- **`api/eventosDelChat.ts`**: `leerEvento(dato)`, que reconoce cada evento del stream del chat por sus claves y lo devuelve con su tipo y una etiqueta (`riesgo`, `texto`, `cierre`, `error` o `firma`). Las mismas reglas con que `chatStore` despachaba antes de tener tipos, en el mismo orden; tolerante como antes (un cierre parcial es un cierre, lo que no reconoce se ignora). `chatStore.sendMessage` despacha sobre esa etiqueta y no ha movido el `fetch`, la lectura con `pendiente` ni el trato de los errores de sesión.
+
+**Qué rompe `tsc` desde ahora.** Un campo que el servidor renombra o quita, donde se use con su tipo generado. Un rol nuevo sin etiqueta (`ROLE_LABEL` y `ROLE_LABEL_COMPACT` llevan `satisfies Record<RolDeActor, string>`), sin casa (`ROLE_HOME`) o sin reconocer al hidratar la sesión (`ROLES_RECONOCIDOS` en `authStore`). Un motivo de reporte nuevo sin etiqueta (`satisfies Record<MotivoDeReporte, string>`). Un estado de evento nuevo sin nombre ni tono (`EstadoDeEvento` es el alias generado). Los mapas siguen indexándose con cualquier texto, porque lo que llega de una fila antigua o de un servidor más nuevo cae en su función de respaldo (`formatRole`, `nombreDelEstado`…).
+
+**Qué falta, a propósito.** Las llamadas siguen saliendo de páginas y componentes con `apiClient` y sus tipos escritos a mano (`Dashboard.tsx`, `Metrics.tsx`, la ficha del usuario…): migrarlas a funciones por dominio en `api/` y prohibir importar `apiClient` fuera de ahí (`no-restricted-imports`) espera a que entre la partición de `pages/` y `components/` (⑪), que se hace a la vez y tocaría los mismos archivos (tareas 8.2 a 10.1 de `openspec/changes/contratos-en-las-fronteras/tasks.md`).
+
+Pruebas: `api/__pruebas__/eventos-del-chat.test.ts` (lee el casete del servidor, `backend/tests/datos/sobre_del_chat.json`, y cada evento sale con la forma que le da el discriminador del servidor; más los cierres con riesgo, los parciales y lo que se ignora) y `api/__pruebas__/capa-de-api.test.ts` (lo generado son solo tipos; `types/admin.ts` ya no declara interfaces; los mapas usan los alias generados).
+
 ## Diagrama de dependencias (alto nivel)
 
 ```

@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import type { AxiosResponseHeaders } from 'axios'
 import apiClient, { atenderErrorDeSesion } from '../api/client'
+import { leerEvento } from '../api/eventosDelChat'
 import {
   GREETING_REQUEST_TIMEOUT_SECONDS,
   READ_REQUEST_TIMEOUT_SECONDS,
@@ -643,7 +644,9 @@ export const useChatStore = create<ChatState>((set) => ({
           if (!jsonStr) continue
 
           try {
-            const data = JSON.parse(jsonStr)
+            // Cada evento, con su forma y su tipo del contrato (`api/eventosDelChat.ts`):
+            // las mismas reglas con que este despacho lo leía antes de tener tipos.
+            const leido = leerEvento(JSON.parse(jsonStr))
 
             // ¿Sigue el estudiante mirando ESTA conversación?
             //
@@ -657,16 +660,17 @@ export const useChatStore = create<ChatState>((set) => ({
             // cabecera. Visto en producción el 2026-09-15.
             const enPantalla = () => useChatStore.getState().messagesSessionId === sessionId
 
-            if (data.risk_detected && !data.done) {
+            if (leido?.tipo === 'riesgo') {
               // Riesgo detectado en el pre-filtro: abre el panel de crisis.
               // Se comprueba la conversación porque abrirlo por algo que se
               // escribió en otra, ya cerrada, es desconcertante justo en el
               // momento en que menos hay que desconcertar a nadie.
               if (enPantalla()) set({ riskDetected: true })
-            } else if (data.token) {
-              accumulated += data.token
+            } else if (leido?.tipo === 'texto') {
+              accumulated += leido.evento.token
               if (enPantalla()) set({ streamingText: accumulated })
-            } else if (data.done) {
+            } else if (leido?.tipo === 'cierre') {
+              const data = leido.evento
               llegoElCierre = true
               // Sin historial, el cierre trae las firmas del turno: el mensaje
               // del estudiante y la respuesta vuelven con ellas como contexto
@@ -751,7 +755,8 @@ export const useChatStore = create<ChatState>((set) => ({
                     }
                   : {}),
               }))
-            } else if (data.error) {
+            } else if (leido?.tipo === 'error') {
+              const data = leido.evento
               // Sin historial, el error de un turno sin respuesta trae la firma
               // del mensaje: el servidor lo recibió y lo filtró, y así vuelve
               // como contexto en el siguiente, como con historial, donde ya
@@ -769,12 +774,12 @@ export const useChatStore = create<ChatState>((set) => ({
               // El aviso del servidor ya es una frase entera, con el
               // recordatorio del SOS: se muestra tal cual.
               throw new TurnoSinRespuesta(data.error)
-            } else if (typeof data.firma_usuario === 'string') {
+            } else if (leido?.tipo === 'firma') {
               // Sin historial, lo primero del stream es la firma del mensaje: si
               // la conexión se corta, el turno queda firmado igual que con el
               // `error` de arriba, y «Reintentar» no cuenta como mensaje nuevo ni
               // deja un segundo evento en la bandeja clínica.
-              const firmaUsuario: string = data.firma_usuario
+              const firmaUsuario: string = leido.evento.firma_usuario
               set((state) => ({
                 messages: state.messages.map((m) =>
                   m.id === userMsg.id ? { ...m, firma: firmaUsuario } : m,

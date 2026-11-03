@@ -1,3 +1,5 @@
+import type { MotivoDeReporte } from '../api/tipos'
+
 /**
  * Motivos por los que un estudiante reporta una respuesta de Mabel —
  * una sola fuente para las dos pantallas que los nombran.
@@ -15,7 +17,9 @@
  * dice es que Mabel se inventó un dato.
  *
  * Los valores guardados (`hallucination`, `harmful`, …) NO cambian: son el
- * contrato con `message_reports.reason` y con los datos ya recogidos.
+ * contrato con `message_reports.reason` y con los datos ya recogidos. Desde
+ * el 2026-11-03 salen del contrato de la API (`MotivoDeReporte`), y un motivo
+ * nuevo sin etiqueta rompe `tsc` (`satisfies`).
  */
 export const REPORT_REASON_LABEL: Record<string, string> = {
   hallucination: 'Respuesta inventada',
@@ -23,7 +27,7 @@ export const REPORT_REASON_LABEL: Record<string, string> = {
   privacy: 'Privacidad',
   low_empathy: 'Poca empatía',
   other: 'Otro',
-}
+} satisfies Record<MotivoDeReporte, string>
 
 /** Orden en el que se ofrecen al estudiante. */
 export const REPORT_REASONS = [
@@ -32,4 +36,4 @@ export const REPORT_REASONS = [
   'privacy',
   'low_empathy',
   'other',
-] as const
+] as const satisfies readonly MotivoDeReporte[]

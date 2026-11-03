@@ -208,3 +208,37 @@ def test_las_claves_que_pueden_faltar_se_declaran_opcionales():
             f"{'tiene' if con_opcionales else 'no tiene'} claves que pueden faltar y la ruta "
             f"{'no ' if con_opcionales else ''}declara response_model_exclude_unset=True"
         )
+
+
+# --- A-5: el CI comprueba que el contrato y los tipos del cliente van juntos ---
+
+
+def test_el_ci_comprueba_el_contrato_y_los_tipos():
+    """El job `frontend` regenera los tipos del contrato y falla si no coinciden (D9, M25).
+
+    Este archivo vigila que el contrato publicado sea el de la aplicación; ese paso, que
+    los tipos que el cliente compila salgan de ese contrato. Sin él, un cambio de la API
+    podría llegar con el contrato al día y los tipos viejos, y `tsc` daría por buena la
+    forma de antes.
+    """
+    import yaml
+
+    flujo = yaml.safe_load((RAIZ / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))
+    pasos = flujo["jobs"]["frontend"]["steps"]
+    ordenes = [paso.get("run", "") for paso in pasos]
+    assert "npm run api:comprobar" in ordenes, f"el job «frontend» no comprueba los tipos del contrato: {ordenes}"
+    indice = ordenes.index("npm run api:comprobar")
+    paso = pasos[indice]
+    assert paso.get("continue-on-error") in (None, False, "false"), "el paso de los tipos no bloquea"
+    assert "if" not in paso, f"el paso de los tipos es condicional: {paso['if']!r}"
+    assert ordenes.index("npm ci") < indice < ordenes.index("npx tsc --noEmit"), (
+        "los tipos se comprueban después de instalar y antes de compilar"
+    )
+
+    scripts = json.loads((RAIZ / "frontend" / "package.json").read_text(encoding="utf-8"))["scripts"]
+    tipos, comprobar = scripts["api:tipos"], scripts["api:comprobar"]
+    assert "src/api/generado/openapi.json" in tipos and "-o src/api/generado/esquema.d.ts" in tipos
+    assert comprobar == f"{tipos} --check", f"`api:comprobar` no es `api:tipos` con --check: {comprobar!r}"
+    # Sin esto, un campo con valor por defecto que puede faltar (`risk_detected` del
+    # cierre, `safety_hidden_for_cohort`) se generaría como si llegara siempre.
+    assert "--default-non-nullable false" in tipos

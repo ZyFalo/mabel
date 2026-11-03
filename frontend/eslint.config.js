@@ -8,7 +8,9 @@ import tseslint from 'typescript-eslint'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
 export default defineConfig([
-  globalIgnores(['dist']),
+  // Lo generado no se linta: lo escriben sus herramientas desde el contrato de la API
+  // (`npm run api:tipos`; cambio `contratos-en-las-fronteras`, D9).
+  globalIgnores(['dist', 'src/api/generado']),
   {
     files: ['**/*.{js,jsx}'],
     extends: [

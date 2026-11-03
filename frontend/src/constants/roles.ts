@@ -1,3 +1,4 @@
+import type { RolDeActor } from '../api/tipos'
 import type { UserRole } from '../stores/authStore'
 
 /**
@@ -24,13 +25,18 @@ import type { UserRole } from '../stores/authStore'
  * `audit_logs.actor_role` (acciones no originadas por una persona). Se
  * mete aquí a propósito para que la bitácora no necesite su propio mapa
  * y volvamos al punto de partida.
+ *
+ * Se indexa con cualquier texto (lo que llega de una fila antigua o de un
+ * servidor más nuevo cae en `formatRole`), pero tiene que nombrar todos los
+ * roles del contrato de la API: un rol nuevo sin etiqueta rompe `tsc`
+ * (`satisfies`, cambio `contratos-en-las-fronteras`).
  */
 export const ROLE_LABEL: Record<string, string> = {
   student: 'Estudiante',
   admin: 'Administración',
   clinical_reviewer: 'Revisión clínica',
   system: 'Sistema',
-}
+} satisfies Record<RolDeActor, string>
 
 /**
  * Variante corta para los sitios con ancho contado: el pie del menú
@@ -43,7 +49,7 @@ export const ROLE_LABEL_COMPACT: Record<string, string> = {
   admin: 'Admin',
   clinical_reviewer: 'Rev. clínica',
   system: 'Sistema',
-}
+} satisfies Record<RolDeActor, string>
 
 /**
  * Cuentas de personal de la universidad, frente al estudiante. La

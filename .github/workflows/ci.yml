@@ -202,6 +202,14 @@ jobs:
         # la imagen. Mejor enterarse aquí.
         run: npm ci
 
+      - name: Contrato de la API al día
+        # Los tipos del cliente (`src/api/generado/esquema.d.ts`) salen del contrato
+        # que publica el servidor (`src/api/generado/openapi.json`, que vigila
+        # `backend/tests/test_contrato_publicado.py`). Si alguien cambia el contrato y
+        # no regenera los tipos, falla aquí: `npm run api:tipos` lo arregla (cambio
+        # `contratos-en-las-fronteras`, D9). Antes de `tsc`, que compila con ellos.
+        run: npm run api:comprobar
+
       - name: ESLint
         # Techo de 17 avisos, la línea base del 2026-11-03 (eran 20 el
         # 2026-09-25 y 18 antes del formato). Es un techo, no un trinquete:

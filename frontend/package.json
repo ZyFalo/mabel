@@ -13,7 +13,9 @@
     "test:watch": "vitest",
     "test:ui": "vitest run --coverage",
     "test:e2e": "playwright test",
-    "test:e2e:ui": "playwright test --ui"
+    "test:e2e:ui": "playwright test --ui",
+    "api:tipos": "openapi-typescript src/api/generado/openapi.json --default-non-nullable false -o src/api/generado/esquema.d.ts",
+    "api:comprobar": "openapi-typescript src/api/generado/openapi.json --default-non-nullable false -o src/api/generado/esquema.d.ts --check"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.2.1",
@@ -44,6 +46,7 @@
     "eslint-plugin-react-refresh": "^0.4.24",
     "globals": "^16.5.0",
     "jsdom": "^29.1.1",
+    "openapi-typescript": "^7.13.0",
     "prettier": "^3.8.1",
     "svgo": "4.1.0",
     "typescript": "^5.9.3",

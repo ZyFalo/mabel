@@ -222,6 +222,9 @@ cd frontend && npx prettier --check src e2e vite scripts eslint.config.js vite.c
 # y se revisa su diff en el commit (backend/tests/test_contrato_publicado.py falla si no)
 cd backend && python -m scripts.exportar_openapi              # escribe frontend/src/api/generado/openapi.json
 cd backend && python -m scripts.exportar_openapi --comprobar  # sale con 1 si está desfasado
+# … y los tipos del cliente que salen de él (solo tipos; el CI corre `api:comprobar`)
+cd frontend && npm run api:tipos       # escribe src/api/generado/esquema.d.ts
+cd frontend && npm run api:comprobar   # falla si esquema.d.ts no corresponde al contrato
 
 # TypeScript check (sin build)
 cd frontend && npx tsc --noEmit

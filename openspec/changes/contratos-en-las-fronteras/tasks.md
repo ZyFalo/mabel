@@ -115,17 +115,17 @@ Ventana C. Tres hitos (design, D12): el 1 son los grupos 1-5, el 2 el grupo 6 y 
 
 ## 7. A-5: las herramientas (hito 3)
 
-- [ ] 7.1 Consultar `openapi-typescript` en Context7.
+- [x] 7.1 (2026-11-03: Context7 no estaba disponible; la ayuda de la CLI y el README de la 7.13.0. `esquema.d.ts` y no `esquema.ts`: es solo tipos, y la prueba de ortografía del cliente lee todo `.ts` salvo los `.d.ts`. Con `--default-non-nullable false`: si no, un campo con valor por defecto que puede faltar —`risk_detected` del cierre, `safety_hidden_for_cohort`— se generaba como si llegara siempre. La dependencia sube `js-yaml` 4.1.1 → 4.3.2, transitiva de ESLint) Consultar `openapi-typescript` en Context7.
   - Añadirlo como dependencia de desarrollo, con su `package-lock.json`.
   - Los scripts `api:tipos` y `api:comprobar` en `package.json`. Generar `src/api/generado/esquema.ts`.
   - `src/api/generado/` en `globalIgnores` de `eslint.config.js` y en un `.prettierignore` nuevo.
   - `npx eslint . --max-warnings=20`, `tsc` y el build, en verde.
-- [ ] 7.2 El paso del CI.
+- [x] 7.2 (2026-11-03: M22 —el contrato cambia sin regenerar los tipos: `api:comprobar` falla— y M25 caen; reproducir el job en una copia limpia queda para el orquestador) El paso del CI.
   - Escribir `test_contrato_publicado.py::test_el_ci_comprueba_el_contrato_y_los_tipos` y verla fallar.
   - Añadir el paso «Contrato de la API al día» (`npm run api:comprobar`) al job `frontend` de `ci.yml`, después de `npm ci` y antes de `tsc`.
   - Reproducir el job `frontend` en una copia limpia, con `esquema.ts` desfasado (falla el paso) y al día (verde); y el job `backend`, con un modelo sin exportar (falla).
   - Mutaciones M22 y M25; restaurar y `cmp`.
-- [ ] 7.3 `src/api/tipos.ts`, con los alias con nombre de todas las respuestas y de los vocabularios (D10). `tsc` en verde. Documentación, en el mismo commit:
+- [x] 7.3 (2026-11-03: los vocabularios, las respuestas que el cliente ya tipa y los cinco eventos del chat; el resto, cuando se migren sus llamadas) `src/api/tipos.ts`, con los alias con nombre de todas las respuestas y de los vocabularios (D10). `tsc` en verde. Documentación, en el mismo commit:
   - la capa en `docs/FRONTEND_COMPONENTS.md` (`:408` y `:1313`);
   - cómo regenerar, en `docs/LOCAL_DEV_SETUP.md`;
   - `openapi-typescript` en `docs/TECH_STACK.md`.
@@ -134,40 +134,40 @@ Ventana C. Tres hitos (design, D12): el 1 son los grupos 1-5, el 2 el grupo 6 y 
 
 En las migraciones, la red son `tsc`, los vitest y las e2e del área, en verde antes y después. Las rutas, los parámetros y las cabeceras no cambian. Las mutaciones de la capa están en el grupo 10.
 
-- [ ] 8.1 El sobre en el cliente.
+- [x] 8.1 (2026-11-03: cayó sin `leerEvento`; el despacho de `chatStore` conserva el orden y las comprobaciones de antes, 93 pruebas de los stores en verde; M18 y un texto vacío aceptado caen) El sobre en el cliente.
   - Escribir `frontend/src/api/__pruebas__/eventos-del-chat.test.ts`, que lee el casete del backend, y verlo fallar.
   - `src/api/eventosDelChat.ts::leerEvento` (D11).
   - `chatStore.ts` despacha sobre la unión tipada, sin mover el `fetch` ni la lectura del stream.
   - vitest, con `chatStore.test.ts`, y `tsc`. Mutación M18; restaurar y `cmp`.
-- [ ] 8.2 `src/api/sesiones.ts` y `src/api/reportes.ts`: las 7 llamadas de `chatStore.ts`, y las de `Chat.tsx`, `Voice.tsx`, `SessionDetail.tsx`, `CheckIn.tsx`, `HeartRating.tsx`, `ReportModal.tsx` y `StudentSidebarV3.tsx`. `tsc` y vitest.
-- [ ] 8.3 `src/api/cuenta.ts`, `consentimiento.ts`, `preferencias.ts`, `controlDeDatos.ts`, `sos.ts` y `salud.ts`: `Login`, `Register`, `ForgotPassword`, `ResetPassword`, `Consent` (6 llamadas), `Settings` (4), los cuatro modales de ajustes, `preferencesStore` (2), `useLlmPrewarm` y el guard que llama a la API. `tsc` y vitest.
-- [ ] 8.4 Suites completas y las e2e del estudiante. Documentación, en el mismo commit: `docs/FRONTEND_COMPONENTS.md`.
+- [ ] 8.2 **Pendiente hasta que entre ⑪** (2026-11-03: la partición de `pages/` y `components/` se hace a la vez y toca los mismos archivos). `src/api/sesiones.ts` y `src/api/reportes.ts`: las 7 llamadas de `chatStore.ts`, y las de `Chat.tsx`, `Voice.tsx`, `SessionDetail.tsx`, `CheckIn.tsx`, `HeartRating.tsx`, `ReportModal.tsx` y `StudentSidebarV3.tsx`. `tsc` y vitest.
+- [ ] 8.3 **Pendiente hasta que entre ⑪** (2026-11-03: la partición de `pages/` y `components/` se hace a la vez y toca los mismos archivos). `src/api/cuenta.ts`, `consentimiento.ts`, `preferencias.ts`, `controlDeDatos.ts`, `sos.ts` y `salud.ts`: `Login`, `Register`, `ForgotPassword`, `ResetPassword`, `Consent` (6 llamadas), `Settings` (4), los cuatro modales de ajustes, `preferencesStore` (2), `useLlmPrewarm` y el guard que llama a la API. `tsc` y vitest.
+- [ ] 8.4 **Pendiente hasta que entre ⑪** (2026-11-03: la partición de `pages/` y `components/` se hace a la vez y toca los mismos archivos). Suites completas y las e2e del estudiante. Documentación, en el mismo commit: `docs/FRONTEND_COMPONENTS.md`.
 
 ## 9. A-5: el panel (hito 3)
 
-- [ ] 9.1 `src/api/admin/usuarios.ts`, para el listado y la ficha:
+- [ ] 9.1 **Pendiente hasta que entre ⑪** (2026-11-03: la partición de `pages/` y `components/` se hace a la vez y toca los mismos archivos). (`types/admin.ts` ya es alias de los generados) `src/api/admin/usuarios.ts`, para el listado y la ficha:
   - `Users.tsx` (2 llamadas) y `useListadoAdmin` con el tipo generado, sin cambiar su firma;
   - `UserDetailDrawer.tsx` y `StudentFilePanel.tsx`, con un solo tipo que ya trae `notifications_email`.
 
   Retirar `RawUserDetail`, `StudentFileDetail` y `types/admin.ts`. `tsc`, vitest (`cajon-de-usuario.test.tsx`) y las e2e de usuarios.
-- [ ] 9.2 Los modales de usuarios, con las funciones de `src/api/admin/usuarios.ts`: `BulkActionModal`, `ChangeEmailModal`, `ChangeRoleModal`, `DisableUserModal` y `EnableUserModal`. `tsc`, vitest y las e2e de usuarios.
-- [ ] 9.3 `src/api/admin/reportes.ts` y `eventos.ts`: `Reports.tsx` (3 llamadas), `SafetyEvents.tsx` (1), `adminStore.ts` (2) y `ExportCsvButton.tsx`, cuya descarga sigue siendo un archivo. `tsc`, vitest y las e2e de la cola y de reportes.
-- [ ] 9.4 `src/api/admin/metricas.ts`: `Dashboard.tsx` y `Metrics.tsx` (`useTabFetch`) con los tipos generados.
+- [ ] 9.2 **Pendiente hasta que entre ⑪** (2026-11-03: la partición de `pages/` y `components/` se hace a la vez y toca los mismos archivos). Los modales de usuarios, con las funciones de `src/api/admin/usuarios.ts`: `BulkActionModal`, `ChangeEmailModal`, `ChangeRoleModal`, `DisableUserModal` y `EnableUserModal`. `tsc`, vitest y las e2e de usuarios.
+- [ ] 9.3 **Pendiente hasta que entre ⑪** (2026-11-03: la partición de `pages/` y `components/` se hace a la vez y toca los mismos archivos). `src/api/admin/reportes.ts` y `eventos.ts`: `Reports.tsx` (3 llamadas), `SafetyEvents.tsx` (1), `adminStore.ts` (2) y `ExportCsvButton.tsx`, cuya descarga sigue siendo un archivo. `tsc`, vitest y las e2e de la cola y de reportes.
+- [ ] 9.4 **Pendiente hasta que entre ⑪** (2026-11-03: la partición de `pages/` y `components/` se hace a la vez y toca los mismos archivos). `src/api/admin/metricas.ts`: `Dashboard.tsx` y `Metrics.tsx` (`useTabFetch`) con los tipos generados.
   - Retirar las interfaces escritas a mano.
   - De las ramas defensivas, solo las que el contrato demuestra muertas: `MoodDistribution` en forma de lista y de `{bajo, medio, alto}`, `SafetyTypePoint.type`, `user_id_truncated`, `kpis`, `sessions_per_day` y `latency_per_day`.
   - Antes, un vitest del Resumen y de cada pestaña que fija lo que se pinta con los datos capturados en 4.1.
   - Las e2e de Métricas.
-- [ ] 9.5 `src/api/admin/configuracion.ts`, `bitacora.ts` e `importaciones.ts`: `Config.tsx` (15 llamadas), `AuditLogs.tsx` y `StudyImports.tsx` (1). `tsc`, vitest y las e2e de configuración, bitácora e importaciones.
-- [ ] 9.6 Los mapas de etiquetas.
+- [ ] 9.5 **Pendiente hasta que entre ⑪** (2026-11-03: la partición de `pages/` y `components/` se hace a la vez y toca los mismos archivos). (sin `importaciones.ts`: Estudio se retiró) `src/api/admin/configuracion.ts`, `bitacora.ts` e `importaciones.ts`: `Config.tsx` (15 llamadas), `AuditLogs.tsx` y `StudyImports.tsx` (1). `tsc`, vitest y las e2e de configuración, bitácora e importaciones.
+- [ ] 9.6 (2026-11-03, hecho en parte: los de `constants/` y `authStore` —`satisfies Record<Alias, …>`, que conserva el índice por texto de sus consumidores—; `consentLabels.ts`, `Reports.tsx` y `SafetyEvents.tsx` esperan a ⑪; M24 y M21b-c caen) Los mapas de etiquetas.
   - Escribir antes los casos «no quedan tipos de respuesta escritos a mano» y «los mapas de vocabularios cerrados usan el alias generado» de `frontend/src/api/__pruebas__/capa-de-api.test.ts`, y verlos fallar.
   - Indexar con los alias generados `constants/roles.ts:28, :41, :91`, `constants/reportReasons.ts:20`, `components/admin/consentLabels.ts:18, :26`, `constants/estadosDeEventos.ts:16`, `Reports.tsx:118, :177` y `SafetyEvents.tsx:172`.
   - Convertir las uniones locales en alias de las generadas. Las etiquetas visibles no cambian.
-- [ ] 9.7 Suites completas y las 51 e2e del panel, con axe. Documentación, en el mismo commit: `docs/ADMIN_PANEL.md` y `docs/FRONTEND_COMPONENTS.md`.
+- [ ] 9.7 **Pendiente hasta que entre ⑪** (2026-11-03: la partición de `pages/` y `components/` se hace a la vez y toca los mismos archivos). Suites completas y las 51 e2e del panel, con axe. Documentación, en el mismo commit: `docs/ADMIN_PANEL.md` y `docs/FRONTEND_COMPONENTS.md`.
 
 ## 10. A-5: el cierre de la capa (hito 3)
 
-- [ ] 10.1 La regla `no-restricted-imports` en `eslint.config.js`: el `apiClient` por defecto solo se importa desde `src/api/`. `npx eslint . --max-warnings=20` en verde. Mutaciones M19, M23 y M24; restaurar y `cmp`.
-- [ ] 10.2 Las mutaciones M20 y M21, en una copia: retirar `total_messages` y añadir un rol, y ver caer `tsc` en su consumidor. Medir el build antes y después del hito (el tamaño de los trozos y `comprobar-carga-inicial.mjs`) y anotarlo.
+- [ ] 10.1 **Pendiente hasta que entre ⑪** (2026-11-03: la partición de `pages/` y `components/` se hace a la vez y toca los mismos archivos). (M23 ya cae, sobre `types/admin.ts`) La regla `no-restricted-imports` en `eslint.config.js`: el `apiClient` por defecto solo se importa desde `src/api/`. `npx eslint . --max-warnings=20` en verde. Mutaciones M19, M23 y M24; restaurar y `cmp`.
+- [x] 10.2 (2026-11-03: M20 con `email_masked` del listado, que lee `Users.tsx`, y M21 con un rol nuevo: `tsc` cae en `ROLE_HOME` y `ROLES_RECONOCIDOS`. El build: la carga inicial pasa de 597,5 a 597,9 KiB —176,3 a 176,4 con gzip—, el `leerEvento`; los tipos no pesan) Las mutaciones M20 y M21, en una copia: retirar `total_messages` y añadir un rol, y ver caer `tsc` en su consumidor. Medir el build antes y después del hito (el tamaño de los trozos y `comprobar-carga-inicial.mjs`) y anotarlo.
 
 ## 11. Cierre (una vez por hito si el PO decide desplegar por separado)
 

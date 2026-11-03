@@ -57,6 +57,7 @@ cd frontend && npm run build
 # The API contract: after changing a route or a response model, re-export it and review its diff in the
 # commit (tests/test_contrato_publicado.py fails otherwise; docs/TESTING_STRATEGY.md §4.8)
 cd backend && python -m scripts.exportar_openapi   # writes frontend/src/api/generado/openapi.json
+cd frontend && npm run api:tipos                   # and the client's types from it (src/api/generado/esquema.d.ts)
 
 # TypeScript check
 cd frontend && npx tsc --noEmit
@@ -94,6 +95,7 @@ cd backend && source .venv/bin/activate && python -m scripts.redact_old_message_
 - **constants/institucion.ts** — the client's twin of `core/institucion.py`: `INSTITUCION` (names, article, office, email domains, brand colour, fallback lines, the shield's two paths, the landing's credit line), the article forms `conArticulo`/`de`/`en` and the PWA's name and description. The only client code that may write the university's name, and every student screen composes it (since 2026-11-02; the old client email-domain constant is gone, the domains come from `useCorreoInstitucional`); `constants/__pruebas__/institucion.test.ts` ties it to the server's file and to `--mabel-600` in `index.css`, and `institucion-en-las-pantallas.test.tsx` swaps it for another institution and mounts those screens. `frontend/vite/institucion.js` (a Vite plugin) fills `index.html`'s three markers and the PWA manifest from it.
 - **constants/roles.ts** — single source of the role vocabulary (`ROLE_LABEL`, `STAFF_ROLES`, `isStaffRole`, `formatRole`). `isStaffRole` reads `STAFF_ROLES` since 2026-09-26; before, it repeated the list. Must stay in sync with `_STAFF_ROLES` in `backend/app/services/admin/users_service.py`: `constants/__pruebas__/roles.test.ts` reads that file and fails if they diverge.
 - **api/client.ts** — Axios with JWT interceptor.
+- **api/tipos.ts** + **api/generado/** — the API's types, from the contract the server publishes (change `contratos-en-las-fronteras`, 2026-11-03): `generado/openapi.json` (written by `python -m scripts.exportar_openapi`), `generado/esquema.d.ts` (types only, `npm run api:tipos`; CI runs `npm run api:comprobar`) and named aliases in `tipos.ts`. `api/eventosDelChat.ts` (`leerEvento`) types the chat SSE envelope for `chatStore`. The label maps of closed vocabularies (`ROLE_LABEL`, `REPORT_REASON_LABEL`, event states, `authStore` roles) are tied to the generated unions with `satisfies`, so a new server value breaks `tsc`. Calls still go through `apiClient` from pages and components; moving them into `api/` waits for the `pages/` + `components/` split (⑪).
 
 ### Key Patterns
 - **SSE streaming**: Chat messages stream via Server-Sent Events. Since 2026-11-03 (A-1 of `contratos-en-las-fronteras`) the five event shapes are models in `schemas/chat.py` (`FirmaEvent`, `RiskEvent`, `TokenEvent`, `ErrorEvent`, `DoneEvent`, union `ChatEvent`): `ChatService.send_message` yields them and the router is the only serializer (`session_router.serializar_evento`), byte for byte what the service used to write by hand — a cassette recorded before the change (`backend/tests/datos/sobre_del_chat.json`) pins every path. No key, `tipo` field or `event:` line was added: cached PWA clients read the same envelope. The closing `done` event may carry `topic_hint` — the conversation name Mabel generates after the first exchange (`_maybe_title_session`), which the client applies to the header and sidebar without a reload. Never generated when `save_history=false`: a title is a summary of content the student asked not to keep.
@@ -130,7 +132,7 @@ cd backend && source .venv/bin/activate && python -m scripts.redact_old_message_
 | Layer | Technology |
 |-------|-----------|
 | Backend | FastAPI, Python 3.11+, Pydantic, SQLAlchemy 2.0 (async), Alembic, Uvicorn, openai>=1.50 (OpenAI-compat client) |
-| Frontend | React 19, TypeScript, Vite 7, TailwindCSS v4, Zustand, React Router 7, Axios, Recharts, lucide-react |
+| Frontend | React 19, TypeScript, Vite 7, TailwindCSS v4, Zustand, React Router 7, Axios, Recharts, lucide-react; openapi-typescript (dev, types from the API contract) |
 | Database | PostgreSQL — **18.6 in production** (Railway), `postgres:16` via Docker Compose in dev. Verified 2026-09-13; the version gap has caused no issues so far but matters before using version-specific syntax. |
 | LLM (primary) | Mabel-Gemma4-E4B fine-tune (Q4_K_M GGUF ~5.0 GB, 5 335 290 336 bytes) hosted on Modal.com (NVIDIA T4) via OpenAI-compat |
 | LLM (fallback) | Google Gemini 2.5 Flash via google-generativeai SDK (legacy) |

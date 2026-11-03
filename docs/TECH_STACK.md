@@ -90,6 +90,7 @@ Versiones reales según `frontend/package.json` (al 2026-05-24):
 | TypeScript | `^5.9.3` | Tipado del frontend. |
 | eslint | `^9.39.1` | Linter (flat config). |
 | prettier | `^3.8.1` | Formatter. |
+| openapi-typescript | `^7.13.0` | Genera `src/api/generado/esquema.d.ts`, solo tipos, del contrato que publica el servidor (`npm run api:tipos`; el CI corre `npm run api:comprobar`). Dependencia de desarrollo: no llega a la imagen (cambio `contratos-en-las-fronteras`, 2026-11-03). |
 
 Páginas (`frontend/src/pages/`) — **17 archivos student** (`Landing`, `Login`, `Register`, `ForgotPassword`, `ResetPassword`, `Consent`, `ConsentRejected`, `ConsentRequired`, `Onboarding`, `Home`, `CheckIn`, `Chat`, `Voice`, `SessionDetail`, `SessionEnd`, `Settings`, `AccessDenied`) + subdirectorio `admin/` con **7 páginas** (`Dashboard`, `Users`, `Reports`, `SafetyEvents`, `Metrics`, `Config`, `AuditLogs`). `EmpathyRatings` y `UserDetail` se retiraron el 2026-09-13 — ver `docs/ADMIN_PANEL.md` §7 y §8.3 (la ficha del usuario vive ahora en el panel lateral de `/admin/users`).
 
