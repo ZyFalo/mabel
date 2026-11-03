@@ -18,10 +18,13 @@ Cómo se usa, desde `backend/` y contra un PostgreSQL local:
         python -m scripts.volcar_superficies_de_investigacion /ruta/al/volcado.json
 
 Crea una base propia en ese servidor (con «prueba» en el nombre), la siembra,
-vuelca y la borra. Se niega si el servidor no es local o si la base de la URL no
-lleva «prueba» o «test» en el nombre: es una herramienta de desarrollo, nunca de
-producción, y queda fuera de la imagen por la lista de permitidos del
-`.dockerignore`.
+vuelca y la borra. Se niega si el servidor no es local o si el nombre de la base de
+la URL no EMPIEZA o ACABA por una marca de prueba explícita (`prueba_…`, `test_…`,
+`…_prueba`, `…_test`, y sus plurales): contener la palabra no basta, porque
+`mabel_latest` («la última») contiene «test». Es una herramienta de desarrollo,
+nunca de producción, y queda fuera de la imagen por la lista de permitidos del
+`.dockerignore`. Importa la siembra de `tests/postgres/`, que tampoco viaja en la
+imagen: sin esa carpeta (un clon completo del repositorio) falla diciéndolo.
 """
 
 from __future__ import annotations
@@ -39,9 +42,34 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.core.config import _coerce_async_pg_url, settings
 from app.models.base import Base
-from tests.postgres.siembra_de_investigacion import CLAVE_DE_SEUDONIMOS, con_reloj_fijo, sembrar, volcado
+
+try:
+    from tests.postgres.siembra_de_investigacion import CLAVE_DE_SEUDONIMOS, con_reloj_fijo, sembrar, volcado
+except ModuleNotFoundError as fallo:
+    # Solo si lo que falta es la carpeta de pruebas; cualquier otro módulo ausente es un error de verdad.
+    if (fallo.name or "").split(".")[0] != "tests":
+        raise
+    sys.exit(
+        "Este guion necesita la carpeta `tests/` del repositorio (la siembra vive en `tests/postgres/`) y no está "
+        "en la imagen de la aplicación: córrelo desde un clon completo, dentro de `backend/`."
+    )
 
 SERVIDORES_LOCALES = {"localhost", "127.0.0.1", "::1"}
+
+# El nombre de una base desechable lo dice con una marca al principio o al final, no en medio:
+# «mabel_latest» contiene «test» y no es de pruebas.
+PREFIJOS_DE_BASE_DESECHABLE = ("prueba_", "pruebas_", "test_", "tests_")
+SUFIJOS_DE_BASE_DESECHABLE = ("_prueba", "_pruebas", "_test", "_tests")
+NOMBRES_DE_BASE_DESECHABLE = {"prueba", "pruebas", "test", "tests"}
+
+
+def es_una_base_desechable(nombre: str) -> bool:
+    """¿El nombre dice, con un prefijo o un sufijo explícito, que la base es de pruebas?"""
+    return (
+        nombre in NOMBRES_DE_BASE_DESECHABLE
+        or nombre.startswith(PREFIJOS_DE_BASE_DESECHABLE)
+        or nombre.endswith(SUFIJOS_DE_BASE_DESECHABLE)
+    )
 
 
 def _url_comprobada() -> str:
@@ -53,8 +81,11 @@ def _url_comprobada() -> str:
     if partes.host not in SERVIDORES_LOCALES:
         sys.exit(f"El servidor «{partes.host}» no es local: el volcado solo corre en una máquina de desarrollo.")
     nombre = partes.database or ""
-    if "prueba" not in nombre and "test" not in nombre:
-        sys.exit(f"La base «{nombre}» no lleva «prueba» ni «test» en el nombre: no parece desechable.")
+    if not es_una_base_desechable(nombre):
+        sys.exit(
+            f"La base «{nombre}» no empieza ni acaba por una marca de prueba (prueba_, test_, _prueba, _test): "
+            "no parece desechable."
+        )
     return _coerce_async_pg_url(url)
 
 
