@@ -7,21 +7,11 @@ import { CHART_COLORS } from '../charts/chartTheme'
 import { conDecimales } from '../../../utils/formatoDeNumeros'
 import { DateRange } from './tipos'
 import ChartCard from './ChartCard'
+import { RUTA_DE_METRICAS_DE_BIENESTAR } from '../../../api/admin/metricas'
+import type { MetricasDeBienestar } from '../../../api/tipos'
 import { useTabFetch } from './useTabFetch'
 import EstadoDeLaPestana from './EstadoDeLaPestana'
 import SectionHeading from './SectionHeading'
-
-// Solo la Satisfacción (cambio `alcances-del-admin`, decisión 35 del PO,
-// 2026-10-17). Ver `WellbeingNoCheckinNotice`.
-interface WellbeingResponse {
-  // Rating de corazones agregado (mig 011). Mean en [1, 5] o null si
-  // no hay ratings en el rango. Distribution es por valor (1..5).
-  session_rating_summary?: {
-    mean: number | null
-    count: number
-    distribution: Array<{ rating: number; count: number }>
-  }
-}
 
 /**
  * Por qué Bienestar ya no muestra el check-in (cambio `alcances-del-admin`,
@@ -70,8 +60,8 @@ export default function TabWellbeing({
   cohort: string
   onReintentar: () => void
 }) {
-  const { data, loading, error } = useTabFetch<WellbeingResponse>(
-    '/admin/metrics/wellbeing',
+  const { data, loading, error } = useTabFetch<MetricasDeBienestar>(
+    RUTA_DE_METRICAS_DE_BIENESTAR,
     range,
     refreshKey,
     cohort,

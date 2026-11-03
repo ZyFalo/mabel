@@ -5,15 +5,10 @@ import { CHART_COLORS } from '../charts/chartTheme'
 import { conDecimales } from '../../../utils/formatoDeNumeros'
 import { DateRange } from './tipos'
 import ChartCard from './ChartCard'
+import { RUTA_DE_METRICAS_DE_USO } from '../../../api/admin/metricas'
+import type { MetricasDeUso } from '../../../api/tipos'
 import { useTabFetch } from './useTabFetch'
 import EstadoDeLaPestana from './EstadoDeLaPestana'
-
-interface UsageResponse {
-  active_users_per_day: Array<{ date: string; count: number }>
-  sessions_per_user_distribution: Array<{ bucket: string; count: number }>
-  avg_messages_per_session: number | null
-  avg_session_duration_minutes: number | null
-}
 
 export default function TabUsage({
   range,
@@ -26,8 +21,8 @@ export default function TabUsage({
   cohort: string
   onReintentar: () => void
 }) {
-  const { data, loading, error } = useTabFetch<UsageResponse>(
-    '/admin/metrics/usage',
+  const { data, loading, error } = useTabFetch<MetricasDeUso>(
+    RUTA_DE_METRICAS_DE_USO,
     range,
     refreshKey,
     cohort,

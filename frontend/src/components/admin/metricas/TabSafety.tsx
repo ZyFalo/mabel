@@ -8,24 +8,15 @@ import { porcentaje } from '../../../utils/formatoDeNumeros'
 import { EVENT_TYPE_LABEL_COMPACT } from '../../../constants/eventTypes'
 import { DateRange } from './tipos'
 import ChartCard from './ChartCard'
+import { RUTA_DE_METRICAS_DE_SEGURIDAD } from '../../../api/admin/metricas'
+import type { MetricasDeSeguridad } from '../../../api/tipos'
 import { useTabFetch } from './useTabFetch'
 import EstadoDeLaPestana from './EstadoDeLaPestana'
 
-interface SafetyResponse {
-  safety_events_per_day: Array<{ date: string; count: number }>
-  // Backend returns the field as `event_type` (matches the safety_events
-  // column). Frontend used to read `g.type` which was undefined and made
-  // the donut legend render every slice as "value, value, value".
-  guardrails_type_distribution: Array<{ event_type: string; count: number }>
-  // En PUNTOS PORCENTUALES (0-100), no fracción: el backend ya multiplica
-  // por 100 (ver metrics_service.metrics_safety). No volver a escalarlo aquí.
-  infraction_rate: number | null
-  top_keywords: Array<{
-    keyword: string
-    count: number
-    percentage: number
-  }>
-}
+// `infraction_rate` va en PUNTOS PORCENTUALES (0-100), no en fracción: el backend ya multiplica
+// por 100 (ver `metrics_service.metrics_safety`). No volver a escalarlo aquí. Y el tipo de cada
+// grupo llega como `event_type`, que coincide con la columna de `safety_events`: se leía `g.type`,
+// que no existía, y la leyenda de la rosquilla pintaba cada porción como «valor, valor, valor».
 
 /**
  * Qué cuenta esta pestaña (cambio `eventos-sueltos`, 2026-10-13): todos los
@@ -106,8 +97,8 @@ export default function TabSafety({
   selectedCohort: string
   onReintentar: () => void
 }) {
-  const { data, loading, error } = useTabFetch<SafetyResponse>(
-    '/admin/metrics/safety',
+  const { data, loading, error } = useTabFetch<MetricasDeSeguridad>(
+    RUTA_DE_METRICAS_DE_SEGURIDAD,
     range,
     refreshKey,
     '',

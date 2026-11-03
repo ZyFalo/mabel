@@ -36,6 +36,8 @@ export type UsuarioEnListado = Esquemas['UserAdminListItem']
 export type ListadoDeUsuarios = Esquemas['PaginatedResponse_UserAdminListItem_']
 export type FichaDeUsuario = Esquemas['UserAdminDetail']
 export type ResumenDelPanel = Esquemas['ResumenDelPanel']
+/** Uno de los cinco últimos eventos de seguridad del Resumen: sin hora, solo el día en Bogotá. */
+export type EventoRecienteDelResumen = Esquemas['EventoReciente']
 export type MetricasDeUso = Esquemas['MetricasDeUso']
 export type MetricasDeBienestar = Esquemas['MetricasDeBienestar']
 export type MetricasTecnicas = Esquemas['MetricasTecnicas']

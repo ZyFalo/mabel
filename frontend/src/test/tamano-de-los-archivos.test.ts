@@ -80,9 +80,9 @@ const TECHOS: Record<string, { techo: number; motivo: string }> = {
       'Listado de reportes con su ficha; ya comparte FormularioDeEstado con la cola de crisis (884 a 818) y sus llamadas y tipos salieron a api/ (818 a 783). Su siguiente corte (columnas y ficha) queda para después.',
   },
   'pages/admin/Dashboard.tsx': {
-    techo: 790,
+    techo: 725,
     motivo:
-      'Resumen del panel, fuera de la lista de este cambio; el trinquete impide que crezca hasta que se parta.',
+      'Resumen del panel, fuera de la lista de este cambio; el trinquete impide que crezca hasta que se parta. Sus tipos escritos a mano y las formas que ya no emite el servidor salieron con el cambio contratos-en-las-fronteras (790 a 718).',
   },
   'pages/Consent.tsx': {
     techo: 757,

@@ -105,17 +105,22 @@ const TIPOS_RETIRADOS = [
   'ServiceCheck',
   'UltimaPrueba',
   'ResultadoDeLaPrueba',
+  'DashboardKpis',
+  'SessionsSeriesPoint',
+  'LatencySeriesPoint',
+  'SafetyTypePoint',
+  'GuardrailsPoint',
+  'UsageResponse',
+  'WellbeingResponse',
+  'TechnicalResponse',
+  'SafetyResponse',
 ]
 
 /** Lo que `api/client` exporta además del cliente: se puede importar desde cualquier sitio. */
 const DE_SESION = new Set(['atenderErrorDeSesion', 'setOnSessionExpired'])
 
 /** Los archivos que todavía importan el cliente. Solo baja; el cambio lo deja vacío. */
-const PENDIENTES: string[] = [
-  'src/components/admin/metricas/useTabFetch.ts',
-  'src/pages/admin/Dashboard.tsx',
-  'src/pages/admin/Metrics.tsx',
-]
+const PENDIENTES: string[] = []
 
 /** Los archivos fuera de `api/` que importan algo de `api/client` aparte de lo de sesión. */
 function archivosQueImportanElCliente(): string[] {

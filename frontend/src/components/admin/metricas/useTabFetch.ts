@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import apiClient from '../../../api/client'
+import { leerMetricas } from '../../../api/admin/metricas'
 import { formatApiError } from '../../../utils/apiError'
 import { DateRange } from './tipos'
 
@@ -25,10 +25,9 @@ export function useTabFetch<T>(
     setError(null)
     const params: Record<string, string> = { from: range.from, to: range.to }
     if (cohort.trim()) params.cohort = cohort.trim()
-    apiClient
-      .get<T>(endpoint, { params })
-      .then((res) => {
-        if (!cancelled) setData(res.data)
+    leerMetricas<T>(endpoint, params)
+      .then((metricas) => {
+        if (!cancelled) setData(metricas)
       })
       .catch((err) => {
         if (cancelled) return

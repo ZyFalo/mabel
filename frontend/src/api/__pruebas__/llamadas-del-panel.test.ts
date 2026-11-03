@@ -21,7 +21,15 @@ import {
   cambiarEstadoDeEvento,
   contarEventosSinRevisar,
 } from '../admin/eventos'
-import { RUTA_DEL_CSV_DE_METRICAS, leerResumenDelPanel } from '../admin/metricas'
+import {
+  RUTA_DE_METRICAS_DE_BIENESTAR,
+  RUTA_DE_METRICAS_DE_SEGURIDAD,
+  RUTA_DE_METRICAS_DE_USO,
+  RUTA_DE_METRICAS_TECNICAS,
+  RUTA_DEL_CSV_DE_METRICAS,
+  leerMetricas,
+  leerResumenDelPanel,
+} from '../admin/metricas'
 import {
   RUTA_DE_REPORTES,
   RUTA_DEL_CSV_DE_REPORTES,
@@ -247,6 +255,21 @@ const CASOS: Caso[] = [
     args: ['/admin/dashboard'],
     devuelveDatos: true,
   },
+  {
+    funcion: 'leerMetricas',
+    llamar: () =>
+      leerMetricas(RUTA_DE_METRICAS_DE_USO, {
+        from: '2026-10-01',
+        to: '2026-10-17',
+        cohort: 'piloto-1',
+      }),
+    metodo: 'get',
+    args: [
+      '/admin/metrics/usage',
+      { params: { from: '2026-10-01', to: '2026-10-17', cohort: 'piloto-1' } },
+    ],
+    devuelveDatos: true,
+  },
   // admin/configuracion.ts
   {
     funcion: 'leerConfiguracion',
@@ -381,6 +404,10 @@ describe('Las llamadas del panel, una por función', () => {
       expect(rutaEstaEnElContrato('get', ruta), ruta).toBe(true)
     }
     for (const ruta of [
+      RUTA_DE_METRICAS_DE_USO,
+      RUTA_DE_METRICAS_DE_BIENESTAR,
+      RUTA_DE_METRICAS_TECNICAS,
+      RUTA_DE_METRICAS_DE_SEGURIDAD,
       RUTA_DEL_CSV_DE_REPORTES,
       RUTA_DEL_CSV_DE_EVENTOS,
       RUTA_DEL_CSV_DE_LA_BITACORA,

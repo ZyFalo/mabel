@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
-import apiClient from '../../api/client'
+import { leerGrupos } from '../../api/admin/usuarios'
 import { RUTA_DEL_CSV_DE_METRICAS } from '../../api/admin/metricas'
 import ExportCsvButton from '../../components/admin/ExportCsvButton'
 import InfoHint from '../../components/admin/InfoHint'
@@ -88,11 +88,10 @@ export default function Metrics() {
   const [cohortsLoaded, setCohortsLoaded] = useState(false)
   useEffect(() => {
     let cancelled = false
-    apiClient
-      .get<string[]>('/admin/users/cohorts')
-      .then((res) => {
+    leerGrupos()
+      .then((grupos) => {
         if (cancelled) return
-        setCohorts(Array.isArray(res.data) ? res.data : [])
+        setCohorts(Array.isArray(grupos) ? grupos : [])
       })
       .catch(() => {
         if (cancelled) return

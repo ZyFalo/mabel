@@ -8,23 +8,10 @@ import { diaSinHora } from '../../../utils/formatoDeFechas'
 import { REFERENCIA_DE_LATENCIA_MS, ejeDeLatencia } from '../../../utils/ejesDeGraficas'
 import { DateRange } from './tipos'
 import ChartCard from './ChartCard'
+import { RUTA_DE_METRICAS_TECNICAS } from '../../../api/admin/metricas'
+import type { MetricasTecnicas } from '../../../api/tipos'
 import { useTabFetch } from './useTabFetch'
 import EstadoDeLaPestana from './EstadoDeLaPestana'
-
-interface TechnicalResponse {
-  latency_percentiles_per_day: Array<{
-    date: string
-    p50: number
-    p95: number
-    p99: number
-  }>
-  pct_turns_under_20s: number | null
-  tokens_per_day: Array<{
-    date: string
-    prompt_tokens: number
-    completion_tokens: number
-  }>
-}
 
 export default function TabTechnical({
   range,
@@ -37,8 +24,8 @@ export default function TabTechnical({
   cohort: string
   onReintentar: () => void
 }) {
-  const { data, loading, error } = useTabFetch<TechnicalResponse>(
-    '/admin/metrics/technical',
+  const { data, loading, error } = useTabFetch<MetricasTecnicas>(
+    RUTA_DE_METRICAS_TECNICAS,
     range,
     refreshKey,
     cohort,
@@ -118,9 +105,11 @@ export default function TabTechnical({
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 py-2">
             {(() => {
               const row = data!.latency_percentiles_per_day[0]
+              // El contrato admite `null` en un percentil (un día sin tiempos medidos); con un día
+              // en la lista siempre hay alguno, pero si faltara se pinta «—» y no un 0 inventado.
               const tiles: Array<{
                 label: string
-                value: number
+                value: number | null
                 color: string
               }> = [
                 { label: 'P50', value: row.p50, color: 'var(--success-700)' },
@@ -137,7 +126,7 @@ export default function TabTechnical({
                     {t.label}
                   </p>
                   <p className="text-xl font-semibold tabular-nums mt-1" style={{ color: t.color }}>
-                    {conDecimales(t.value / 1000, 2)} s
+                    {t.value == null ? '—' : `${conDecimales(t.value / 1000, 2)} s`}
                   </p>
                   <p className="text-[10px] text-ink-500 mt-1 tabular-nums">
                     {diaSinHora(row.date)}

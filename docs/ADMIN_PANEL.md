@@ -129,7 +129,7 @@ Cuatro, repartidas por las secciones de §3.1. Había una quinta hasta el 2026-1
 | Gráfica | Qué significa | Datos | Wrapper |
 |---|---|---|---|
 | **Tiempo de respuesta por día** (30d) — antes «Latencia por día» | La línea roja marca el objetivo de 20 s, y el eje llega siempre hasta ella (`ejeDeLatencia`, el mismo cálculo que Métricas → Rendimiento, desde el 2026-10-18): calculado solo con los datos, con una media de 12 s acababa en 15 s y Recharts no la pintaba, justo cuando el objetivo se cumplía (hallazgo 2 de la revisión; `e2e/panel-estados.spec.ts`, D1P-M47). Su etiqueta «20 s» va dentro del dibujo, encima de la línea: a su derecha, el margen la cortaba en «20» (D1P-M47c); superarla varios días seguidos indica degradación. En la cabecera de la tarjeta, la media de 30 días con su punto de color (verde ≤ 20 s, ámbar ≤ 30, rojo encima), con dos decimales por debajo de un segundo y uno encima | `AVG(latency_ms)` por día, sin el saludo | `MetricLineWithReference`, con las marcas de `ejeDeSegundos` |
-| **Sesiones por día** (30d) | Tendencia de uso | `sessions_per_day` | `LineChartWrapper` rojo |
+| **Sesiones por día** (30d) | Tendencia de uso | `sessions_per_day_30d` | `LineChartWrapper` rojo |
 | **Señales de riesgo detectadas** (14d) — antes «Activaciones de guardrails» | Conteo diario de `risk_detected`. Muchas seguidas pueden ser una época de más tensión, o una lista de palabras vigiladas demasiado amplia (se ajusta en Configuración) | `COUNT(safety_events WHERE event_type='risk_detected')` por día | `BarChartWrapper` naranja |
 | **Eventos de seguridad por tipo** (30d, donut) | Reparto por tipo, con el total en el centro. Cada señal de riesgo suele dejar también unas «Líneas de ayuda»: es estructural, no una pareja estadística | `safety_events_by_type_30d` | `DonutChartWrapper`, con un color fijo por tipo: la señal de riesgo en el rojo de marca, las líneas de ayuda en tinta, el reporte en ámbar. Antes el color seguía el orden de los datos |
 
@@ -137,7 +137,7 @@ Cuatro, repartidas por las secciones de §3.1. Había una quinta hasta el 2026-1
 
 **La leyenda** (2026-10-17): Recharts pinta el texto de cada entrada del color de su serie, y el ámbar de «Reporte» quedaba a 3,2:1 sobre blanco (el verde, a 3,8:1). Desde el 2026-10-17 el texto va en `--ink-700` y el color se queda en el punto (`panel.css`, `.recharts-legend-item-text`), en todas las gráficas del panel. axe, en Chromium, sin violaciones en el Resumen a 320, 390, 768 y 1440 px.
 
-**Claves de las series (contrato backend → frontend):** `sessions_per_day_30d` viaja como `{date, count}` y `latency_per_day_30d` como `{date, avg_ms}`. El frontend debe leer esas claves exactas; no existe un `value` genérico.
+**Claves de las series (contrato backend → frontend):** `sessions_per_day_30d` viaja como `{date, count}` y `latency_per_day_30d` como `{date, avg_ms}`. El frontend debe leer esas claves exactas; no existe un `value` genérico. Desde el 2026-11-03 (`contratos-en-las-fronteras`) lo exige el compilador: `Dashboard.tsx` tipa su respuesta con `ResumenDelPanel` del contrato (`api/tipos.ts`), y una clave que el servidor renombre o quite rompe `tsc`. Con ello salieron las tres formas que la pantalla aceptaba y el servidor no emite: las cifras anidadas en `kpis`, las series sin sufijo (`sessions_per_day`, `latency_per_day`) y el tipo del evento como `type`.
 
 **Estados vacíos**: cada gráfica explica su propia ausencia con `PanelVacio` y un título («Todavía no hay conversaciones · Nadie ha abierto una conversación con Mabel en los últimos 30 días»). Hasta el 2026-10-17 lo hacía un `EmptyChart` local, una de las cuatro formas de hueco del panel (⑬).
 
@@ -146,7 +146,7 @@ Cuatro, repartidas por las secciones de §3.1. Había una quinta hasta el 2026-1
 - **Refresco** (PER2-05, 2026-11-02): cada 30 s el Resumen vuelve a pedir `/admin/dashboard` sin encender el indicador de carga. La barra lateral pide el mismo endpoint cada 60 s para sus contadores (`useAdminStore.fetchOnce`, desde `AdminLayout`). **Las dos cosas solo corren con la pestaña a la vista**, con el gancho compartido `useSondeoVisible`: con el panel en una pestaña de fondo o la ventana minimizada no sale ninguna petición (antes, tres por minuto con el Resumen abierto, de unas 16 consultas agregadas cada una), y al volver se refresca en el acto y se reanuda el intervalo. La carga con la que cada pantalla se abre no cambia, tampoco si se abre oculta. El sondeo es solo el de las cifras: no pregunta por el modelo, ni cada tic ni al volver a la pestaña (la regla del punto siguiente). Pruebas: `hooks/__pruebas__/sondeo-visible.test.tsx` y `pages/admin/__pruebas__/resumen-con-la-pestana-oculta.test.tsx`.
 - **El modelo**: se comprueba al entrar, al pulsar «Actualizar» y al pulsar «Reintentar cargar el resumen», nunca con un temporizador mientras esté despierto o caído (PER3-03); mientras despierta, cada 30 s y ocho veces como mucho (`resumen-no-despierta-al-modelo.test.tsx`).
 - **Un error de carga** se avisa con `BannerDeError`, cuyo botón se llama «Reintentar cargar el resumen».
-- Pruebas: `pages/admin/__pruebas__/resumen-por-preguntas.test.tsx` (el orden de las secciones, los enlaces, el «Nada pendiente», la cifra que no llegó y el punto de color), y las de `eventos-sueltos`, `cola-sin-llaves`, `estados-de-eventos-en-el-panel` y `checkin-fuera-del-panel`, que siguen en verde.
+- Pruebas: `pages/admin/__pruebas__/resumen-por-preguntas.test.tsx` (el orden de las secciones, los enlaces, el «Nada pendiente», la cifra que no llegó y el punto de color), y las de `eventos-sueltos`, `cola-sin-llaves`, `estados-de-eventos-en-el-panel` y `checkin-fuera-del-panel`, que siguen en verde; y `resumen-y-metricas-con-el-contrato.test.tsx`, que pinta el Resumen y las cuatro pestañas de Métricas con la forma exacta que emite el servidor (pasa igual contra el código de antes de tipar: caracteriza, no cambia nada).
 
 ### 3.5 Historial de fixes
 
@@ -402,6 +402,8 @@ Cada reporte muestra:
 - `GET /api/v1/admin/users/cohorts` (carga del select de cohorte)
 
 **Servicio:** `app/services/admin/metrics_service.py::AdminMetricsService`
+
+**En el cliente** (2026-11-03): las cuatro pestañas piden su ruta con `leerMetricas` (`api/admin/metricas.ts`, a través de `useTabFetch`) y tipan la respuesta con `MetricasDeUso`, `MetricasDeBienestar`, `MetricasTecnicas` y `MetricasDeSeguridad`, que salen del contrato; las copias que cada pestaña llevaba escritas a mano se retiraron. El contrato admite `null` en un percentil de latencia (un día sin tiempos medidos): la ficha de un solo día pinta «—» en ese caso.
 
 ### 6.1 Toolbar global (filtros)
 
