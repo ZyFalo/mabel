@@ -933,7 +933,7 @@ Ninguna de las dos afecta al **borrador**: se sigue pudiendo guardar un document
 
 **Qué es.** Cada motor que la plataforma sabe usar es una **ficha declarada en el código** del servidor (`backend/app/services/llm/motores.py`; adicional 2 del PO): su adaptador, su dirección, su modelo, de qué variables sale su clave, su prompt, sus topes, su ventana de contexto, cómo se le apaga el razonamiento oculto, sus tiempos de espera y los nombres que el filtro de identidad no le deja decir. Hoy hay dos: **Mabel-Gemma4 v1** (el fine-tune en Modal, el motor del estudio) y **Gemini** (el respaldo). La sección **enseña las fichas y deja elegir cuál responde**; las fichas no se editan desde el panel, a propósito: dirección, modelo, clave y topes son del código y del entorno del servidor.
 
-**Qué se ve** (componente `frontend/src/components/admin/SeccionDelModelo.tsx`, que `Config.tsx` monta en la tarjeta 04):
+**Qué se ve** (componente `frontend/src/components/admin/SeccionDelModelo.tsx`, que `Config.tsx` monta en la tarjeta 04; las otras cuatro tarjetas viven en `frontend/src/components/admin/config/` desde el 2026-11-03, `docs/FRONTEND_COMPONENTS.md`):
 
 - **Una tarjeta por motor declarado**, con su nombre, su descripción, el adaptador, el modelo y si su clave está configurada. La del motor que responde lleva el filo rojo y «Responde ahora». Las demás, un botón «Activar «…»».
 - **La ficha entera del motor activo**: modelo, dirección (o «sin dirección propia» con el SDK de Gemini), clave enmascarada, espera por petición, plazo del arranque en frío, topes, ventana de contexto (y a cuánto se recorta lo que se manda), cómo se apaga el razonamiento oculto, si el prompt es fijo o admite anexos, y los nombres que no le deja decir. Donde un valor sale de una variable de entorno, se dice cuál (`de LLM_MODEL`): cambiarla pide reiniciar el servidor. El prompt de sistema, plegado («Ver el prompt de sistema»).
@@ -1255,7 +1255,7 @@ Origen: code-review automático del commit que ingresó:
 
 ### F2 — GeminiSection skeleton eterno si falla `GET /admin/llm-info` 🟠 MED-HIGH
 
-- **Archivo**: `frontend/src/pages/admin/Config.tsx:1494` (render gate).
+- **Archivo**: la sección Gemini de `Config.tsx` (render gate) (la sección del modelo se reescribió como fichas, `SeccionDelModelo.tsx`; este hallazgo describe el código de entonces).
 - **Bug**: si la llamada falla en mount, `info=null` + `loadingInfo=false` → el render gate `loadingInfo || !info` cae al skeleton para siempre. El botón "Probar conexión" está dentro del `else` branch (no renderiza). Único feedback: un toast rojo que auto-dismiss en 5s.
 - **Fix recomendado**: cuando `loadingInfo === false && info === null`, renderizar bloque de error con mensaje + botón "Reintentar" que invoca `loadInfo()` de nuevo. NO mantener el skeleton porque transmite "estoy cargando" mintiendo.
 - **Verificación manual**: matar el backend, recargar `/admin/config`, confirmar que se ve un mensaje claro + botón.
@@ -1274,21 +1274,21 @@ Origen: code-review automático del commit que ingresó:
 
 ### F4 — Payload persistido en `llm_last_test` omite `model` → stale chip post .env swap 🟠 MEDIUM
 
-- **Archivos**: `backend/app/services/admin/config_service.py:557-564` (omisión), `backend/app/schemas/admin.py:296-308` (schema `LLMLastTestInfo`), `frontend/src/pages/admin/Config.tsx:1403-1408` (interface `LLMLastTest`).
+- **Archivos**: `backend/app/services/admin/config_service.py:557-564` (omisión), `backend/app/schemas/admin.py:296-308` (schema `LLMLastTestInfo`), la sección Gemini de `Config.tsx` (interface `LLMLastTest`, la sección del modelo se reescribió como fichas, `SeccionDelModelo.tsx`; este hallazgo describe el código de entonces).
 - **Bug**: el comentario justifica la omisión como "evitar drift si admin cambia .env", pero crea peor problema: admin testea modelo X (OK), 2h después cambia `LLM_MODEL` en .env y reinicia, vuelve al panel y ve "Modelo: nuevoX" + chip "Última prueba: OK · hace 2h" → asume falsamente que el nuevo modelo está validado.
 - **Fix recomendado**: incluir `model` en el payload persistido + en el schema `LLMLastTestInfo` + en el frontend `LLMLastTest`. En el render, comparar `last_test.model` con `info.model`; si difieren mostrar warning visible: "Esta prueba fue contra `<old_model>`, no contra el modelo actual `<new_model>`. Vuelve a probar."
 - **Sub-fix alternativo**: si se hace F1 bien (router-side commit), incluir el resultado completo en el response del POST y que el frontend lo use sin segundo roundtrip (ver F8).
 
 ### F5 — SystemStatusSection degradación silenciosa si falla `/admin/services-health` 🟠 MEDIUM
 
-- **Archivo**: `frontend/src/pages/admin/Config.tsx:1755` (fetchHealth + render).
+- **Archivo**: `frontend/src/components/admin/config/SystemStatusSection.tsx` (fetchHealth + render; hasta el 2026-11-03 estaba en `Config.tsx`).
 - **Bug**: cuando el fetch falla, `loading=false + data=null` → la tabla cae a render solo las 2 filas frontend-only (Versión + Service Worker) sin badge de error. Toast desaparece en 5s. Admin distraído ve "todo bien" cuando podría haber DB/LLM/Piper caídos. Único indicador subtle: footer text "Sin datos aún." vs timestamp normal.
 - **Fix recomendado**: cuando `data === null && !loading`, renderizar banner rojo arriba de la tabla "No se pudo cargar el estado de servicios. Pulsa 'Volver a comprobar' para reintentar." y aplicar `border-danger` al SectionCard.
 - **Verificación**: matar backend, refrescar página, confirmar que es imposible no notar el problema.
 
 ### F6 — `formatRelativeTime` devuelve textos negativos con clock skew 🟡 LOW
 
-- **Archivo**: `frontend/src/pages/admin/Config.tsx:1655`.
+- **Archivo**: `formatRelativeTime`, que estaba en `Config.tsx` y hoy es `haceCuanto` en `frontend/src/utils/formatoDeFechas.ts`.
 - **Bug**: si el reloj del cliente está ≥60s adelantado vs servidor, `Date.now() - new Date(iso)` da negativo. `Math.floor(-70/60)` retorna `-2`. El branch `if (sec < 60)` matchea para sec=-70 → "hace -70 s". Para skews mayores: "hace -1 min", "hace -2 min", etc. Daña confianza en el panel.
 - **Fix recomendado**: una línea al inicio: `const diffMs = Math.max(0, Date.now() - new Date(iso).getTime())`. Cero líneas adicionales.
 
@@ -1301,7 +1301,7 @@ Origen: code-review automático del commit que ingresó:
 
 ### F8 — `runTest` descarta el response del POST y hace segundo roundtrip 🟡 LOW (UX)
 
-- **Archivo**: `frontend/src/pages/admin/Config.tsx:1493` (`runTest`).
+- **Archivo**: `runTest`, de la sección Gemini de `Config.tsx` (la sección del modelo se reescribió como fichas, `SeccionDelModelo.tsx`; este hallazgo describe el código de entonces).
 - **Bug**: POST `/admin/config/gemini/test` devuelve el resultado completo (ok, latency_ms, model, error). El handler lo descarta y hace un segundo GET `/admin/llm-info` para refrescar el chip. Si el segundo falla (502, red flaky), el admin ve "toast verde + toast rojo" simultáneos y el chip sigue stale.
 - **Fix recomendado** (2 opciones):
   - **A** (frontend): usar la response del POST inmediatamente para hidratar local last_test (optimistic update), llamar loadInfo en background sin bloquear.

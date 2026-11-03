@@ -260,7 +260,7 @@
 
 ### #30 — Configuración del sistema
 - **Ruta**: `/admin/config`
-- **Archivo**: `frontend/src/pages/admin/Config.tsx`
+- **Archivo**: `frontend/src/pages/admin/Config.tsx` (la página; sus secciones, en `frontend/src/components/admin/config/`)
 - **Cambios desde Notion**: editor en vivo de keywords + umbral SOS + toggle global guardrails. Sección LLM (no sólo Gemini): desde el 2026-10-17 enseña las fichas de motor declaradas en el servidor y deja elegir cuál responde (`docs/ADMIN_PANEL.md` §9.4), y permite test de conexión vía `_persist_last_test` con SAVEPOINT (compliance D-12, ver F2/F5/F8 del cleanup admin-panel-debt-cleared).
 
 ### #31 — Logs de auditoría

@@ -63,10 +63,6 @@ const TECHOS: Record<string, { techo: number; motivo: string }> = {
     techo: 1879,
     motivo: 'está en la lista de archivos que este cambio parte; el techo es su tamaño de hoy',
   },
-  'pages/admin/Config.tsx': {
-    techo: 1836,
-    motivo: 'está en la lista de archivos que este cambio parte; el techo es su tamaño de hoy',
-  },
   'pages/Chat.tsx': {
     techo: 1541,
     motivo: 'está en la lista de archivos que este cambio parte; el techo es su tamaño de hoy',
