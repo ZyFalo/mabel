@@ -18,7 +18,7 @@ from types import SimpleNamespace
 import pytest
 from fastapi import HTTPException
 
-from app.routers import auth_router
+from app.routers import auth_router, exportacion_csv
 from app.routers.admin import audit_logs_router
 from app.schemas.auth import ForgotPasswordRequest, LoginRequest
 from app.services import auth_service as modulo_auth
@@ -191,7 +191,7 @@ class TestExportacionDeLaBitacora:
     async def exportar(monkeypatch, *, tecleado, resuelve_a):
         captura = Captura()
         monkeypatch.setattr(audit_logs_router, "audit_log_action", captura)
-        monkeypatch.setattr(audit_logs_router, "exigir_clave", lambda: None)
+        monkeypatch.setattr(exportacion_csv, "exigir_clave", lambda: None)
 
         async def resolver(db, raw):
             return resuelve_a

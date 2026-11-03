@@ -24,20 +24,17 @@ antes SHA-256 a secas, que era precalculable) y emit an
 
 from __future__ import annotations
 
-import csv
-import io
 from datetime import date
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.anonimizacion import exigir_clave
 from app.core.database import get_db
 from app.middleware.auth import require_admin
 from app.models.user import User
 from app.routers.client_ip import client_ip
+from app.routers.exportacion_csv import ExportacionCsv
 from app.schemas.metricas import (
     MetricasDeBienestar,
     MetricasDeSeguridad,
@@ -178,13 +175,10 @@ async def export_metrics_csv(
     if tab == "safety":
         _reject_cohort_for_safety(cohort)
 
-    # La clave de seudonimización, ANTES de nada. Si falta, esto lanza y el
-    # cliente recibe un 500 limpio. Comprobarlo dentro del generador —donde
-    # está la llamada real— llegaría tarde: las cabeceras ya irían enviadas y
-    # la fila de auditoría comprometida, así que el resultado sería un CSV
-    # truncado con HTTP 200 y una bitácora diciendo que la exportación salió
-    # bien. Un fichero a medias que parece bueno es peor que un error.
-    exigir_clave()
+    # La clave de seudonimización, ANTES de la fila de auditoría: abrir la
+    # exportación la exige y, si falta, el cliente recibe un 500 limpio en vez
+    # de un CSV truncado con HTTP 200 (`ExportacionCsv.abrir`).
+    exportacion = ExportacionCsv.abrir(f"metrics_{tab}.csv")
 
     # Audit log BEFORE streaming (so it persists even if client disconnects mid-stream).
     await audit_log_action(
@@ -204,16 +198,4 @@ async def export_metrics_csv(
     )
     await db.commit()
 
-    async def row_generator():
-        async for row in service.export_csv(tab=tab, from_date=from_date, to_date=to_date, cohort=cohort):
-            buf = io.StringIO()
-            csv.writer(buf).writerow(row)
-            yield buf.getvalue()
-
-    return StreamingResponse(
-        row_generator(),
-        media_type="text/csv",
-        headers={
-            "Content-Disposition": f'attachment; filename="metrics_{tab}.csv"',
-        },
-    )
+    return exportacion.responder(service.export_csv(tab=tab, from_date=from_date, to_date=to_date, cohort=cohort))

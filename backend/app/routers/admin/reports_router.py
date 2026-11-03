@@ -10,20 +10,17 @@ All endpoints require admin role. NEVER returns `messages.content` (D-03).
 
 from __future__ import annotations
 
-import csv
-import io
 import uuid
 from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.anonimizacion import exigir_clave
 from app.core.database import get_db
 from app.middleware.auth import require_admin
 from app.models.user import User
 from app.routers.client_ip import client_ip
+from app.routers.exportacion_csv import ExportacionCsv
 from app.schemas.admin import PaginatedResponse, ReportAdminItem, ReportStatusUpdate
 from app.schemas.vocabularios import EstadoDeReporte, MotivoDeReporte
 from app.services.admin.reports_service import AdminReportsService
@@ -75,11 +72,11 @@ async def export_reports_csv(
     service = AdminReportsService(db)
 
     # Antes de abrir el flujo: sin clave, un 500 limpio en vez de un CSV que
-    # se corta a media descarga bajo un HTTP 200. Ver `exigir_clave`.
-    exigir_clave()
+    # se corta a media descarga bajo un HTTP 200 (`ExportacionCsv.abrir`).
+    exportacion = ExportacionCsv.abrir("reports.csv")
 
-    async def row_generator():
-        async for row in service.export_csv_rows(
+    return exportacion.responder(
+        service.export_csv_rows(
             reason=reason,
             severity=severity,
             status=status_filter,
@@ -87,15 +84,7 @@ async def export_reports_csv(
             to_date=to,
             admin_id=current_user.id,
             ip=client_ip(request),
-        ):
-            buf = io.StringIO()
-            csv.writer(buf).writerow(row)
-            yield buf.getvalue()
-
-    return StreamingResponse(
-        row_generator(),
-        media_type="text/csv",
-        headers={"Content-Disposition": 'attachment; filename="reports.csv"'},
+        )
     )
 
 

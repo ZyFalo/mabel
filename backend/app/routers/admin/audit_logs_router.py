@@ -33,16 +33,13 @@ up which student's identity".
 
 from __future__ import annotations
 
-import csv
-import io
 import uuid
 from datetime import UTC, date, datetime
 
 from fastapi import APIRouter, Depends, Query, Request
-from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.anonimizacion import BITACORA, exigir_clave, seudonimo
+from app.core.anonimizacion import BITACORA, seudonimo
 from app.core.database import get_db
 from app.core.enmascarado import mask_email
 from app.core.fechas import fin_del_dia_en_bogota, inicio_del_dia_en_bogota
@@ -51,6 +48,7 @@ from app.models.user import User
 from app.repositories.audit_log_repository import LOTE_DE_EXPORTACION, AuditLogRepository
 from app.repositories.user_repository import UserRepository
 from app.routers.client_ip import client_ip
+from app.routers.exportacion_csv import ExportacionCsv
 from app.schemas.admin import AuditLogItem, PaginatedResponse
 from app.schemas.vocabularios import RolDeActor
 from app.services.admin.bitacora_para_el_administrador import (
@@ -197,7 +195,7 @@ async def export_admin_logs_csv(
 
     # La clave, ANTES de escribir la fila de auditoría. Al revés quedaría
     # registrada una exportación que nunca llegó a producirse.
-    exigir_clave()
+    exportacion = ExportacionCsv.abrir("audit_logs.csv")
 
     await audit_log_action(
         db,
@@ -243,22 +241,18 @@ async def export_admin_logs_csv(
     corte = datetime.now(UTC)
     to_dt = corte if to_dt is None else min(to_dt, corte)
 
-    async def row_generator():
+    async def filas():
         # Header row.
-        header_buf = io.StringIO()
-        csv.writer(header_buf).writerow(
-            [
-                "id",
-                "actor_id_hash",
-                "actor_role",
-                "action",
-                "target_type",
-                "target_id_hash",
-                "created_at",
-                "ip",
-            ]
-        )
-        yield header_buf.getvalue()
+        yield [
+            "id",
+            "actor_id_hash",
+            "actor_role",
+            "action",
+            "target_type",
+            "target_id_hash",
+            "created_at",
+            "ip",
+        ]
 
         # Por clave y en lotes de `LOTE_DE_EXPORTACION` (E-4, cambio
         # `rendimiento`): cada lote parte de la clave `(created_at, id)` de la
@@ -297,26 +291,18 @@ async def export_admin_logs_csv(
                     target_type=row.target_type,
                     target_id=row.target_id,
                 )
-                buf = io.StringIO()
-                csv.writer(buf).writerow(
-                    [
-                        str(row.id),
-                        seudonimo(row.actor_id, ambito=BITACORA),
-                        row.actor_role,
-                        row.action,
-                        row.target_type or "",
-                        "oculto" if oculto else seudonimo(destino, ambito=BITACORA),
-                        row.created_at.isoformat(),
-                        row.ip_address or "",
-                    ]
-                )
-                yield buf.getvalue()
+                yield [
+                    str(row.id),
+                    seudonimo(row.actor_id, ambito=BITACORA),
+                    row.actor_role,
+                    row.action,
+                    row.target_type or "",
+                    "oculto" if oculto else seudonimo(destino, ambito=BITACORA),
+                    row.created_at.isoformat(),
+                    row.ip_address or "",
+                ]
             if len(items) < LOTE_DE_EXPORTACION:
                 break
             siguiente = (items[-1].created_at, items[-1].id)
 
-    return StreamingResponse(
-        row_generator(),
-        media_type="text/csv",
-        headers={"Content-Disposition": 'attachment; filename="audit_logs.csv"'},
-    )
+    return exportacion.responder(filas())

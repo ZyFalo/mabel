@@ -1068,7 +1068,7 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
 
 ### `anonimizacion.py` (2026-09-21)
 
-`seudonimo(valor, *, ambito) -> str` — HMAC-SHA256 con `EXPORT_PSEUDONYM_KEY` (respaldo: `JWT_SECRET`), 16 hex; `exigir_clave()` falla antes de abrir un CSV si no hay clave. **Espacios** (R-1, 2026-09-22): `BITACORA`, `REPORTES`, `INVESTIGACION` y `EVENTOS` dan seudónimos distintos para el mismo valor. La regla: ninguna exportación que el administrador pueda invertir comparte espacio con los eventos de seguridad. Puede invertir la bitácora y los reportes (cruzando por `id` con sus listados) y las pestañas de métricas (Estudio casa con lo que él importa; Uso, con `last_session_at`). Por eso los eventos —cola de crisis y Métricas → Seguridad— firman en `EVENTOS`. `ambito` es obligatorio para que una exportación nueva no caiga por defecto en el de investigación; `tests/test_espacios_de_seudonimos.py` falla si una no declara el suyo.
+`seudonimo(valor, *, ambito) -> str` — HMAC-SHA256 con `EXPORT_PSEUDONYM_KEY` (respaldo: `JWT_SECRET`), 16 hex; `exigir_clave()` falla antes de abrir un CSV si no hay clave (la llama `ExportacionCsv.abrir`, §9, desde el 2026-11-03; las rutas ya no la llaman por su cuenta). **Espacios** (R-1, 2026-09-22): `BITACORA`, `REPORTES`, `INVESTIGACION` y `EVENTOS` dan seudónimos distintos para el mismo valor. La regla: ninguna exportación que el administrador pueda invertir comparte espacio con los eventos de seguridad. Puede invertir la bitácora y los reportes (cruzando por `id` con sus listados) y las pestañas de métricas (Estudio casa con lo que él importa; Uso, con `last_session_at`). Por eso los eventos —cola de crisis y Métricas → Seguridad— firman en `EVENTOS`. `ambito` es obligatorio para que una exportación nueva no caiga por defecto en el de investigación; `tests/test_espacios_de_seudonimos.py` falla si una no declara el suyo.
 
 ### `notas_de_revision.py` (2026-10-17, SEG-09b)
 
@@ -1179,6 +1179,15 @@ Todo el stack es async desde el router hasta la DB. (La única excepción histó
 - Wrapper único: `await audit_log_action(db, actor_id=..., actor_role=..., action=..., target_type=..., target_id=..., details=..., ip=...)`.
 - Whitelist `ALLOWED_ACTIONS` en `audit_service.py` documenta vocabulario (no es enforcement — el CHECK constraint Postgres es).
 - La IP se captura en el router con `client_ip(request)` (`backend/app/routers/client_ip.py`, desde el 2026-11-03; hasta entonces ocho routers definían la misma `_client_ip` y otros tres escribían la lectura en línea, dieciséis copias) y se pasa hacia abajo. Es la de la **conexión**, no la de `X-Forwarded-For` ni `CF-Connecting-IP`, que escribe el cliente: detrás de Cloudflare y Railway es la del proxy (100.64.0.0/10), así que `audit_logs.ip_address` no es la del estudiante, y los límites van por cuenta y no por IP (decisión del PO del 2026-09-23). Leer las cabeceras del proxy sería una decisión nueva, con su lista de proxies de confianza. `tests/test_ip_del_cliente.py` fija la regla y falla si algún archivo de `app/` vuelve a leer `.client.host` o a definir su propia `client_ip`.
+
+### Exportaciones CSV del panel (`app/routers/exportacion_csv.py`, 2026-11-03)
+
+Las cuatro exportaciones (Métricas, bitácora, cola de crisis y reportes) se arman con `ExportacionCsv`, y ningún router escribe un `csv.writer`, un `exigir_clave()` ni un `StreamingResponse` de `text/csv` por su cuenta:
+
+- **`ExportacionCsv.abrir(archivo)`** exige la clave de seudónimos (`exigir_clave()`, §7 `anonimizacion.py`) y devuelve la exportación. Se llama **antes de escribir la fila de auditoría** y después de lo que puede rechazar la petición con un 4xx (el grupo no admitido en Seguridad, un actor que no se resuelve): con la clave ausente, el cliente recibe un 500 limpio y la bitácora no registra una exportación que no se produjo, en vez de un CSV truncado bajo un HTTP 200.
+- **`.responder(filas)`** recibe un iterador asíncrono de filas (listas) y devuelve el `StreamingResponse` `text/csv` con `Content-Disposition: attachment; filename="<archivo>"`; cada fila sale como un trozo, con el dialecto por defecto de `csv.writer` (comas, comillas dobles, `\r\n`). La cabecera de la bitácora es la primera fila que produce su generador.
+- No es una exportación del panel, y por eso queda fuera, `GET /users/me/export?format=csv` (los datos propios del estudiante): su texto lo arma `AccountService`, no usa la clave de seudónimos y su `Content-Disposition` no lleva comillas.
+- Lo vigilan `tests/test_exportacion_csv.py` (los bytes con comas, comillas, saltos de línea, tildes, `None` y números; la clave; y un AST que falla si un router vuelve a armar un CSV), `tests/test_exportaciones_sin_clave.py` (las cuatro rutas sin clave no escriben la bitácora) y la red de respuestas de referencia (`tests/postgres/oro/`, que ve los bytes y las cabeceras de cada CSV).
 
 ---
 
