@@ -8,6 +8,10 @@ import roles from '../../constants/roles.ts?raw'
 import motivos from '../../constants/reportReasons.ts?raw'
 import estados from '../../constants/estadosDeEventos.ts?raw'
 import sesion from '../../stores/authStore.ts?raw'
+import etiquetasDeConsentimiento from '../../components/admin/consentLabels.ts?raw'
+import tiposDeEventos from '../../components/admin/eventos/tipos.ts?raw'
+import reportes from '../../pages/admin/Reports.tsx?raw'
+import configuracionDeEslint from '../../../eslint.config.js?raw'
 
 /**
  * Los tipos del cliente salen del contrato de la API (cambio `contratos-en-las-fronteras`, D9 y D10).
@@ -57,6 +61,18 @@ describe('La capa de tipos de la API', () => {
     expect(codigo(estados)).not.toMatch(/type EstadoDeEvento\s*=/)
     expect(codigo(sesion)).toMatch(/export type UserRole = Rol\b/)
     expect(codigo(sesion)).toMatch(/\} satisfies Record<UserRole, true>/)
+    // El panel: los estados y alcances del consentimiento, los estados y motivos de los reportes
+    // y los estados de los eventos salen del contrato, no de una unión escrita aquí.
+    expect(codigo(etiquetasDeConsentimiento)).toMatch(
+      /\} satisfies Record<EstadoDeConsentimiento, string>/,
+    )
+    expect(codigo(etiquetasDeConsentimiento)).toMatch(
+      /\} satisfies Record<AlcanceDelConsentimiento, string>/,
+    )
+    expect(codigo(reportes)).toMatch(/\} satisfies Record<MotivoDeReporte, ColorDeChip>/)
+    expect(codigo(reportes)).toMatch(/\} satisfies Record<EstadoDeReporte, string>/)
+    expect(codigo(reportes)).not.toMatch(/type Report(Status|Reason)\s*=/)
+    expect(codigo(tiposDeEventos)).toMatch(/export type EventStatus = EstadoDeEvento/)
   })
 })
 
@@ -119,9 +135,6 @@ const TIPOS_RETIRADOS = [
 /** Lo que `api/client` exporta además del cliente: se puede importar desde cualquier sitio. */
 const DE_SESION = new Set(['atenderErrorDeSesion', 'setOnSessionExpired'])
 
-/** Los archivos que todavía importan el cliente. Solo baja; el cambio lo deja vacío. */
-const PENDIENTES: string[] = []
-
 /** Los archivos fuera de `api/` que importan algo de `api/client` aparte de lo de sesión. */
 function archivosQueImportanElCliente(): string[] {
   const importa = /import\s+(?:type\s+)?([^;'"]*?)\s+from\s+['"][^'"]*\/api\/client['"]/g
@@ -148,12 +161,15 @@ function archivosQueImportanElCliente(): string[] {
 
 describe('La capa de llamadas a la API', () => {
   it('fuera de src/api/ nadie importa el apiClient', () => {
-    const importadores = archivosQueImportanElCliente()
-    expect(importadores.filter((a) => !PENDIENTES.includes(a))).toEqual([])
+    expect(archivosQueImportanElCliente()).toEqual([])
   })
 
-  it('la lista de pendientes solo baja: cada archivo que nombra sigue importando el cliente', () => {
-    const importadores = archivosQueImportanElCliente()
-    expect(PENDIENTES.filter((a) => !importadores.includes(a))).toEqual([])
+  it('ESLint lo prohíbe también: no-restricted-imports sobre api/client, salvo lo de sesión', () => {
+    // Si alguien quita la regla, esta prueba sigue vigilando, pero el aviso en el editor se pierde.
+    expect(configuracionDeEslint).toContain("'no-restricted-imports'")
+    expect(configuracionDeEslint).toContain("group: ['**/api/client']")
+    expect(configuracionDeEslint).toContain(
+      "allowImportNames: ['atenderErrorDeSesion', 'setOnSessionExpired']",
+    )
   })
 })

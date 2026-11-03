@@ -102,6 +102,40 @@ export default defineConfig([
       'react-hooks/set-state-in-effect': 'warn',
     },
   },
+  // Las llamadas a la API viven en `src/api/` (cambio `contratos-en-las-fronteras`, D10).
+  // Una página, un componente, un almacén o un hook llaman a una función de su módulo de
+  // dominio (`sesiones.ts`, `admin/usuarios.ts`…), que usa el cliente y devuelve datos con los
+  // tipos del contrato; no escriben rutas ni importan el `apiClient`. De `api/client` solo se
+  // importan las dos funciones de sesión: `atenderErrorDeSesion` (el `fetch` del stream del
+  // chat no pasa por axios y necesita el mismo trato de un 401 o de un 403 de consentimiento)
+  // y `setOnSessionExpired` (la pone `App`). Las pruebas quedan fuera: importan el cliente
+  // para simularlo.
+  //
+  // `src/api/__pruebas__/capa-de-api.test.ts` vigila lo mismo sin depender de este archivo.
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: [
+      'src/api/**',
+      'src/**/__pruebas__/**',
+      'src/**/*.{test,spec}.{ts,tsx}',
+      'src/test/**',
+    ],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['**/api/client'],
+              allowImportNames: ['atenderErrorDeSesion', 'setOnSessionExpired'],
+              message:
+                'Las llamadas a la API van por los módulos de `src/api/` (sesiones, cuenta, admin/usuarios…): importa la función de tu dominio, no el `apiClient`.',
+            },
+          ],
+        },
+      ],
+    },
+  },
 ])
 
 // ─────────────────────────────────────────────────────────────────────
