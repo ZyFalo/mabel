@@ -366,6 +366,8 @@ Sigue valiendo la lista de la auditoría ([`AUDITORIA_CODIGO_2026-09-27.md`](AUD
 
 ## 7. Estado
 
+**Al cierre (2026-11-02, tarde)**: `master` = `ff2e2a9`, con la etiqueta `v1.0.0`; todo lo de abajo, más las decisiones 82 y 83 y la documentación final. Lo que queda es del PO: la cuenta de revisión clínica (84), la limpieza y, después del piloto, sus fechas y resultados en la tesis.
+
 **Al 2026-11-02 (mañana), en producción** (`soymabel.com`, versión 1.0.0):
 - La primera tanda (sesiones revocables, cabeceras, detección en dos capas, saludo con latido, resumen diario, motores declarados), desde las 7:00. Railway había perdido el vínculo con GitHub; el PO lo reconectó (`docs/DEPLOY_RUNBOOK.md` §6.0).
 - El rediseño D1, el retiro del estudio (migraciones 016 a 018), la institución en un sitio (C2) y el rendimiento (E-5, PER2-05), desde las 7:03.
@@ -382,16 +384,16 @@ Queda del PO: la cuenta de revisión clínica, la encuesta en Google Forms, la l
 | A | A2 `eventos-sin-llaves` | **Desplegado** el 2026-10-13: `f1f27fa`, en `master` como `93cb2a4`. Dejó tres cosas para A3 (§4) |
 | A | A3a `eventos-sueltos` | **Desplegado** el 2026-10-13: `7c00f6c`, en `master` como `24db49d` |
 | A | A3 `alcances-del-admin` | **Desplegado** el 2026-10-17: `8de42c7`, en `master` como `c8f7f43`. Con las decisiones 35 y 36 |
-| A | A4 ⑭ `sesion-y-cabeceras` | **Integrado** en `release/testing` (2026-10-18), con la política de contenido. Sale en la primera tanda |
-| B | B1 `deteccion-en-dos-capas` | **Integrado**, con las decisiones 52 a 55 y 68. La tercera revisión de código encontró cuatro problemas más en la guarda de números; su arreglo está en curso y **bloquea la primera tanda** |
-| B | B2 `saludo-con-latido` | **Integrado**. Primera tanda |
-| B | B3 `resumen-diario-al-revisor` | **Integrado**. Primera tanda; el PO crea el servicio cron después (§5) |
-| C | C1 `motores-declarados` | **Integrado**, con sus valores por defecto coherentes. Primera tanda; un arreglo del saludo, en curso |
-| C | C2 `institucion-en-un-sitio` | Pendiente: empieza cuando entre D1 |
-| D | D1 `pulido-de-la-interfaz` | El panel (`repaso-del-panel`, que absorbe ⑬) está terminado, revisado e integrado con el retiro del estudio (`retiro-del-estudio`, decisión 63, migración 016) en la rama `feat/cierre-d1`. El lado del estudiante, en curso. **Aprobado por el PO** (decisión 71, con los textos de P06). Sale justo detrás de la primera tanda, con una copia de la base antes (la 016 borra dos tablas) |
+| A | A4 ⑭ `sesion-y-cabeceras` | **Desplegado** el 2026-11-02 en la primera tanda, con la política de contenido |
+| B | B1 `deteccion-en-dos-capas` | **Desplegado** el 2026-11-02 en la primera tanda, con las decisiones 52 a 55 y 68; las 233 claves, cargadas ese día. Tras la prueba del PO, las decisiones 82 y 83 (`d9f11f2`) |
+| B | B2 `saludo-con-latido` | **Desplegado** el 2026-11-02 en la primera tanda |
+| B | B3 `resumen-diario-al-revisor` | **Desplegado** el 2026-11-02 en la primera tanda; `cron-resumen` se configuró a mano y su primera prueba salió bien |
+| C | C1 `motores-declarados` | **Desplegado** el 2026-11-02 en la primera tanda; Mabel-Gemma4 v1 es el motor activo desde las 9:54 |
+| C | C2 `institucion-en-un-sitio` | **Desplegado** el 2026-11-02 con el rediseño, sus dos fases |
+| D | D1 `pulido-de-la-interfaz` | **Desplegado** el 2026-11-02: el panel y el estudiante, con el retiro del estudio (migraciones 016 a 018) y las decisiones 79 y 80 |
 | E | ⑬ `coherencia-del-panel` | Absorbido por `repaso-del-panel` (D1) |
-| E | ⑫ `ci-completo` | Grupos 1 a 6 integrados: migraciones y PostgreSQL en cada push, verificador de la documentación bloqueante. La siembra y el job e2e se hacen tras el rediseño (decisión 75) |
-| E | ⑮ `rendimiento` | E-4, E-3b y el desempate del consentimiento integrados. E-5 y PER2-05 se hacen tras el rediseño (decisión 75) |
+| E | ⑫ `ci-completo` | **Terminado**: los grupos 1 a 12, con la siembra y el job e2e a demanda. Solo pruebas y CI |
+| E | ⑮ `rendimiento` | **Desplegado** el 2026-11-02: E-4, E-3b, E-5 y PER2-05 |
 | F | ⑨ ⑩ ⑪ ⑯ | **Pospuestos** hasta después del piloto (decisión 67) |
-| G | Operación del estudio | Escritos los tres SQL que ejecuta el PO al final (líneas, vocabulario y limpieza) y el runbook de copias (`docs/DEPLOY_RUNBOOK.md` §7.bis) |
-| H | Validación y entregables | Tesis: primera pasada hecha (copia limpia, decisiones 56 a 66). Manuales: primera pasada en curso. Consentimiento v3.2 realineado con la encuesta. Protección de secretos, en curso |
+| G | Operación del estudio | Vocabulario ejecutado (233 claves). Líneas: el respaldo nacional basta (decisión 81). Crons configurados a mano. Sin copias (decisión 85). **Queda del PO la limpieza**, justo antes de invitar |
+| H | Validación y entregables | **Terminado** el 2026-11-02: los dos manuales (125 y 148 páginas) y la tesis (190) con los datos del PO, las dos guías del bloque C, la guía para retomar (`docs/COMO_RETOMAR_EL_PROYECTO.md`), la revisión de secretos y la etiqueta `v1.0.0`. Los fundamentos de la plataforma están en el Manual Técnico (2.2, 2.3, 3.6 y 9) y en el anexo de decisiones de la tesis. La QA se hizo en local (decisión 47): pytest 6746, PostgreSQL 112, vitest 1239 y e2e 298 + 199 |
