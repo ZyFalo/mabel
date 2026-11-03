@@ -20,9 +20,14 @@ cien veces más pequeña… Aquí se vigilan dos cosas:
 from __future__ import annotations
 
 import json
+import typing
 from pathlib import Path
 
+from fastapi.routing import APIRoute
+from pydantic import BaseModel
+
 from app.main import app
+from app.schemas.contrato import Respuesta, RespuestaConClavesOpcionales
 from scripts.exportar_openapi import DESTINO, documento
 
 RAIZ = Path(__file__).resolve().parents[2]
@@ -162,3 +167,68 @@ def test_las_exentas_existen_y_tienen_motivo():
     for clave, motivo in EXENTAS.items():
         assert clave in operaciones, f"{clave} está en EXENTAS y ya no existe"
         assert motivo.strip(), f"{clave} está en EXENTAS sin motivo"
+
+
+# --- D3: «requerido» significa «llega siempre» ---
+
+
+def _rutas(router=app.router):
+    """Las rutas de la API. Desde FastAPI 0.141 `app.routes` no aplana los routers incluidos."""
+    for ruta in router.routes:
+        if isinstance(ruta, APIRoute):
+            yield ruta
+        elif hasattr(ruta, "original_router"):
+            yield from _rutas(ruta.original_router)
+
+
+def _modelos(tipo, vistos: set | None = None) -> set[type[BaseModel]]:
+    """Los modelos Pydantic que alcanza un tipo de respuesta, con los anidados."""
+    vistos = set() if vistos is None else vistos
+    if typing.get_origin(tipo) is not None:
+        for argumento in typing.get_args(tipo):
+            _modelos(argumento, vistos)
+    elif isinstance(tipo, type) and issubclass(tipo, BaseModel) and tipo not in vistos:
+        vistos.add(tipo)
+        for campo in tipo.model_fields.values():
+            _modelos(campo.annotation, vistos)
+    return vistos
+
+
+def test_lo_que_llega_siempre_es_requerido():
+    """Toda respuesta declara qué llega: o se serializa entera (`Respuesta`) y cada campo se
+    publica requerido, o tiene claves que pueden faltar (`RespuestaConClavesOpcionales`)."""
+    sin_base, sin_requerir = [], []
+    for ruta in _rutas():
+        for modelo in _modelos(ruta.response_model):
+            if not issubclass(modelo, (Respuesta, RespuestaConClavesOpcionales)):
+                sin_base.append(f"{modelo.__name__} ({ruta.path})")
+            elif issubclass(modelo, Respuesta):
+                esquema = modelo.model_json_schema(mode="serialization")
+                faltan = set(esquema.get("properties", {})) - set(esquema.get("required", []))
+                if faltan:
+                    sin_requerir.append(f"{modelo.__name__}: {sorted(faltan)}")
+    assert not sin_base, (
+        "estos modelos de respuesta no heredan de una de las dos bases de app/schemas/contrato.py: "
+        + ", ".join(sorted(set(sin_base)))
+    )
+    assert not sin_requerir, "estos campos llegan siempre y el contrato los publica opcionales: " + "; ".join(
+        sorted(set(sin_requerir))
+    )
+
+
+def test_las_claves_que_pueden_faltar_se_declaran_opcionales():
+    """Una respuesta con claves que pueden faltar viaja con `exclude_unset`, y solo ella.
+
+    Sin `response_model_exclude_unset`, la clave que nadie rellenó viajaría con su valor
+    por defecto: `"safety_hidden_for_cohort": false` en el Resumen sin grupo, o
+    `"provider": null` en el `/llm/health` del estudiante. Y con él en una respuesta que
+    se serializa entera, el contrato diría «requerido» de una clave que puede faltar.
+    """
+    for ruta in _rutas():
+        modelo = ruta.response_model
+        con_opcionales = isinstance(modelo, type) and issubclass(modelo, RespuestaConClavesOpcionales)
+        assert con_opcionales == bool(ruta.response_model_exclude_unset), (
+            f"{sorted(ruta.methods)} {ruta.path}: el modelo {getattr(modelo, '__name__', modelo)} "
+            f"{'tiene' if con_opcionales else 'no tiene'} claves que pueden faltar y la ruta "
+            f"{'no ' if con_opcionales else ''}declara response_model_exclude_unset=True"
+        )

@@ -49,6 +49,7 @@ from app.schemas.admin import (
     UserAdminDetail,
     UserAdminListItem,
 )
+from app.schemas.vocabularios import EstadoDeConsentimiento
 from app.services.admin.users_service import HORAS_DEL_ENLACE_DE_ALTA, AdminUsersService
 from app.services.auth_service import enlace_de_contrasena
 from app.services.email_service import EmailService
@@ -85,7 +86,7 @@ def _client_ip(request: Request) -> str | None:
 async def list_admin_users(
     q: str | None = Query(default=None),
     status_filter: Literal["active", "disabled"] | None = Query(default=None, alias="status"),
-    consent_status: Literal["ok", "no_consent", "revoked", "new_version_required"] | None = Query(default=None),
+    consent_status: EstadoDeConsentimiento | None = Query(default=None),
     created_from: date | None = Query(default=None),
     created_to: date | None = Query(default=None),
     cohort: str | None = Query(default=None),

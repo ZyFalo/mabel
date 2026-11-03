@@ -19,7 +19,6 @@ import csv
 import io
 import uuid
 from datetime import date
-from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import StreamingResponse
@@ -34,6 +33,7 @@ from app.schemas.admin import (
     SafetyEventAdminItem,
     SafetyEventStatusUpdate,
 )
+from app.schemas.vocabularios import EstadoDeEvento
 from app.services.admin.safety_events_service import AdminSafetyEventsService
 
 router = APIRouter(prefix="/admin/safety-events", tags=["admin"])
@@ -61,7 +61,7 @@ async def list_admin_safety_events(
     request: Request,
     event_type: str | None = Query(default=None),
     severity: int | None = Query(default=None, ge=1, le=5),
-    status_filter: Literal["active", "reviewed", "resolved"] | None = Query(default=None, alias="status"),
+    status_filter: EstadoDeEvento | None = Query(default=None, alias="status"),
     from_: date | None = Query(default=None, alias="from"),
     to: date | None = Query(default=None),
     page: int = Query(default=1, ge=1),
@@ -114,7 +114,7 @@ async def export_safety_events_csv(
     request: Request,
     event_type: str | None = Query(default=None),
     severity: int | None = Query(default=None, ge=1, le=5),
-    status_filter: Literal["active", "reviewed", "resolved"] | None = Query(default=None, alias="status"),
+    status_filter: EstadoDeEvento | None = Query(default=None, alias="status"),
     from_: date | None = Query(default=None, alias="from"),
     to: date | None = Query(default=None),
     current_user: User = Depends(require_admin),

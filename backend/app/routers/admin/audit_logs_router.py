@@ -37,7 +37,6 @@ import csv
 import io
 import uuid
 from datetime import UTC, date, datetime
-from typing import Literal
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import StreamingResponse
@@ -52,6 +51,7 @@ from app.middleware.auth import require_admin
 from app.models.user import User
 from app.repositories.audit_log_repository import LOTE_DE_EXPORTACION, AuditLogRepository
 from app.schemas.admin import AuditLogItem, PaginatedResponse
+from app.schemas.vocabularios import RolDeActor
 from app.services.admin.bitacora_para_el_administrador import (
     destino_para_el_administrador,
     fila_para_el_administrador,
@@ -64,10 +64,12 @@ router = APIRouter(prefix="/admin/logs", tags=["admin"])
 # exportación filtrada por «Actor». Por encima solo queda el número.
 _CUENTAS_EN_EL_REGISTRO = 10
 
-# Filter vocabulary — must track the `chk_audit_logs_actor_role` CHECK in
-# models/audit_log.py. A role that the DB accepts but this Literal rejects
-# is a role whose rows exist and cannot be queried from the panel.
-ActorRole = Literal["admin", "student", "system", "clinical_reviewer"]
+# Filter vocabulary — the `chk_audit_logs_actor_role` CHECK in
+# models/audit_log.py, declared once in `schemas/vocabularios.py` (ARQ2-05) and
+# compared with the CHECK by `tests/test_vocabularios.py`. A role that the DB
+# accepts but this filter rejects is a role whose rows exist and cannot be
+# queried from the panel.
+ActorRole = RolDeActor
 
 
 def _client_ip(request: Request) -> str | None:

@@ -14,7 +14,6 @@ import csv
 import io
 import uuid
 from datetime import date
-from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import StreamingResponse
@@ -25,6 +24,7 @@ from app.core.database import get_db
 from app.middleware.auth import require_admin
 from app.models.user import User
 from app.schemas.admin import PaginatedResponse, ReportAdminItem, ReportStatusUpdate
+from app.schemas.vocabularios import EstadoDeReporte, MotivoDeReporte
 from app.services.admin.reports_service import AdminReportsService
 
 router = APIRouter(prefix="/admin/reports", tags=["admin"])
@@ -38,9 +38,9 @@ def _client_ip(request: Request) -> str | None:
 
 @router.get("", response_model=PaginatedResponse[ReportAdminItem])
 async def list_admin_reports(
-    reason: Literal["hallucination", "harmful", "privacy", "low_empathy", "other"] | None = Query(default=None),
+    reason: MotivoDeReporte | None = Query(default=None),
     severity: int | None = Query(default=None, ge=1, le=5),
-    status_filter: Literal["open", "triaged", "resolved", "dismissed"] | None = Query(default=None, alias="status"),
+    status_filter: EstadoDeReporte | None = Query(default=None, alias="status"),
     from_: date | None = Query(default=None, alias="from"),
     to: date | None = Query(default=None),
     page: int = Query(default=1, ge=1),
@@ -69,9 +69,9 @@ async def list_admin_reports(
 @router.get("/export.csv")
 async def export_reports_csv(
     request: Request,
-    reason: Literal["hallucination", "harmful", "privacy", "low_empathy", "other"] | None = Query(default=None),
+    reason: MotivoDeReporte | None = Query(default=None),
     severity: int | None = Query(default=None, ge=1, le=5),
-    status_filter: Literal["open", "triaged", "resolved", "dismissed"] | None = Query(default=None, alias="status"),
+    status_filter: EstadoDeReporte | None = Query(default=None, alias="status"),
     from_: date | None = Query(default=None, alias="from"),
     to: date | None = Query(default=None),
     current_user: User = Depends(require_admin),

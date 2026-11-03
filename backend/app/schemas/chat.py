@@ -4,6 +4,9 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
+from app.schemas.contrato import Respuesta
+from app.schemas.vocabularios import CalidadDeSueno, EstadoDeReporte, FocoDelCheckin, MotivoDeReporte, RolDeMensaje
+
 # --- Session schemas ---
 
 
@@ -22,7 +25,7 @@ class CreateSessionRequest(BaseModel):
     checkin_payload: "CheckinPayload | None" = None
 
 
-class SessionResponse(BaseModel):
+class SessionResponse(Respuesta):
     id: uuid.UUID
     started_at: datetime
     ended_at: datetime | None = None
@@ -72,7 +75,7 @@ class CheckinPayload(BaseModel):
     mood: int | None = Field(default=None, ge=0, le=10)
     energy: int | None = Field(default=None, ge=1, le=4)
     stress: int | None = Field(default=None, ge=1, le=4)
-    sleep_quality: Literal["mal", "regular", "bien", "muy_bien"] | None = None
+    sleep_quality: CalidadDeSueno | None = None
     sleep: float | None = Field(default=None, ge=0, le=24)
     loneliness: int | None = Field(default=None, ge=1, le=4)
     # `focus` admite tanto lista (multi-select actual) como string
@@ -85,14 +88,7 @@ class CheckinPayload(BaseModel):
     # el miembro lista de la unión porque sobre la unión entera Pydantic no
     # lo aplica de forma fiable. Las respuestas devuelven `checkin_payload`
     # como `dict`, así que no afecta a lo ya guardado.
-    focus: (
-        Annotated[
-            list[Literal["Academico", "Social", "Familiar", "Pareja", "Salud", "Economico", "Futuro", "Otro"]],
-            Field(max_length=8),
-        ]
-        | Literal["Academico", "Social", "Familiar", "Pareja", "Salud", "Economico", "Futuro", "Otro"]
-        | None
-    ) = None
+    focus: Annotated[list[FocoDelCheckin], Field(max_length=8)] | FocoDelCheckin | None = None
     focus_other: str | None = Field(default=None, max_length=80)
     note: str | None = Field(default=None, max_length=500)
 
@@ -169,9 +165,9 @@ class SendMessageRequest(BaseModel):
     ultima_respuesta_conocida: str | None = Field(default=None, max_length=64)
 
 
-class MessageResponse(BaseModel):
+class MessageResponse(Respuesta):
     id: uuid.UUID
-    role: str
+    role: RolDeMensaje
     content: str
     created_at: datetime
     safety_flags: dict | None = None
@@ -182,7 +178,7 @@ class MessageResponse(BaseModel):
 # --- Greeting schemas ---
 
 
-class GreetingMessage(BaseModel):
+class GreetingMessage(Respuesta):
     """El saludo de Mabel al abrir una conversación con el check-in hecho.
 
     `id` es nulo cuando no se guardó: con el historial apagado el saludo solo
@@ -202,7 +198,7 @@ class GreetingMessage(BaseModel):
     firma: str | None = None
 
 
-class GreetingResponse(BaseModel):
+class GreetingResponse(Respuesta):
     """Respuesta de `POST /sessions/{id}/greeting`: el saludo, o `null` si no hay saludo que dar."""
 
     greeting: GreetingMessage | None
@@ -224,24 +220,24 @@ class FalloDelSaludo(BaseModel):
 
 
 class CreateReportRequest(BaseModel):
-    reason: Literal["hallucination", "harmful", "privacy", "low_empathy", "other"]
+    reason: MotivoDeReporte
     severity: int | None = Field(default=None, ge=1, le=5)
     details: str | None = Field(default=None, max_length=1000)
 
 
-class ReportResponse(BaseModel):
+class ReportResponse(Respuesta):
     id: uuid.UUID
     message_id: uuid.UUID
-    reason: str
+    reason: MotivoDeReporte
     severity: int | None = None
     details: str | None = None
-    status: str
+    status: EstadoDeReporte
     created_at: datetime
 
     model_config = {"from_attributes": True}
 
 
-class ReportCheckResponse(BaseModel):
+class ReportCheckResponse(Respuesta):
     already_reported: bool
 
 
@@ -256,7 +252,7 @@ class SessionRatingUpsertRequest(BaseModel):
     rating: int = Field(ge=1, le=5)
 
 
-class SessionRatingResponse(BaseModel):
+class SessionRatingResponse(Respuesta):
     rating: int
     created_at: datetime
     updated_at: datetime

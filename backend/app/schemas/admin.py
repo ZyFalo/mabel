@@ -5,11 +5,26 @@ from typing import Any, Generic, Literal, TypeVar
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.schemas.auth import validar_correo, validar_correo_institucional, validar_nombre_visible
+from app.schemas.contrato import Respuesta
+from app.schemas.vocabularios import (
+    AccionMasiva,
+    EstadoDeConsentimiento,
+    EstadoDeEvento,
+    EstadoDeReporte,
+    EstadoDeServicio,
+    EstadoDeVersion,
+    MotivoDeReporte,
+    Rol,
+    RolAsignable,
+    RolDeActor,
+    TransicionDeEvento,
+    TransicionDeReporte,
+)
 
 T = TypeVar("T")
 
 
-class PaginatedResponse(BaseModel, Generic[T]):
+class PaginatedResponse(Respuesta, Generic[T]):
     """Standard envelope for admin list endpoints (D-07)."""
 
     items: list[T]
@@ -18,16 +33,16 @@ class PaginatedResponse(BaseModel, Generic[T]):
     page_size: int
 
 
-class UserAdminListItem(BaseModel):
+class UserAdminListItem(Respuesta):
     """Row used in #28 Users table. Email is masked (D-04)."""
 
     id: uuid.UUID
     email_masked: str
     display_name: str
-    role: str
+    role: Rol
     created_at: datetime
     last_session_at: datetime | None = None
-    consent_status: str
+    consent_status: EstadoDeConsentimiento
     total_sessions: int = 0
     disabled_at: datetime | None = None
     cohort: str | None = None
@@ -53,7 +68,7 @@ class BulkCohortRequest(BaseModel):
     cohort: str | None = Field(default=None, max_length=64)
 
 
-class BulkCohortResponse(BaseModel):
+class BulkCohortResponse(Respuesta):
     """Summary returned by the bulk cohort endpoint."""
 
     updated: int
@@ -62,7 +77,7 @@ class BulkCohortResponse(BaseModel):
     skipped_admin: list[uuid.UUID] = []
 
 
-class UserAdminDetail(BaseModel):
+class UserAdminDetail(Respuesta):
     """Full detail for #29 User detail page."""
 
     # Identity
@@ -76,14 +91,14 @@ class UserAdminDetail(BaseModel):
     # `None`.
     email: str | None = None
     display_name: str
-    role: str
+    role: Rol
     created_at: datetime
     disabled_at: datetime | None = None
     disabled_reason: str | None = None
     cohort: str | None = None
 
     # Consent
-    consent_status: str
+    consent_status: EstadoDeConsentimiento
     consent_version: str | None = None
     # `consent_scope` was missing from the response shape until
     # 2026-05-23: the frontend at UserDetail.tsx already read it (via
@@ -120,7 +135,7 @@ class UserAdminDetail(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
-class ReportNoteEntry(BaseModel):
+class ReportNoteEntry(Respuesta):
     """One audited entry parsed from `message_reports.details`.
 
     The `details` column stores newline-separated entries in the format
@@ -135,7 +150,7 @@ class ReportNoteEntry(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
-class ReportAdminItem(BaseModel):
+class ReportAdminItem(Respuesta):
     """Row used in #26 Reports table. Never includes message content (D-03)."""
 
     id: uuid.UUID
@@ -146,9 +161,9 @@ class ReportAdminItem(BaseModel):
     # form below is kept so the table cell can keep its anonymized look.
     reporter_id: uuid.UUID
     reporter_id_truncated: str
-    reason: str
+    reason: MotivoDeReporte
     severity: int | None = None
-    status: str
+    status: EstadoDeReporte
     created_at: datetime
     triaged_at: datetime | None = None
     # Original free-text context entered by the reporting student at filing
@@ -162,7 +177,7 @@ class ReportAdminItem(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
-class SafetyEventStudent(BaseModel):
+class SafetyEventStudent(Respuesta):
     """Identidad del estudiante detrás de un evento de seguridad.
 
     Bloque separado (y no campos sueltos en el item) porque su presencia
@@ -177,7 +192,7 @@ class SafetyEventStudent(BaseModel):
     cohort: str | None = None
 
 
-class SafetyEventNote(BaseModel):
+class SafetyEventNote(Respuesta):
     """Una entrada del historial de revisiones (vive en payload.admin_notes).
 
     Los nombres reproducen tal cual las claves que escribe
@@ -204,7 +219,7 @@ class SafetyEventNote(BaseModel):
     note_purged_at: str | None = None
 
 
-class SafetyEventAdminItem(BaseModel):
+class SafetyEventAdminItem(Respuesta):
     """Row used in #25 Safety events table. session_id is truncated, payload excludes content (D-03).
 
     `student` llega en `None` para el administrador técnico POR DISEÑO
@@ -231,7 +246,7 @@ class SafetyEventAdminItem(BaseModel):
     event_type: str
     session_id_truncated: str | None = None
     severity: int | None = None
-    status: str
+    status: EstadoDeEvento
     # La hora exacta, solo en la vista clínica. `None` y no una medianoche
     # inventada: una hora falsa se acaba pintando, ordenando o restando.
     created_at: datetime | None = None
@@ -247,7 +262,7 @@ class SafetyEventAdminItem(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
-class AuditLogItem(BaseModel):
+class AuditLogItem(Respuesta):
     """Row used in #31 Audit logs table.
 
     Evolucion 007: `admin_id`/`admin_email_masked` renamed to `actor_id`/
@@ -259,7 +274,7 @@ class AuditLogItem(BaseModel):
 
     id: uuid.UUID
     actor_id: uuid.UUID | None = None
-    actor_role: str
+    actor_role: RolDeActor
     actor_email_masked: str | None = None
     action: str
     target_type: str | None = None
@@ -319,7 +334,7 @@ class ChangeUserRoleRequest(BaseModel):
     registro sin valor explicativo cuando alguien lo audite meses después.
     """
 
-    role: Literal["student", "clinical_reviewer"]
+    role: RolAsignable
     reason: str = Field(min_length=10, max_length=500)
 
 
@@ -349,7 +364,7 @@ class CreateClinicalReviewerRequest(BaseModel):
         return validar_nombre_visible(v)
 
 
-class CreateClinicalReviewerResponse(BaseModel):
+class CreateClinicalReviewerResponse(Respuesta):
     """Respuesta del alta. Sin la ficha: el panel la abre con `?user=<id>`.
 
     `invitation_sent` dice si salió el correo con el enlace para elegir la
@@ -372,7 +387,7 @@ class BulkUserActionRequest(BaseModel):
     """
 
     user_ids: list[uuid.UUID] = Field(min_length=1, max_length=500)
-    action: Literal["disable", "enable", "delete"]
+    action: AccionMasiva
     reason: str | None = Field(default=None, min_length=10, max_length=500)
 
     @model_validator(mode="after")
@@ -385,7 +400,7 @@ class BulkUserActionRequest(BaseModel):
         return self
 
 
-class BulkUserActionResponse(BaseModel):
+class BulkUserActionResponse(Respuesta):
     """Summary returned by POST /admin/users/bulk-action.
 
     `applied` counts users that effectively received the action; the three
@@ -394,7 +409,7 @@ class BulkUserActionResponse(BaseModel):
     `action='delete'` (it is empty otherwise).
     """
 
-    action: Literal["disable", "enable", "delete"]
+    action: AccionMasiva
     applied: int
     skipped_admin: list[uuid.UUID] = []
     skipped_already_state: list[uuid.UUID] = []
@@ -413,21 +428,21 @@ REVIEW_NOTE_MAX_LENGTH = 2000
 class ReportStatusUpdate(BaseModel):
     """Payload for PATCH /admin/reports/:id. Enforced transitions in service layer."""
 
-    status: Literal["triaged", "resolved", "dismissed"]
+    status: TransicionDeReporte
     notes: str | None = Field(default=None, max_length=REVIEW_NOTE_MAX_LENGTH)
 
 
 class SafetyEventStatusUpdate(BaseModel):
     """Payload for PATCH /admin/safety-events/:id. Enforced transitions in service layer."""
 
-    status: Literal["reviewed", "resolved"]
+    status: TransicionDeEvento
     notes: str | None = Field(default=None, max_length=REVIEW_NOTE_MAX_LENGTH)
 
 
 # --- Capability 5: admin-config-audit ---
 
 
-class SystemConfigItem(BaseModel):
+class SystemConfigItem(Respuesta):
     """Row used in #30 Admin Config page. Value is opaque JSON shape per key."""
 
     key: str
@@ -461,19 +476,19 @@ class ConsentVersionCreate(BaseModel):
     body: str = Field(min_length=10)
 
 
-class ConsentVersionItem(BaseModel):
+class ConsentVersionItem(Respuesta):
     id: uuid.UUID
     version: str
     title: str
     body: str
-    status: str
+    status: EstadoDeVersion
     published_at: datetime | None = None
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
 
 
-class LLMLastTestInfo(BaseModel):
+class LLMLastTestInfo(Respuesta):
     """Snapshot of the most recent LLM connectivity test.
 
     Persisted as `system_config.llm_last_test` JSON so the panel can
@@ -496,7 +511,7 @@ class LLMLastTestInfo(BaseModel):
     error: str | None = None
 
 
-class LLMTestResponse(BaseModel):
+class LLMTestResponse(Respuesta):
     """Response for POST /admin/config/llm/test (and its old path, /gemini/test).
 
     F8: includes `last_test` so the frontend can refresh the chip
@@ -515,7 +530,7 @@ class LLMTestResponse(BaseModel):
     last_test: LLMLastTestInfo | None = None
 
 
-class ServiceCheck(BaseModel):
+class ServiceCheck(Respuesta):
     """One service in the /admin/services-health snapshot.
 
     `status` is constrained to keep the frontend's switch logic simple:
@@ -527,12 +542,12 @@ class ServiceCheck(BaseModel):
     """
 
     label: str
-    status: str  # "ok" | "fail" | "warn" | "na"
+    status: EstadoDeServicio
     value: str  # display string for the value column
     detail: str | None = None  # tooltip / secondary line
 
 
-class ServicesHealthResponse(BaseModel):
+class ServicesHealthResponse(Respuesta):
     """Aggregate response for GET /admin/services-health.
 
     Replaces the previous frontend-only mock that hardcoded "Configurado"
@@ -544,7 +559,7 @@ class ServicesHealthResponse(BaseModel):
     services: list[ServiceCheck]
 
 
-class LLMEngineInfo(BaseModel):
+class LLMEngineInfo(Respuesta):
     """Una ficha de motor declarada (`services/llm/motores.py`), para el panel.
 
     Los campos `*_env` dicen de qué variable de entorno sale cada valor, o van
@@ -590,7 +605,7 @@ class LLMEngineInfo(BaseModel):
     missing: str | None = None
 
 
-class LLMInfoResponse(BaseModel):
+class LLMInfoResponse(Respuesta):
     """Las fichas declaradas y la del motor activo (/admin/config #04).
 
     Los campos de arriba son los del motor activo, que decide

@@ -50,6 +50,12 @@
             "title": "Actor Id"
           },
           "actor_role": {
+            "enum": [
+              "admin",
+              "student",
+              "system",
+              "clinical_reviewer"
+            ],
             "title": "Actor Role",
             "type": "string"
           },
@@ -116,8 +122,15 @@
         },
         "required": [
           "id",
+          "actor_id",
           "actor_role",
+          "actor_email_masked",
           "action",
+          "target_type",
+          "target_id",
+          "target_hidden",
+          "details",
+          "ip",
           "created_at"
         ],
         "title": "AuditLogItem",
@@ -187,7 +200,9 @@
         },
         "required": [
           "updated",
-          "unchanged"
+          "unchanged",
+          "not_found",
+          "skipped_admin"
         ],
         "title": "BulkCohortResponse",
         "type": "object"
@@ -290,7 +305,11 @@
         },
         "required": [
           "action",
-          "applied"
+          "applied",
+          "skipped_admin",
+          "skipped_already_state",
+          "skipped_must_disable_first",
+          "not_found"
         ],
         "title": "BulkUserActionResponse",
         "type": "object"
@@ -332,7 +351,9 @@
           }
         },
         "required": [
-          "access_token"
+          "message",
+          "access_token",
+          "token_type"
         ],
         "title": "ChangePasswordResponse",
         "type": "object"
@@ -657,12 +678,22 @@
             "title": "Scope"
           },
           "status": {
+            "enum": [
+              "ok",
+              "no_consent",
+              "revoked",
+              "new_version_required"
+            ],
             "title": "Status",
             "type": "string"
           }
         },
         "required": [
-          "status"
+          "status",
+          "current_version",
+          "new_version",
+          "scope",
+          "al_apagar_historial"
         ],
         "title": "ConsentStatusResponse",
         "type": "object"
@@ -723,6 +754,11 @@
             "title": "Published At"
           },
           "status": {
+            "enum": [
+              "draft",
+              "active",
+              "archived"
+            ],
             "title": "Status",
             "type": "string"
           },
@@ -741,6 +777,7 @@
           "title",
           "body",
           "status",
+          "published_at",
           "created_at"
         ],
         "title": "ConsentVersionItem",
@@ -775,6 +812,11 @@
             "title": "Published At"
           },
           "status": {
+            "enum": [
+              "draft",
+              "active",
+              "archived"
+            ],
             "title": "Status",
             "type": "string"
           },
@@ -1013,8 +1055,12 @@
         "required": [
           "id",
           "started_at",
+          "ended_at",
+          "topic_hint",
           "checkin_opt_in",
-          "avatar_used"
+          "checkin_completed_at",
+          "avatar_used",
+          "previous_session_closed"
         ],
         "title": "CreateSessionResponse",
         "type": "object"
@@ -1140,7 +1186,8 @@
           "id",
           "role",
           "content",
-          "created_at"
+          "created_at",
+          "firma"
         ],
         "title": "GreetingMessage",
         "type": "object"
@@ -1441,15 +1488,30 @@
           "active",
           "adapter",
           "adapter_label",
+          "base_url",
+          "base_url_env",
           "model",
+          "model_env",
           "api_key_env",
+          "api_key_source",
           "api_key_masked",
           "api_key_configured",
           "timeout_ms",
+          "timeout_env",
+          "cold_start_deadline_s",
+          "max_tokens",
+          "title_max_tokens",
+          "context_window",
+          "context_margin",
+          "input_budget",
+          "reasoning_off",
           "fixed_prompt",
           "system_prompt",
+          "health_url",
           "banned_families",
-          "banned_companies"
+          "banned_companies",
+          "warning_on_select",
+          "missing"
         ],
         "title": "LLMEngineInfo",
         "type": "object"
@@ -1509,10 +1571,13 @@
         },
         "required": [
           "provider",
+          "base_url",
           "model",
           "api_key_masked",
           "api_key_configured",
-          "timeout_ms"
+          "timeout_ms",
+          "last_test",
+          "engines"
         ],
         "title": "LLMInfoResponse",
         "type": "object"
@@ -1559,7 +1624,9 @@
         "required": [
           "at",
           "ok",
-          "latency_ms"
+          "latency_ms",
+          "model",
+          "error"
         ],
         "title": "LLMLastTestInfo",
         "type": "object"
@@ -1610,7 +1677,10 @@
         },
         "required": [
           "ok",
-          "latency_ms"
+          "latency_ms",
+          "model",
+          "error",
+          "last_test"
         ],
         "title": "LLMTestResponse",
         "type": "object"
@@ -1655,6 +1725,7 @@
         },
         "required": [
           "access_token",
+          "token_type",
           "user"
         ],
         "title": "LoginResponse",
@@ -1677,6 +1748,11 @@
             "type": "string"
           },
           "role": {
+            "enum": [
+              "system",
+              "user",
+              "assistant"
+            ],
             "title": "Role",
             "type": "string"
           },
@@ -1697,7 +1773,8 @@
           "id",
           "role",
           "content",
-          "created_at"
+          "created_at",
+          "safety_flags"
         ],
         "title": "MessageResponse",
         "type": "object"
@@ -1867,6 +1944,10 @@
             "type": "boolean"
           },
           "preferred_chat_mode": {
+            "enum": [
+              "chat",
+              "avatar"
+            ],
             "title": "Preferred Chat Mode",
             "type": "string"
           },
@@ -1984,6 +2065,13 @@
             "type": "array"
           },
           "reason": {
+            "enum": [
+              "hallucination",
+              "harmful",
+              "privacy",
+              "low_empathy",
+              "other"
+            ],
             "title": "Reason",
             "type": "string"
           },
@@ -2019,6 +2107,12 @@
             "title": "Severity"
           },
           "status": {
+            "enum": [
+              "open",
+              "triaged",
+              "resolved",
+              "dismissed"
+            ],
             "title": "Status",
             "type": "string"
           },
@@ -2041,8 +2135,12 @@
           "reporter_id",
           "reporter_id_truncated",
           "reason",
+          "severity",
           "status",
-          "created_at"
+          "created_at",
+          "triaged_at",
+          "reporter_context",
+          "notes_history"
         ],
         "title": "ReportAdminItem",
         "type": "object"
@@ -2098,6 +2196,11 @@
             "title": "Status"
           }
         },
+        "required": [
+          "at",
+          "status",
+          "notes"
+        ],
         "title": "ReportNoteEntry",
         "type": "object"
       },
@@ -2130,6 +2233,13 @@
             "type": "string"
           },
           "reason": {
+            "enum": [
+              "hallucination",
+              "harmful",
+              "privacy",
+              "low_empathy",
+              "other"
+            ],
             "title": "Reason",
             "type": "string"
           },
@@ -2145,6 +2255,12 @@
             "title": "Severity"
           },
           "status": {
+            "enum": [
+              "open",
+              "triaged",
+              "resolved",
+              "dismissed"
+            ],
             "title": "Status",
             "type": "string"
           }
@@ -2153,6 +2269,8 @@
           "id",
           "message_id",
           "reason",
+          "severity",
+          "details",
           "status",
           "created_at"
         ],
@@ -2286,6 +2404,11 @@
             "title": "Severity"
           },
           "status": {
+            "enum": [
+              "active",
+              "reviewed",
+              "resolved"
+            ],
             "title": "Status",
             "type": "string"
           },
@@ -2303,7 +2426,14 @@
         "required": [
           "id",
           "event_type",
-          "status"
+          "session_id_truncated",
+          "severity",
+          "status",
+          "created_at",
+          "created_on",
+          "payload",
+          "notes_history",
+          "student"
         ],
         "title": "SafetyEventAdminItem",
         "type": "object"
@@ -2372,6 +2502,14 @@
             "title": "Status"
           }
         },
+        "required": [
+          "at",
+          "status",
+          "note",
+          "by_role",
+          "note_hidden",
+          "note_purged_at"
+        ],
         "title": "SafetyEventNote",
         "type": "object"
       },
@@ -2404,6 +2542,11 @@
             "title": "Payload"
           },
           "status": {
+            "enum": [
+              "active",
+              "reviewed",
+              "resolved"
+            ],
             "title": "Status",
             "type": "string"
           }
@@ -2411,6 +2554,7 @@
         "required": [
           "id",
           "event_type",
+          "payload",
           "status",
           "created_at"
         ],
@@ -2505,7 +2649,11 @@
           }
         },
         "required": [
-          "status"
+          "status",
+          "user_id",
+          "display_name",
+          "email",
+          "cohort"
         ],
         "title": "SafetyEventStudent",
         "type": "object"
@@ -2582,6 +2730,12 @@
             "type": "string"
           },
           "status": {
+            "enum": [
+              "ok",
+              "fail",
+              "warn",
+              "na"
+            ],
             "title": "Status",
             "type": "string"
           },
@@ -2593,7 +2747,8 @@
         "required": [
           "label",
           "status",
-          "value"
+          "value",
+          "detail"
         ],
         "title": "ServiceCheck",
         "type": "object"
@@ -2704,8 +2859,13 @@
         "required": [
           "id",
           "started_at",
+          "ended_at",
+          "topic_hint",
           "checkin_opt_in",
-          "avatar_used"
+          "checkin_completed_at",
+          "avatar_used",
+          "checkin_payload",
+          "meta"
         ],
         "title": "SessionDetailResponse",
         "type": "object"
@@ -2810,7 +2970,10 @@
         "required": [
           "id",
           "started_at",
+          "ended_at",
+          "topic_hint",
           "checkin_opt_in",
+          "checkin_completed_at",
           "avatar_used"
         ],
         "title": "SessionResponse",
@@ -2886,6 +3049,10 @@
           "reason": {
             "anyOf": [
               {
+                "enum": [
+                  "invalid",
+                  "expired"
+                ],
                 "type": "string"
               },
               {
@@ -2900,7 +3067,8 @@
           }
         },
         "required": [
-          "valid"
+          "valid",
+          "reason"
         ],
         "title": "TokenValidationResponse",
         "type": "object"
@@ -3136,6 +3304,12 @@
             "title": "Consent Scope"
           },
           "consent_status": {
+            "enum": [
+              "ok",
+              "no_consent",
+              "revoked",
+              "new_version_required"
+            ],
             "title": "Consent Status",
             "type": "string"
           },
@@ -3226,6 +3400,11 @@
             "title": "Notifications Email"
           },
           "role": {
+            "enum": [
+              "student",
+              "admin",
+              "clinical_reviewer"
+            ],
             "title": "Role",
             "type": "string"
           },
@@ -3281,10 +3460,27 @@
         "required": [
           "id",
           "email_masked",
+          "email",
           "display_name",
           "role",
           "created_at",
-          "consent_status"
+          "disabled_at",
+          "disabled_reason",
+          "cohort",
+          "consent_status",
+          "consent_version",
+          "consent_scope",
+          "consent_accepted_at",
+          "consent_revoked_at",
+          "save_history",
+          "tts_enabled",
+          "asr_enabled",
+          "notifications_email",
+          "total_sessions",
+          "total_messages",
+          "last_session_at",
+          "total_reports_filed",
+          "total_safety_events"
         ],
         "title": "UserAdminDetail",
         "type": "object"
@@ -3304,6 +3500,12 @@
             "title": "Cohort"
           },
           "consent_status": {
+            "enum": [
+              "ok",
+              "no_consent",
+              "revoked",
+              "new_version_required"
+            ],
             "title": "Consent Status",
             "type": "string"
           },
@@ -3350,6 +3552,11 @@
             "title": "Last Session At"
           },
           "role": {
+            "enum": [
+              "student",
+              "admin",
+              "clinical_reviewer"
+            ],
             "title": "Role",
             "type": "string"
           },
@@ -3365,7 +3572,11 @@
           "display_name",
           "role",
           "created_at",
-          "consent_status"
+          "last_session_at",
+          "consent_status",
+          "total_sessions",
+          "disabled_at",
+          "cohort"
         ],
         "title": "UserAdminListItem",
         "type": "object"
@@ -3398,6 +3609,11 @@
             "type": "string"
           },
           "role": {
+            "enum": [
+              "student",
+              "admin",
+              "clinical_reviewer"
+            ],
             "title": "Role",
             "type": "string"
           }

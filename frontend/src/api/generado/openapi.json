@@ -4175,6 +4175,12 @@
           },
           "actor_role": {
             "type": "string",
+            "enum": [
+              "admin",
+              "student",
+              "system",
+              "clinical_reviewer"
+            ],
             "title": "Actor Role"
           },
           "actor_email_masked": {
@@ -4251,8 +4257,15 @@
         "type": "object",
         "required": [
           "id",
+          "actor_id",
           "actor_role",
+          "actor_email_masked",
           "action",
+          "target_type",
+          "target_id",
+          "target_hidden",
+          "details",
+          "ip",
           "created_at"
         ],
         "title": "AuditLogItem",
@@ -4322,7 +4335,9 @@
         "type": "object",
         "required": [
           "updated",
-          "unchanged"
+          "unchanged",
+          "not_found",
+          "skipped_admin"
         ],
         "title": "BulkCohortResponse",
         "description": "Summary returned by the bulk cohort endpoint."
@@ -4425,7 +4440,11 @@
         "type": "object",
         "required": [
           "action",
-          "applied"
+          "applied",
+          "skipped_admin",
+          "skipped_already_state",
+          "skipped_must_disable_first",
+          "not_found"
         ],
         "title": "BulkUserActionResponse",
         "description": "Summary returned by POST /admin/users/bulk-action.\n\n`applied` counts users that effectively received the action; the three\n`skipped_*` lists give the UI enough context to render a per-row reason\nfor non-application. `skipped_must_disable_first` is only populated when\n`action='delete'` (it is empty otherwise)."
@@ -4467,7 +4486,9 @@
         },
         "type": "object",
         "required": [
-          "access_token"
+          "message",
+          "access_token",
+          "token_type"
         ],
         "title": "ChangePasswordResponse",
         "description": "Lo que devuelve `PUT /auth/change-password` (SEG-07, 2026-10-17).\n\nCambiar la contraseña cierra todas las sesiones, también la del token con\nque se pidió. `access_token` es la de este dispositivo: lleva la versión de\nsesión nueva y vence cuando vencía la anterior. El cliente la guarda en vez\nde la vieja (`ChangePasswordModal`). `message` sigue por compatibilidad con\nel cliente anterior, que solo leía el código de estado."
@@ -4745,6 +4766,12 @@
         "properties": {
           "status": {
             "type": "string",
+            "enum": [
+              "ok",
+              "no_consent",
+              "revoked",
+              "new_version_required"
+            ],
             "title": "Status"
           },
           "current_version": {
@@ -4798,7 +4825,11 @@
         },
         "type": "object",
         "required": [
-          "status"
+          "status",
+          "current_version",
+          "new_version",
+          "scope",
+          "al_apagar_historial"
         ],
         "title": "ConsentStatusResponse"
       },
@@ -4850,6 +4881,11 @@
           },
           "status": {
             "type": "string",
+            "enum": [
+              "draft",
+              "active",
+              "archived"
+            ],
             "title": "Status"
           },
           "published_at": {
@@ -4877,6 +4913,7 @@
           "title",
           "body",
           "status",
+          "published_at",
           "created_at"
         ],
         "title": "ConsentVersionItem"
@@ -4902,6 +4939,11 @@
           },
           "status": {
             "type": "string",
+            "enum": [
+              "draft",
+              "active",
+              "archived"
+            ],
             "title": "Status"
           },
           "published_at": {
@@ -5149,8 +5191,12 @@
         "required": [
           "id",
           "started_at",
+          "ended_at",
+          "topic_hint",
           "checkin_opt_in",
-          "avatar_used"
+          "checkin_completed_at",
+          "avatar_used",
+          "previous_session_closed"
         ],
         "title": "CreateSessionResponse"
       },
@@ -5275,7 +5321,8 @@
           "id",
           "role",
           "content",
-          "created_at"
+          "created_at",
+          "firma"
         ],
         "title": "GreetingMessage",
         "description": "El saludo de Mabel al abrir una conversación con el check-in hecho.\n\n`id` es nulo cuando no se guardó: con el historial apagado el saludo solo\nvive en la pantalla del estudiante. `created_at` es una fecha, y la\nserializa este contrato, igual con historial que sin él. Hasta el\n2026-09-26 el router devolvía un diccionario armado a mano y la fecha\nsalía en dos formatos distintos según el historial (ARQ2-01)."
@@ -5576,15 +5623,30 @@
           "active",
           "adapter",
           "adapter_label",
+          "base_url",
+          "base_url_env",
           "model",
+          "model_env",
           "api_key_env",
+          "api_key_source",
           "api_key_masked",
           "api_key_configured",
           "timeout_ms",
+          "timeout_env",
+          "cold_start_deadline_s",
+          "max_tokens",
+          "title_max_tokens",
+          "context_window",
+          "context_margin",
+          "input_budget",
+          "reasoning_off",
           "fixed_prompt",
           "system_prompt",
+          "health_url",
           "banned_families",
-          "banned_companies"
+          "banned_companies",
+          "warning_on_select",
+          "missing"
         ],
         "title": "LLMEngineInfo",
         "description": "Una ficha de motor declarada (`services/llm/motores.py`), para el panel.\n\nLos campos `*_env` dicen de qué variable de entorno sale cada valor, o van\nnulos si la ficha lo escribe tal cual. Cambiar una variable exige reiniciar;\ncambiar una ficha, desplegar. Ninguna se edita desde el panel (adicional 2)."
@@ -5644,10 +5706,13 @@
         "type": "object",
         "required": [
           "provider",
+          "base_url",
           "model",
           "api_key_masked",
           "api_key_configured",
-          "timeout_ms"
+          "timeout_ms",
+          "last_test",
+          "engines"
         ],
         "title": "LLMInfoResponse",
         "description": "Las fichas declaradas y la del motor activo (/admin/config #04).\n\nLos campos de arriba son los del motor activo, que decide\n`system_config.llm_provider_active` y el panel cambia sin reiniciar. Salen\ntodos de UNA ficha, la del activo: hasta el 2026-10-17 el modelo salía de\nella y la dirección, el tiempo y la clave de `LLM_PROVIDER`, y el panel\nmezclaba la dirección de Modal con el modelo de Gemini (ARQ3-02). `engines`\ntrae todas las fichas, en el orden en que se declaran. `last_test` lo\nactualiza `POST /admin/config/llm/test` y se guarda en `system_config`, así\nque sobrevive a los reinicios."
@@ -5694,7 +5759,9 @@
         "required": [
           "at",
           "ok",
-          "latency_ms"
+          "latency_ms",
+          "model",
+          "error"
         ],
         "title": "LLMLastTestInfo",
         "description": "Snapshot of the most recent LLM connectivity test.\n\nPersisted as `system_config.llm_last_test` JSON so the panel can\nshow last-test info across page reloads / backend restarts.\n`at` is an ISO-8601 string at the wire boundary (Pydantic\nserializes UTC datetime that way).\n\n`model` is included (F4 fix) so the panel can detect the\n\"stale chip after .env swap\" case: admin tests model X, edits\n`.env` to switch to model Y, restarts; without the field the\nchip \"Última prueba: OK\" would falsely imply Y was validated.\nThe frontend compares this field against `LLMInfoResponse.model`\nand surfaces a warning when they differ."
@@ -5745,7 +5812,10 @@
         "type": "object",
         "required": [
           "ok",
-          "latency_ms"
+          "latency_ms",
+          "model",
+          "error",
+          "last_test"
         ],
         "title": "LLMTestResponse",
         "description": "Response for POST /admin/config/llm/test (and its old path, /gemini/test).\n\nF8: includes `last_test` so the frontend can refresh the chip\nwithout a second GET /admin/llm-info roundtrip. The persisted\nsnapshot is built server-side and mirrored in this field so the\nUI stays in sync with what's in BD."
@@ -5791,6 +5861,7 @@
         "type": "object",
         "required": [
           "access_token",
+          "token_type",
           "user"
         ],
         "title": "LoginResponse"
@@ -5804,6 +5875,11 @@
           },
           "role": {
             "type": "string",
+            "enum": [
+              "system",
+              "user",
+              "assistant"
+            ],
             "title": "Role"
           },
           "content": {
@@ -5833,7 +5909,8 @@
           "id",
           "role",
           "content",
-          "created_at"
+          "created_at",
+          "safety_flags"
         ],
         "title": "MessageResponse"
       },
@@ -6027,6 +6104,10 @@
           },
           "preferred_chat_mode": {
             "type": "string",
+            "enum": [
+              "chat",
+              "avatar"
+            ],
             "title": "Preferred Chat Mode"
           }
         },
@@ -6115,6 +6196,13 @@
           },
           "reason": {
             "type": "string",
+            "enum": [
+              "hallucination",
+              "harmful",
+              "privacy",
+              "low_empathy",
+              "other"
+            ],
             "title": "Reason"
           },
           "severity": {
@@ -6130,6 +6218,12 @@
           },
           "status": {
             "type": "string",
+            "enum": [
+              "open",
+              "triaged",
+              "resolved",
+              "dismissed"
+            ],
             "title": "Status"
           },
           "created_at": {
@@ -6176,8 +6270,12 @@
           "reporter_id",
           "reporter_id_truncated",
           "reason",
+          "severity",
           "status",
-          "created_at"
+          "created_at",
+          "triaged_at",
+          "reporter_context",
+          "notes_history"
         ],
         "title": "ReportAdminItem",
         "description": "Row used in #26 Reports table. Never includes message content (D-03)."
@@ -6233,6 +6331,11 @@
           }
         },
         "type": "object",
+        "required": [
+          "at",
+          "status",
+          "notes"
+        ],
         "title": "ReportNoteEntry",
         "description": "One audited entry parsed from `message_reports.details`.\n\nThe `details` column stores newline-separated entries in the format\n`[ISO_timestamp] <new_status>: <notes>` (see message_report_repository).\nWe parse it back into structured rows for the admin UI's note history."
       },
@@ -6250,6 +6353,13 @@
           },
           "reason": {
             "type": "string",
+            "enum": [
+              "hallucination",
+              "harmful",
+              "privacy",
+              "low_empathy",
+              "other"
+            ],
             "title": "Reason"
           },
           "severity": {
@@ -6276,6 +6386,12 @@
           },
           "status": {
             "type": "string",
+            "enum": [
+              "open",
+              "triaged",
+              "resolved",
+              "dismissed"
+            ],
             "title": "Status"
           },
           "created_at": {
@@ -6289,6 +6405,8 @@
           "id",
           "message_id",
           "reason",
+          "severity",
+          "details",
           "status",
           "created_at"
         ],
@@ -6378,6 +6496,11 @@
           },
           "status": {
             "type": "string",
+            "enum": [
+              "active",
+              "reviewed",
+              "resolved"
+            ],
             "title": "Status"
           },
           "created_at": {
@@ -6438,7 +6561,14 @@
         "required": [
           "id",
           "event_type",
-          "status"
+          "session_id_truncated",
+          "severity",
+          "status",
+          "created_at",
+          "created_on",
+          "payload",
+          "notes_history",
+          "student"
         ],
         "title": "SafetyEventAdminItem",
         "description": "Row used in #25 Safety events table. session_id is truncated, payload excludes content (D-03).\n\n`student` llega en `None` para el administrador técnico POR DISEÑO\n(decisión del PO, 2026-09-13): la identidad solo se expone al rol\nclínico, que es quien tiene que contactar o derivar. Un `None` aquí no\nes un fallo de carga ni un dato que falte en BD.\n\nCuando sí viene, `status=\"deleted\"` significa que la cuenta ya no\nexiste: `safety_events.user_id` es `SET NULL` al eliminarla (D-14), así\nque el evento sobrevive sin dueño — se conserva la señal de riesgo para\nmétricas, pero ya no hay a quién contactar.\n\nDesde el 2026-10-13 (cambio `eventos-sin-llaves`) hay DOS vistas del mismo\nevento, y no solo un campo de diferencia. Al administrador le llega el día\n(`created_on`) y no la hora (`created_at` en `None`), el `payload` reducido\na una lista de claves permitidas, las notas del revisor sin su texto y,\nen los eventos que nacen de un reporte, ninguna conversación\n(`session_id_truncated` en `None`). Todo eso son llaves con las que el\nevento se unía a lo que el administrador ve con nombre en otras pantallas.\nLas arma `services/admin/safety_events_service.py`."
@@ -6507,6 +6637,14 @@
           }
         },
         "type": "object",
+        "required": [
+          "at",
+          "status",
+          "note",
+          "by_role",
+          "note_hidden",
+          "note_purged_at"
+        ],
         "title": "SafetyEventNote",
         "description": "Una entrada del historial de revisiones (vive en payload.admin_notes).\n\nLos nombres reproducen tal cual las claves que escribe\n`SafetyEventRepository.update_status`: `at` / `status` / `note` — en\nsingular la última, que es justamente el desajuste `note`/`notes` por el\nque el historial nunca llegó a pintarse en el panel. Todo es opcional\nporque las entradas ya escritas en producción no tienen `by_role`: se\nañade con el rol clínico y los registros anteriores se quedan sin él."
       },
@@ -6535,6 +6673,11 @@
           },
           "status": {
             "type": "string",
+            "enum": [
+              "active",
+              "reviewed",
+              "resolved"
+            ],
             "title": "Status"
           },
           "created_at": {
@@ -6547,6 +6690,7 @@
         "required": [
           "id",
           "event_type",
+          "payload",
           "status",
           "created_at"
         ],
@@ -6640,7 +6784,11 @@
         },
         "type": "object",
         "required": [
-          "status"
+          "status",
+          "user_id",
+          "display_name",
+          "email",
+          "cohort"
         ],
         "title": "SafetyEventStudent",
         "description": "Identidad del estudiante detrás de un evento de seguridad.\n\nBloque separado (y no campos sueltos en el item) porque su presencia\nentera depende del rol de quien pregunta: solo el revisor clínico lo\nrecibe, y cada entrega queda auditada como `view_student_identity`."
@@ -6706,6 +6854,12 @@
           },
           "status": {
             "type": "string",
+            "enum": [
+              "ok",
+              "fail",
+              "warn",
+              "na"
+            ],
             "title": "Status"
           },
           "value": {
@@ -6728,7 +6882,8 @@
         "required": [
           "label",
           "status",
-          "value"
+          "value",
+          "detail"
         ],
         "title": "ServiceCheck",
         "description": "One service in the /admin/services-health snapshot.\n\n`status` is constrained to keep the frontend's switch logic simple:\n  - \"ok\"     — service is healthy.\n  - \"fail\"   — service is misconfigured / unreachable / wrong version.\n  - \"warn\"   — service works but with caveats (e.g. fallback model).\n  - \"na\"     — informational row only, no checkable state (uptime,\n               version strings, etc.)."
@@ -6840,8 +6995,13 @@
         "required": [
           "id",
           "started_at",
+          "ended_at",
+          "topic_hint",
           "checkin_opt_in",
-          "avatar_used"
+          "checkin_completed_at",
+          "avatar_used",
+          "checkin_payload",
+          "meta"
         ],
         "title": "SessionDetailResponse"
       },
@@ -6946,7 +7106,10 @@
         "required": [
           "id",
           "started_at",
+          "ended_at",
+          "topic_hint",
           "checkin_opt_in",
+          "checkin_completed_at",
           "avatar_used"
         ],
         "title": "SessionResponse"
@@ -7025,7 +7188,11 @@
           "reason": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "enum": [
+                  "invalid",
+                  "expired"
+                ]
               },
               {
                 "type": "null"
@@ -7036,7 +7203,8 @@
         },
         "type": "object",
         "required": [
-          "valid"
+          "valid",
+          "reason"
         ],
         "title": "TokenValidationResponse"
       },
@@ -7238,6 +7406,11 @@
           },
           "role": {
             "type": "string",
+            "enum": [
+              "student",
+              "admin",
+              "clinical_reviewer"
+            ],
             "title": "Role"
           },
           "created_at": {
@@ -7281,6 +7454,12 @@
           },
           "consent_status": {
             "type": "string",
+            "enum": [
+              "ok",
+              "no_consent",
+              "revoked",
+              "new_version_required"
+            ],
             "title": "Consent Status"
           },
           "consent_version": {
@@ -7416,10 +7595,27 @@
         "required": [
           "id",
           "email_masked",
+          "email",
           "display_name",
           "role",
           "created_at",
-          "consent_status"
+          "disabled_at",
+          "disabled_reason",
+          "cohort",
+          "consent_status",
+          "consent_version",
+          "consent_scope",
+          "consent_accepted_at",
+          "consent_revoked_at",
+          "save_history",
+          "tts_enabled",
+          "asr_enabled",
+          "notifications_email",
+          "total_sessions",
+          "total_messages",
+          "last_session_at",
+          "total_reports_filed",
+          "total_safety_events"
         ],
         "title": "UserAdminDetail",
         "description": "Full detail for #29 User detail page."
@@ -7441,6 +7637,11 @@
           },
           "role": {
             "type": "string",
+            "enum": [
+              "student",
+              "admin",
+              "clinical_reviewer"
+            ],
             "title": "Role"
           },
           "created_at": {
@@ -7462,6 +7663,12 @@
           },
           "consent_status": {
             "type": "string",
+            "enum": [
+              "ok",
+              "no_consent",
+              "revoked",
+              "new_version_required"
+            ],
             "title": "Consent Status"
           },
           "total_sessions": {
@@ -7500,7 +7707,11 @@
           "display_name",
           "role",
           "created_at",
-          "consent_status"
+          "last_session_at",
+          "consent_status",
+          "total_sessions",
+          "disabled_at",
+          "cohort"
         ],
         "title": "UserAdminListItem",
         "description": "Row used in #28 Users table. Email is masked (D-04)."
@@ -7529,6 +7740,11 @@
           },
           "role": {
             "type": "string",
+            "enum": [
+              "student",
+              "admin",
+              "clinical_reviewer"
+            ],
             "title": "Role"
           },
           "created_at": {

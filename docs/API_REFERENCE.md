@@ -19,6 +19,26 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
   - `require_consent` (middleware/auth.py:170): exige `consent_status == "ok"`; las cuentas de **personal** (`admin` y `clinical_reviewer`) pasan siempre. Nombrar al revisor aquí no es cosmético: una cuenta de estudiante promovida conserva sus consentimientos viejos, y si el suyo quedó obsoleto o revocado se quedaría rebotada en `/consent-required` sin manera de salir.
 - **Content-Type**: `application/json` por defecto. Excepciones: `text/event-stream` (SSE) para `POST /sessions/{id}/messages` y, desde el 2026-10-17, `POST /sessions/{id}/greeting`. Sus errores previos al stream (404, 403, 409, 429) siguen en JSON.
 - **Errores estándar**: `{"detail": "string"}` con el status code apropiado.
+- **El contrato publicado** (desde el 2026-11-03, cambio `contratos-en-las-fronteras`): el documento OpenAPI de la aplicación está en `frontend/src/api/generado/openapi.json`, y es la referencia exacta de cada respuesta; este catálogo explica el porqué. Se regenera con `python -m scripts.exportar_openapi` (desde `backend/`) y una prueba falla si se olvida. En él, **un campo requerido es un campo que llega siempre**, con su valor o con `null`; las únicas claves que pueden faltar son las de las respuestas que lo dicen (el Resumen, `/llm/health` y los eventos del chat).
+- **Vocabularios cerrados** (`backend/app/schemas/vocabularios.py`): el contrato publica sus valores como `enum`, y son los mismos en peticiones, respuestas y filtros.
+
+  | Campo | Valores |
+  |---|---|
+  | `role` (cuentas) | `student`, `admin`, `clinical_reviewer`; al cambiar el rol desde el panel, solo `student` o `clinical_reviewer` |
+  | `actor_role` (bitácora) | `admin`, `student`, `system`, `clinical_reviewer` |
+  | `status` de un evento de seguridad | `active`, `reviewed`, `resolved`; las transiciones del panel, `reviewed` o `resolved` |
+  | `status` de un reporte | `open`, `triaged`, `resolved`, `dismissed`; las transiciones del panel, sin `open` |
+  | `reason` de un reporte | `hallucination`, `harmful`, `privacy`, `low_empathy`, `other` |
+  | `status` de una versión del consentimiento | `draft`, `active`, `archived` |
+  | `role` de un mensaje | `system`, `user`, `assistant` |
+  | `preferred_chat_mode` | `chat`, `avatar` |
+  | `consent_status` / `status` del estado del consentimiento | `ok`, `no_consent`, `revoked`, `new_version_required` |
+  | `al_apagar_historial`, y `behavior` de apagar el historial | `soft_hide`, `hard_delete` |
+  | `reason` de un enlace de recuperación inválido | `invalid`, `expired` |
+  | `status` de «Estado del sistema» | `ok`, `fail`, `warn`, `na` |
+  | `action` de las acciones masivas | `disable`, `enable`, `delete` |
+
+  Siguen como texto, a propósito: `event_type` de los eventos, `action` de la bitácora, el estado y el rol de las notas, el id del motor (`provider`) y el alcance del consentimiento en las respuestas (`docs/BACKEND_SERVICES.md` §1.bis).
 - **JWT**: emitido por `AuthService.login` y, desde el 2026-10-17, por `PUT /auth/change-password` (el token nuevo del dispositivo que cambia la contraseña). Firmado con HS256 y `JWT_SECRET`. Claims: `sub = user.id` (UUID string), `role`, `ver` (versión de sesión de la cuenta, `users.token_version`; obligatoria en `AuthService.create_jwt`) y `exp` (24 h, o 7 días con «recordarme»).
 - **CORS**: orígenes permitidos vía `settings.cors_origins_list` (env `CORS_ORIGINS`, default `http://localhost:5173`).
 - **Cabeceras de seguridad (SEG-08a, 2026-10-17)**: toda respuesta —la API, el documento de la SPA, `sw.js`, los errores y las redirecciones— lleva `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, `X-Frame-Options: DENY` y una `Content-Security-Policy`; con `CANONICAL_HOST` configurado, también `Strict-Transport-Security`. Las pone `CabecerasDeSeguridadMiddleware` (`docs/BACKEND_SERVICES.md` §6; cómo comprobarlas, `docs/DEPLOY_RUNBOOK.md` §3.9). Queda fuera el 500 de una excepción no controlada.
@@ -1205,7 +1225,7 @@ Hallazgos al hacer este catálogo (2026-05-24):
 6. **`/admin/empathy-ratings/*`** — retirado el 2026-09-13. Ya no hay ninguna API para leer o escribir `empathy_ratings`, y desde el 2026-10-18 tampoco la tabla (`retiro-del-estudio`, migración 016).
 7. **`PATCH /admin/config/{key}`** — el `X-Study-Lock-Override` header es informal y solo respetado por este endpoint. No documentado en OpenAPI generado.
 8. **Estado `triaged`** — `triaged_at` aparece en `ReportAdminItem` pero la transición es manual vía PATCH y no se documenta en respuesta de éxito. La UI lo infiere del nuevo `status`.
-9. **Audit log actions** — la lista completa de `action` strings no está enumerada en ningún DTO ni constante; cada router/service emite el string literal. Considerar un enum compartido para evitar typos silenciosos.
+9. **Audit log actions** — `action` se cierra en código para escribir (`ALLOWED_ACTIONS`, `audit_service.py`) y **sigue como texto en las respuestas, a propósito** (2026-11-03, `contratos-en-las-fronteras`): la bitácora conserva filas con acciones antiguas, y un `enum` haría fallar la pantalla al leerlas.
 
 ---
 

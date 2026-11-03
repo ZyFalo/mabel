@@ -48,18 +48,18 @@ Ventana C. Tres hitos (design, D12): el 1 son los grupos 1-5, el 2 el grupo 6 y 
 
 ## 3. ARQ2-05: los vocabularios (hito 1)
 
-- [ ] 3.1 Escribir `backend/tests/test_vocabularios.py` con sus cuatro pruebas: el CHECK se lee de `__table_args__`, las transiciones son subconjuntos, las respuestas publican `enum` y los abiertos, `string`. Comprobar que hoy fallan: el módulo no existe y las respuestas publican `string`.
-- [ ] 3.2 Crear `backend/app/schemas/vocabularios.py` con los alias de la tabla de D2 y usarlos:
+- [x] 3.1 (2026-11-03: cayeron 24 sobre el código de entonces) Escribir `backend/tests/test_vocabularios.py` con sus cuatro pruebas: el CHECK se lee de `__table_args__`, las transiciones son subconjuntos, las respuestas publican `enum` y los abiertos, `string`. Comprobar que hoy fallan: el módulo no existe y las respuestas publican `string`.
+- [x] 3.2 (2026-11-03: diff del contrato revisado, sin rutas ni componentes nuevos o renombrados; el alcance del consentimiento sigue como texto en las respuestas, design, actualización) Crear `backend/app/schemas/vocabularios.py` con los alias de la tabla de D2 y usarlos:
   - en las respuestas y en las peticiones;
   - en los routers: `reports_router.py:41, :43, :72, :74`, `safety_events_router.py:64, :117`, `users_router.py:60-61` y `audit_logs_router.py:66`;
   - en el check-in: `chat.py:90, :93`.
 
   Volver a exportar el contrato y revisar su diff campo a campo: solo cambia `string` por `enum`.
-- [ ] 3.3 Las bases `Respuesta` y `RespuestaConClavesOpcionales` (D3).
+- [x] 3.3 (2026-11-03: en `schemas/contrato.py`; el diff solo añade `required`) Las bases `Respuesta` y `RespuestaConClavesOpcionales` (D3).
   - Escribir antes sus dos pruebas en `test_contrato_publicado.py` (`test_lo_que_llega_siempre_es_requerido` y `test_las_claves_que_pueden_faltar_se_declaran_opcionales`) y verlas fallar.
   - Aplicar las bases a los 44 modelos de respuesta.
   - Exportar y revisar el diff: solo cambia `required`.
-- [ ] 3.4 Suites completas.
+- [x] 3.4 (2026-11-03: M1, M2, M3, M5a, más un router que vuelve a copiar una lista y un modelo sin base: caen todas; M3 tumba además 12 pruebas de la vista del administrador, la regresión que D2 evita) Suites completas.
   - Mutaciones M1, M2, M3 y M5a. La M5b espera al grupo 4, cuando exista la primera ruta con claves opcionales. Restaurar y `cmp`.
   - Documentación, en el mismo commit: los vocabularios y las bases en `docs/BACKEND_SERVICES.md`, y los valores de cada campo en `docs/API_REFERENCE.md`.
 
