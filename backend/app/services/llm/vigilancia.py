@@ -172,7 +172,7 @@ _INVISIBLES = frozenset("\u200b\u200c\u200d\u2060\ufeff")
 def hay_algo_que_leer(texto: str) -> bool:
     """¿Queda algo en pantalla al quitar espacios, caracteres invisibles y marcas de formato?
 
-    Lo usa el chat para decidir si un turno tuvo respuesta (`chat_service._sin_texto`).
+    Lo usa el chat para decidir si un turno tuvo respuesta (`services/chat/avisos_del_turno._sin_texto`).
     Un «**» o un espacio de anchura cero pintan la misma burbuja en blanco que una
     cadena vacía. Un signo de puntuación suelto sí se ve, y cuenta.
     """

@@ -35,12 +35,8 @@ import pytest
 from app.core.config import settings
 from app.core.firma_de_turnos import turno_es_valido
 from app.models.system_config import SystemConfig
-from app.services.chat_service import (
-    ERROR_DE_DEGENERACION_SIN_TEXTO,
-    ChatService,
-    SaludoFallido,
-    con_recordatorio_del_sos,
-)
+from app.services.chat.avisos_del_turno import ERROR_DE_DEGENERACION_SIN_TEXTO, SaludoFallido, con_recordatorio_del_sos
+from app.services.chat_service import ChatService
 from app.services.guardrails_service import fold
 from app.services.llm import get_llm_provider, vigilancia
 from app.services.llm.vigilancia import VENTANA_DE_RETENCION, ProveedorVigilado

@@ -9,7 +9,7 @@ el del tope de gasto del proveedor. Y es el mismo caso: Mabel no contesta, y la
 modelo.
 
 Los caminos que cierran un turno sin respuesta (contados el 2026-10-17), todos por
-`chat_service._cierre_sin_respuesta`:
+`avisos_del_turno._cierre_sin_respuesta`:
 
 - el fallo del proveedor sin texto, con ocho avisos según el fallo: el arranque
   en frío, el límite del proveedor, el tope de gasto, la configuración, el tiempo
@@ -33,7 +33,7 @@ from pathlib import Path
 import pytest
 
 from app.core.limites import RECORDATORIO_DEL_SOS
-from app.services.chat_service import (
+from app.services.chat.avisos_del_turno import (
     AVISO_DE_LARGO,
     ERROR_DE_ARRANQUE_EN_FRIO,
     ERROR_DE_DEGENERACION_SIN_TEXTO,

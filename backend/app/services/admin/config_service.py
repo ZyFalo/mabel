@@ -52,7 +52,7 @@ from app.repositories.system_config_repository import SystemConfigRepository
 _PHONE_RE = re.compile(r"^(\d{3}|\d{7,12})$", re.ASCII)
 
 # Un nombre vacío es también uno hecho solo de espacios, con la misma definición
-# que al leer (`_recortar` en `app/services/chat_service.py` y `recortar` en el
+# que al leer (`_recortar` en `app/services/chat/lineas_de_crisis.py` y `recortar` en el
 # panel SOS): la unión de lo que Python y JavaScript consideran espacio. Con
 # `strip()` a secas, un nombre de solo U+FEFF se guardaba, el chat lo usaba y el
 # panel lo descartaba (validación de ⑦, C6).

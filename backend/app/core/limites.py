@@ -188,7 +188,7 @@ TODOS = (FALLOS_DE_INICIO, RECUPERACIONES, LLAMADAS_POR_MINUTO, LLAMADAS_POR_DIA
 # `deteccion-en-dos-capas`). Lo llevan los avisos que dejan al estudiante sin
 # Mabel: el del límite de mensajes (`app/middleware/limites_http.py`) y, desde
 # el 2026-10-17, todos los que cierran un turno sin respuesta
-# (`chat_service._cierre_sin_respuesta`). Vive aquí y no junto al 429 porque un
+# (`services/chat/avisos_del_turno._cierre_sin_respuesta`). Vive aquí y no junto al 429 porque un
 # servicio no importa de `middleware/`. El cliente lleva el mismo texto para
 # cuando se corta la conexión (`frontend/src/constants/recordatorioDelSos.ts`),
 # y `tests/test_recordatorio_del_sos.py` compara los dos.

@@ -4,7 +4,7 @@ Qué protege. `focus` admitía listas de cualquier largo. Cada valor tiene que s
 del vocabulario cerrado, pero nada impedía repetirlos: una lista con miles de
 «Academico» se guardaba en `sessions.checkin_payload` y viajaba en el prompt de
 CADA mensaje de la conversación, porque el check-in se inyecta en el primer
-turno de la ventana (`chat_service._inject_context_into_first_user_turn`). El
+turno de la ventana (`entrada_del_modelo._inject_context_into_first_user_turn`). El
 tope es 8, el número de opciones distintas, así que la interfaz nunca lo supera.
 
 Se prueba por HTTP, como lo vería un cliente: el 422 lo produce la validación

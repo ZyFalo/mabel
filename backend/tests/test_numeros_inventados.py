@@ -30,7 +30,8 @@ import pytest
 
 from app.core.limites import RECORDATORIO_DEL_SOS
 from app.services import telefonos
-from app.services.chat_service import _LINEAS_DE_CRISIS_POR_DEFECTO, ChatService
+from app.services.chat.lineas_de_crisis import _LINEAS_DE_CRISIS_POR_DEFECTO
+from app.services.chat_service import ChatService
 from app.services.derivacion import lineas_nombradas
 from app.services.llm import vigilancia
 from app.services.llm.vigilancia import (

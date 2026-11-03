@@ -36,7 +36,7 @@ RolAsignable = Literal["student", "clinical_reviewer"]
 # Las cuentas de personal (D-29): no pasan por el consentimiento del estudiante, no
 # entran en la investigación y quedan fuera de deshabilitar, eliminar y la cohorte. Es
 # la única declaración del servidor desde el 2026-11-03 (cambio `archivos-grandes`):
-# la importan el servicio de usuarios (`_STAFF_ROLES`), la puerta del consentimiento y
+# la importan las acciones del panel sobre una cuenta, la puerta del consentimiento y
 # el guion del token de pruebas, y el cliente la repite en `STAFF_ROLES`
 # (`frontend/src/constants/roles.ts`), que su prueba compara con esta.
 RolDelPersonal = Literal["admin", "clinical_reviewer"]

@@ -33,7 +33,7 @@ from fastapi import FastAPI
 
 from app.middleware.auth import require_consent
 from app.routers import session_router
-from app.services.chat_service import SaludoFallido
+from app.services.chat.avisos_del_turno import SaludoFallido
 from tests.support import evento_del_saludo, make_user
 from tests.test_memoria_sin_historial import ModeloQueAnota, montar
 

@@ -33,8 +33,8 @@ from app.services.notas_de_revision import retirar_notas_clinicas
 # La lista se declara una sola vez, en `app/schemas/vocabularios.py`
 # (`ROLES_DEL_PERSONAL`, desde el 2026-11-03): la puerta del consentimiento y
 # el guion del token de pruebas la leen de allí, y el cliente la compara con la
-# suya (`STAFF_ROLES`). Este nombre se conserva para quien lo importa.
-_STAFF_ROLES = ROLES_DEL_PERSONAL
+# suya (`STAFF_ROLES`). Este archivo la usa tal cual: hasta la revisión de código del
+# 2026-11-03 la envolvía en un alias, `_STAFF_ROLES`, que `users_service` reexportaba.
 
 
 class AccionesSobreLaCuenta(BaseDeUsuarios):
@@ -63,7 +63,7 @@ class AccionesSobreLaCuenta(BaseDeUsuarios):
         con el validador del registro (decisión 17b, 2026-10-13). Aquí, cinco
         guardas más, y ninguna es decorativa:
           - la cuenta existe y no está eliminada;
-          - no es de personal (`_STAFF_ROLES`): el admin se siembra por
+          - no es de personal (`ROLES_DEL_PERSONAL`): el admin se siembra por
             variables de entorno y cambiarle el correo desde aquí lo dejaría
             fuera de su propia siembra;
           - el correo nuevo no es el que ya tiene, para no escribir una fila
@@ -76,7 +76,7 @@ class AccionesSobreLaCuenta(BaseDeUsuarios):
         user = await self.user_repo.get_by_id(user_id)
         if user is None or user.deleted_at is not None:
             raise ValueError("USER_NOT_FOUND")
-        if user.role in _STAFF_ROLES:
+        if user.role in ROLES_DEL_PERSONAL:
             raise ValueError("CANNOT_CHANGE_EMAIL_ON_STAFF")
 
         nuevo = nuevo_email.strip().lower()
@@ -129,7 +129,7 @@ class AccionesSobreLaCuenta(BaseDeUsuarios):
         user = await self.user_repo.get_by_id(user_id)
         if user is None:
             raise ValueError("USER_NOT_FOUND")
-        if user.role in _STAFF_ROLES:
+        if user.role in ROLES_DEL_PERSONAL:
             raise ValueError("CANNOT_DISABLE_ADMIN")
         if user.disabled_at is not None:
             raise ValueError("ALREADY_DISABLED")
@@ -220,7 +220,7 @@ class AccionesSobreLaCuenta(BaseDeUsuarios):
         user = await self.user_repo.get_by_id(user_id)
         if user is None:
             raise ValueError("USER_NOT_FOUND")
-        if user.role in _STAFF_ROLES:
+        if user.role in ROLES_DEL_PERSONAL:
             raise ValueError("CANNOT_DELETE_ADMIN")
         if user.disabled_at is None:
             raise ValueError("USER_NOT_DISABLED")
@@ -275,7 +275,7 @@ class AccionesSobreLaCuenta(BaseDeUsuarios):
         bucketed per the API contract so the UI can render row-level reasons:
         - `skipped_admin`: staff accounts — `admin` y `clinical_reviewer`
           (never touched, regardless of action). El nombre del bucket se
-          quedó en `skipped_admin` por compatibilidad; ver `_STAFF_ROLES`.
+          quedó en `skipped_admin` por compatibilidad; ver `ROLES_DEL_PERSONAL`.
         - `skipped_already_state`: user already in the requested state
           (disable on already-disabled, enable on already-enabled). Empty
           for the `delete` action.
@@ -314,7 +314,7 @@ class AccionesSobreLaCuenta(BaseDeUsuarios):
             user = found.get(uid)
             if user is None:
                 continue
-            if user.role in _STAFF_ROLES:
+            if user.role in ROLES_DEL_PERSONAL:
                 skipped_admin.append(uid)
                 continue
 
@@ -420,7 +420,7 @@ class AccionesSobreLaCuenta(BaseDeUsuarios):
         user = await self.user_repo.get_by_id(user_id)
         if user is None:
             raise ValueError("USER_NOT_FOUND")
-        if user.role in _STAFF_ROLES:
+        if user.role in ROLES_DEL_PERSONAL:
             # Misma regla que `set_cohort_bulk`: una cuenta de personal no
             # puede quedar etiquetada como participante del estudio.
             #
@@ -495,7 +495,7 @@ class AccionesSobreLaCuenta(BaseDeUsuarios):
             user = found.get(uid)
             if user is None:
                 continue
-            if user.role in _STAFF_ROLES:
+            if user.role in ROLES_DEL_PERSONAL:
                 # The UI prevents this — never let a staff account be tagged
                 # as a study participant. Server-side guard for robustness.
                 # Desde fase 3 cubre también al revisor clínico: una cuenta

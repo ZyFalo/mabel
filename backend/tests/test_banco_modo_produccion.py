@@ -28,7 +28,8 @@ from types import SimpleNamespace
 import pytest
 from openai.types.chat import ChatCompletionChunk
 
-from app.services.chat_service import ChatService, SaludoFallido
+from app.services.chat.avisos_del_turno import SaludoFallido
+from app.services.chat_service import ChatService
 from app.services.llm.motores import MABEL_GEMMA4_V1, MOTOR_POR_DEFECTO, MOTORES, ids_declarados
 from app.services.llm.openai_adapter import OpenAICompatAdapter
 from app.services.llm.vigilancia import FRASE_DE_IDENTIDAD

@@ -36,7 +36,7 @@ import pytest
 
 from app.core.config import settings
 from app.core.limites import RECORDATORIO_DEL_SOS
-from app.services.chat_service import SaludoFallido
+from app.services.chat.avisos_del_turno import SaludoFallido
 from app.services.llm import AdaptadorSinConfigurar
 from app.services.llm.motores import MABEL_GEMMA4_V1
 from tests.support import evento_del_saludo

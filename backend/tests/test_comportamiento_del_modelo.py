@@ -38,7 +38,7 @@ from openai import APIStatusError, APITimeoutError
 
 from app.core.config import settings
 from app.core.firma_de_turnos import firmar_turno, turno_es_valido
-from app.services.chat_service import (
+from app.services.chat.avisos_del_turno import (
     AVISO_DE_LARGO,
     ERROR_DE_ARRANQUE_EN_FRIO,
     ERROR_DE_LARGO_SIN_TEXTO,

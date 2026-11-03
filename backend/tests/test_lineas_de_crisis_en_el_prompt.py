@@ -48,12 +48,8 @@ import pytest
 
 from app.routers.session_router import serializar_evento
 from app.services.admin.config_service import validate_sos_hotline_numbers
-from app.services.chat_service import (
-    _LINEA_MARCABLE_RE,
-    _LINEAS_DE_CRISIS_POR_DEFECTO,
-    ChatService,
-    _lineas_usables,
-)
+from app.services.chat.lineas_de_crisis import _LINEA_MARCABLE_RE, _LINEAS_DE_CRISIS_POR_DEFECTO, _lineas_usables
+from app.services.chat_service import ChatService
 from app.services.llm.prompts import (
     MABEL_GEMMA4_SYSTEM_PROMPT,
     MABEL_GENERICO_SYSTEM_PROMPT,

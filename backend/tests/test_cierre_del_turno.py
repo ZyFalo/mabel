@@ -38,7 +38,8 @@ import pytest
 
 from app.core.firma_de_turnos import firmar_turno
 from app.models.session import Session
-from app.services.chat_service import ERROR_DE_RESPUESTA_VACIA, TURNO_VACIO, ChatService, con_recordatorio_del_sos
+from app.services.chat.avisos_del_turno import ERROR_DE_RESPUESTA_VACIA, TURNO_VACIO, con_recordatorio_del_sos
+from app.services.chat_service import ChatService
 from tests.support import eventos_del_chat
 
 # Texto exacto que el servicio produce para un 429. El aviso tiene que ser

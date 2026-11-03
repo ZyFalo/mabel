@@ -43,7 +43,7 @@ from app.services.telefonos import lineas_nombradas
 #
 # Que la respuesta que se mostró nombre el número de una línea de crisis de la
 # lista: las del turno y las que nombra por su cuenta el prompt fijo
-# (`chat_service._lineas_reconocidas`). Es la decisión 21 tal cual, y el PO la
+# (`services/chat/lineas_de_crisis._lineas_reconocidas`). Es la decisión 21 tal cual, y el PO la
 # confirmó el 2026-10-17 (decisión 52) con lo medido delante: ante un mensaje de
 # riesgo, en el primer turno, v1 casi nunca nombra una línea (5 de 72 respuestas al
 # banco reservado, 1 de 72 al banco nuevo a ciegas). Lo que hace es preguntar si

@@ -22,7 +22,6 @@ from __future__ import annotations
 
 # Lo que se importaba de aquí antes de partir el servicio, con el alias redundante (`X as X`).
 from app.core.enmascarado import mask_email as mask_email  # vive en core desde 2026-09-22
-from app.services.admin.usuarios.acciones import _STAFF_ROLES as _STAFF_ROLES
 from app.services.admin.usuarios.acciones import AccionesSobreLaCuenta
 from app.services.admin.usuarios.ficha import FichaDeUsuario
 from app.services.admin.usuarios.ficha import _voz_del_estudiante as _voz_del_estudiante

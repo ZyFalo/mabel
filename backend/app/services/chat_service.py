@@ -32,30 +32,26 @@ from app.repositories.preference_repository import PreferenceRepository
 from app.repositories.session_repository import SessionRepository
 from app.schemas.chat import ChatEvent, DoneEvent, FirmaEvent, RiskEvent, TokenEvent
 
-# Los nombres de `services/chat/` que importan las pruebas y los guiones desde aquí,
-# de cuando vivían en este archivo, se reexportan con el alias redundante (`X as X`).
-from app.services.chat.avisos_del_turno import AVISO_DE_LARGO as AVISO_DE_LARGO
-from app.services.chat.avisos_del_turno import ERROR_DE_ARRANQUE_EN_FRIO as ERROR_DE_ARRANQUE_EN_FRIO
-from app.services.chat.avisos_del_turno import ERROR_DE_CONFIGURACION as ERROR_DE_CONFIGURACION
-from app.services.chat.avisos_del_turno import ERROR_DE_DEGENERACION_SIN_TEXTO as ERROR_DE_DEGENERACION_SIN_TEXTO
-from app.services.chat.avisos_del_turno import ERROR_DE_LARGO_SIN_TEXTO as ERROR_DE_LARGO_SIN_TEXTO
-from app.services.chat.avisos_del_turno import ERROR_DE_RESPUESTA_VACIA as ERROR_DE_RESPUESTA_VACIA
-from app.services.chat.avisos_del_turno import ERROR_DE_TIEMPO_AGOTADO as ERROR_DE_TIEMPO_AGOTADO
-from app.services.chat.avisos_del_turno import TURNO_VACIO as TURNO_VACIO
-from app.services.chat.avisos_del_turno import SaludoFallido as SaludoFallido
+# Lo que el turno usa de `services/chat/`. Ningún nombre se reexporta (cambio
+# `archivos-grandes`, revisión de código del 2026-11-03): las pruebas, los guiones y el
+# router importan cada uno del módulo donde vive, para que parchear uno cambie todos los
+# sitios que lo usan, y `tests/test_nombres_del_chat.py` falla si alguien vuelve a pedirle
+# a este archivo un nombre que no define.
 from app.services.chat.avisos_del_turno import (
+    AVISO_DE_LARGO,
+    ERROR_DE_DEGENERACION_SIN_TEXTO,
+    ERROR_DE_LARGO_SIN_TEXTO,
+    ERROR_DE_RESPUESTA_VACIA,
+    TURNO_VACIO,
+    SaludoFallido,
     _aviso_del_saludo_fallido,
     _cierre_sin_respuesta,
     _sin_texto,
     aviso_del_fallo_del_proveedor,
+    con_recordatorio_del_sos,
 )
-from app.services.chat.avisos_del_turno import con_recordatorio_del_sos as con_recordatorio_del_sos
-from app.services.chat.entrada_del_modelo import _voice_mode_system_suffix as _voice_mode_system_suffix
 from app.services.chat.entrada_del_modelo import entrada_del_saludo, entrada_del_turno
-from app.services.chat.lineas_de_crisis import _LINEA_MARCABLE_RE as _LINEA_MARCABLE_RE
-from app.services.chat.lineas_de_crisis import _LINEAS_DE_CRISIS_POR_DEFECTO as _LINEAS_DE_CRISIS_POR_DEFECTO
-from app.services.chat.lineas_de_crisis import _lineas_reconocidas as _lineas_reconocidas
-from app.services.chat.lineas_de_crisis import _lineas_usables as _lineas_usables
+from app.services.chat.lineas_de_crisis import _LINEAS_DE_CRISIS_POR_DEFECTO, _lineas_reconocidas, _lineas_usables
 from app.services.llm.motores import ficha_de
 from app.services.llm.prompts import SESSION_TITLE_SYSTEM_PROMPT, looks_like_title
 from app.services.llm.provider import LLMProvider

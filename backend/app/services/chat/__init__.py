@@ -11,6 +11,6 @@ que ese turno usa y se puede leer sin él, todo en funciones puras:
   llega.
 
 Hasta esa fecha todo esto estaba en `chat_service.py`, que había llegado a 1 918
-líneas. Se movió tal cual, y `chat_service.py` reexporta los nombres que importan
-las pruebas y los guiones.
+líneas. Se movió tal cual. `chat_service.py` no reexporta nada: las pruebas, los guiones y
+el router importan cada nombre de su módulo (`tests/test_nombres_del_chat.py`).
 """

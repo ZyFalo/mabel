@@ -208,7 +208,7 @@ async def delete_admin_user(
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Usuario no encontrado")
         if msg == "CANNOT_DELETE_ADMIN":
             # El código conserva el nombre por compatibilidad, pero desde
-            # fase 3 cubre también al revisor clínico (ver `_STAFF_ROLES`).
+            # fase 3 cubre también al revisor clínico (ver `ROLES_DEL_PERSONAL`).
             # El texto que ve la persona sí nombra la categoría real: decir
             # "administrador" al intentar borrar una cuenta de bienestar
             # haría pensar que el sistema se equivocó de cuenta.

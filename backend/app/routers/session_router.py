@@ -45,7 +45,8 @@ from app.schemas.chat import (
     UpdateSessionEnd,
     UpdateSessionTitle,
 )
-from app.services.chat_service import ChatService, SaludoFallido
+from app.services.chat.avisos_del_turno import SaludoFallido
+from app.services.chat_service import ChatService
 from app.services.guardrails_service import GuardrailsService
 from app.services.llm import get_llm_provider
 from app.services.session_rating_service import SessionRatingService
