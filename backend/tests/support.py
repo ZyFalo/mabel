@@ -303,6 +303,10 @@ class FakeResult:
     def scalars(self) -> FakeResult:
         return self
 
+    def first(self) -> Any:
+        """La primera fila, o `None`: a diferencia de `scalar_one_or_none()`, admite varias."""
+        return self._rows[0] if self._rows else None
+
     def all(self) -> list[Any]:
         return list(self._rows)
 

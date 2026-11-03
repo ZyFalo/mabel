@@ -139,6 +139,8 @@
   - vitest, tsc, ESLint con techo de 20 avisos y build;
   - **la serie e2e completa** contra el backend del cambio, porque toca el inicio de sesión que usan todas, las preferencias, las valoraciones y el panel.
 - [ ] 7.2 Revisión de código de alto esfuerzo sobre lo preparado, por un equipo aparte, con un verificador escéptico por dimensión: corrección y alcance, pruebas y mutaciones, y convenciones y OpenSpec. Resolver sus hallazgos y anotarlos aquí.
+  **Hallazgos de la revisión, resueltos el 2026-11-03** (un commit cada uno, con su prueba vista caer antes, su mutación y la red de respuestas de referencia sin cambios):
+  - [x] H1 `UserRepository.get_by_email_excluding` pedía una sola fila con `scalar_one_or_none()` sobre un correo comparado sin distinguir mayúsculas: dos cuentas viejas que solo difieren en ellas daban `MultipleResultsFound` y un 500 en el panel en vez de `EMAIL_ALREADY_EXISTS`. Ahora usa `first()`, y `list_by_email_lower` cuenta igual. Pruebas: `test_consultas_de_cuentas.py::test_dos_cuentas_viejas_que_solo_difieren_en_mayusculas…` y, contra PostgreSQL, `tests/postgres/test_correos_que_solo_difieren_en_mayusculas_en_postgres.py` (2); las tres caían con `MultipleResultsFound`. Mutación: volver a `scalar_one_or_none()` hace caer la unitaria con ese mensaje.
 - [ ] 7.3 Commit en `release/testing`, uno por grupo para poder revertir por partes, y push.
 - [ ] 7.4 **(PO)** Confirmar en GitHub Actions que los jobs están en verde.
 - [ ] 7.5 **(PO)** Justo antes del merge, descargar el CSV de cada pestaña de Métricas con un rango fijo y, si se decidió en 1.6, las exportaciones definitivas del estudio.

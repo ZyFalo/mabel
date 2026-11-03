@@ -28,12 +28,25 @@ class UserRepository:
         return list(result.scalars().all())
 
     async def get_by_email_excluding(self, email_lower: str, user_id: uuid.UUID) -> User | None:
-        """Otra cuenta con ese correo (en minúsculas), sin contar `user_id`: el correo ya está ocupado."""
+        """Otra cuenta con ese correo (en minúsculas), sin contar `user_id`: el correo ya está ocupado.
+
+        Con `first()` y no con `scalar_one_or_none()`: `users.email` es único pero
+        sensible a mayúsculas, y lo guardado antes del validador que lo pone en
+        minúsculas puede tener dos cuentas que solo difieren en ellas. Con dos,
+        `scalar_one_or_none()` levantaba `MultipleResultsFound` y el panel
+        respondía 500 en vez de `EMAIL_ALREADY_EXISTS` (hallazgo 1 de la revisión
+        de `capas-y-transacciones`, 2026-11-03). Quien llama solo necesita saber
+        si hay alguna, y `list_by_email_lower` dice lo mismo con todas.
+        """
         result = await self.db.execute(select(User).where(func.lower(User.email) == email_lower, User.id != user_id))
-        return result.scalar_one_or_none()
+        return result.scalars().first()
 
     async def list_by_email_lower(self, email_lower: str) -> list[User]:
-        """Las cuentas con ese correo, sin distinguir mayúsculas: para dar de alta una que no lo repita."""
+        """Las cuentas con ese correo, sin distinguir mayúsculas: para dar de alta una que no lo repita.
+
+        Una o varias: dos cuentas viejas que solo difieren en mayúsculas cuentan igual
+        que una (`get_by_email_excluding` lo trata del mismo modo).
+        """
         result = await self.db.execute(select(User).where(func.lower(User.email) == email_lower))
         return list(result.scalars().all())
 

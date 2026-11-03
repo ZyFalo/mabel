@@ -16,6 +16,7 @@ import uuid
 
 import pytest
 from sqlalchemy import func, select
+from sqlalchemy.exc import MultipleResultsFound
 
 from app.models.user import User
 from app.repositories.user_repository import UserRepository
@@ -105,3 +106,60 @@ async def test_sin_ids_no_consulta_los_correos():
 
     assert await UserRepository(sesion).get_emails_by_ids(set()) == {}
     assert sesion.statement is None
+
+
+class _ResultadoComoElReal:
+    """El `Result` de SQLAlchemy en lo que importa aquí: `scalar_one_or_none()` NO admite dos filas."""
+
+    def __init__(self, filas):
+        self._filas = list(filas)
+
+    def scalars(self):
+        return self
+
+    def all(self):
+        return list(self._filas)
+
+    def first(self):
+        return self._filas[0] if self._filas else None
+
+    def scalar_one_or_none(self):
+        if len(self._filas) > 1:
+            raise MultipleResultsFound("Multiple rows were found when one or none was required")
+        return self._filas[0] if self._filas else None
+
+
+class _SesionConLasMismasFilas:
+    """Una sesión que contesta siempre con las filas que se le dan, sea cual sea la sentencia."""
+
+    def __init__(self, filas):
+        self._filas = filas
+
+    async def execute(self, stmt):
+        return _ResultadoComoElReal(self._filas)
+
+
+async def test_dos_cuentas_viejas_que_solo_difieren_en_mayusculas_no_revientan_la_busqueda():
+    """Hallazgo 1 de la revisión de `capas-y-transacciones` (2026-11-03).
+
+    `users.email` es único PERO sensible a mayúsculas, y lo guardado en producción no
+    pasó por el validador que lo pone en minúsculas: dos cuentas viejas pueden diferir
+    solo en ellas. `get_by_email_excluding` pedía una sola fila con `scalar_one_or_none()`,
+    y con dos levantaba `MultipleResultsFound`: el panel respondía 500 en vez de
+    `EMAIL_ALREADY_EXISTS`. Las dos búsquedas por correo tienen que decir lo mismo:
+    hay otra cuenta con ese correo, sea una o sean varias.
+    """
+    con_mayusculas, en_minusculas = make_user(email="Ana.Perez@academia.umb.edu.co"), make_user(email=CORREO)
+    repo = UserRepository(_SesionConLasMismasFilas([con_mayusculas, en_minusculas]))
+
+    ocupada_por = await repo.get_by_email_excluding(CORREO, uuid.uuid4())
+
+    assert ocupada_por in (con_mayusculas, en_minusculas), "con dos cuentas que coinciden, el correo está ocupado"
+    assert await repo.list_by_email_lower(CORREO) == [con_mayusculas, en_minusculas]
+
+
+async def test_sin_ninguna_cuenta_el_correo_esta_libre():
+    repo = UserRepository(_SesionConLasMismasFilas([]))
+
+    assert await repo.get_by_email_excluding(CORREO, uuid.uuid4()) is None
+    assert await repo.list_by_email_lower(CORREO) == []
