@@ -3020,9 +3020,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Get Dashboard Api V1 Admin Dashboard Get"
+                  "$ref": "#/components/schemas/ResumenDelPanel"
                 }
               }
             }
@@ -3110,9 +3108,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Get Metrics Usage Api V1 Admin Metrics Usage Get"
+                  "$ref": "#/components/schemas/MetricasDeUso"
                 }
               }
             }
@@ -3200,9 +3196,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Get Metrics Wellbeing Api V1 Admin Metrics Wellbeing Get"
+                  "$ref": "#/components/schemas/MetricasDeBienestar"
                 }
               }
             }
@@ -3290,9 +3284,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Get Metrics Technical Api V1 Admin Metrics Technical Get"
+                  "$ref": "#/components/schemas/MetricasTecnicas"
                 }
               }
             }
@@ -3384,9 +3376,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Get Metrics Safety Api V1 Admin Metrics Safety Get"
+                  "$ref": "#/components/schemas/MetricasDeSeguridad"
                 }
               }
             }
@@ -4690,6 +4680,30 @@
         "title": "CheckinPayload",
         "description": "Payload del check-in inicial.\n\nReformulado 2026-05-23 para soportar los 7 campos opcionales\npropuestos por research-analytics agent:\n  - mood (0-10): ánimo (5 caritas en UI, mapeado a 0/2/5/8/10)\n  - energy (1-4): recursos para el día\n  - stress (1-4): qué tan abrumada/o\n  - sleep_quality (string): calidad subjetiva de sueño\n  - sleep (0-24): horas exactas opcional\n  - loneliness (1-4): conexión social\n  - focus (list o string): multi-select; string admitido por compat legacy\n  - focus_other (max 80): texto libre cuando focus incluye 'Otro'\n  - note (max 500): texto libre adicional\n\nTODOS los campos son opcionales — el frontend permite enviar\npayload parcial. La pre-2026-05-23 versión obligaba `mood`, esto\ncambió porque ahora todo el formulario es opcional.\n\nFocos válidos ampliados: Pareja y Futuro añadidos (cubren clusters\nprevalentes en universitarios colombianos sin caer en 'Otro')."
       },
+      "ClaveFrecuente": {
+        "properties": {
+          "keyword": {
+            "type": "string",
+            "title": "Keyword"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "percentage": {
+            "type": "number",
+            "title": "Percentage"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "keyword",
+          "count",
+          "percentage"
+        ],
+        "title": "ClaveFrecuente"
+      },
       "ConfigUpdateRequest": {
         "properties": {
           "value": {
@@ -4976,6 +4990,25 @@
         ],
         "title": "ConsentVersionResponse"
       },
+      "CorazonesPorValor": {
+        "properties": {
+          "rating": {
+            "type": "integer",
+            "title": "Rating"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "rating",
+          "count"
+        ],
+        "title": "CorazonesPorValor"
+      },
       "CreateClinicalReviewerRequest": {
         "properties": {
           "email": {
@@ -5242,6 +5275,81 @@
         "title": "DisableUserRequest",
         "description": "Payload for PATCH /admin/users/:id/disable. Reason mandatory (audited)."
       },
+      "EventoReciente": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "event_type": {
+            "type": "string",
+            "title": "Event Type"
+          },
+          "severity": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Severity"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "reviewed",
+              "resolved"
+            ],
+            "title": "Status"
+          },
+          "created_on": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created On"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "event_type",
+          "severity",
+          "status",
+          "created_on"
+        ],
+        "title": "EventoReciente",
+        "description": "Uno de los últimos eventos de seguridad, como lo ve el administrador: el día y no la hora."
+      },
+      "EventosPorTipo": {
+        "properties": {
+          "event_type": {
+            "type": "string",
+            "title": "Event Type"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "event_type",
+          "count"
+        ],
+        "title": "EventosPorTipo"
+      },
       "ExportFormatEnum": {
         "type": "string",
         "enum": [
@@ -5249,6 +5357,30 @@
           "csv"
         ],
         "title": "ExportFormatEnum"
+      },
+      "FichasPorDia": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "title": "Date"
+          },
+          "prompt_tokens": {
+            "type": "integer",
+            "title": "Prompt Tokens"
+          },
+          "completion_tokens": {
+            "type": "integer",
+            "title": "Completion Tokens"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "date",
+          "prompt_tokens",
+          "completion_tokens"
+        ],
+        "title": "FichasPorDia"
       },
       "ForgotPasswordRequest": {
         "properties": {
@@ -5820,6 +5952,25 @@
         "title": "LLMTestResponse",
         "description": "Response for POST /admin/config/llm/test (and its old path, /gemini/test).\n\nF8: includes `last_test` so the frontend can refresh the chip\nwithout a second GET /admin/llm-info roundtrip. The persisted\nsnapshot is built server-side and mirrored in this field so the\nUI stays in sync with what's in BD."
       },
+      "LatenciaMediaPorDia": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "title": "Date"
+          },
+          "avg_ms": {
+            "type": "integer",
+            "title": "Avg Ms"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "date",
+          "avg_ms"
+        ],
+        "title": "LatenciaMediaPorDia"
+      },
       "LoginRequest": {
         "properties": {
           "email": {
@@ -5913,6 +6064,129 @@
           "safety_flags"
         ],
         "title": "MessageResponse"
+      },
+      "MetricasDeBienestar": {
+        "properties": {
+          "session_rating_summary": {
+            "$ref": "#/components/schemas/ResumenDeCorazones"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "session_rating_summary"
+        ],
+        "title": "MetricasDeBienestar"
+      },
+      "MetricasDeSeguridad": {
+        "properties": {
+          "safety_events_per_day": {
+            "items": {
+              "$ref": "#/components/schemas/RecuentoPorDia"
+            },
+            "type": "array",
+            "title": "Safety Events Per Day"
+          },
+          "guardrails_type_distribution": {
+            "items": {
+              "$ref": "#/components/schemas/EventosPorTipo"
+            },
+            "type": "array",
+            "title": "Guardrails Type Distribution"
+          },
+          "infraction_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Infraction Rate"
+          },
+          "top_keywords": {
+            "items": {
+              "$ref": "#/components/schemas/ClaveFrecuente"
+            },
+            "type": "array",
+            "title": "Top Keywords"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "safety_events_per_day",
+          "guardrails_type_distribution",
+          "infraction_rate",
+          "top_keywords"
+        ],
+        "title": "MetricasDeSeguridad"
+      },
+      "MetricasDeUso": {
+        "properties": {
+          "active_users_per_day": {
+            "items": {
+              "$ref": "#/components/schemas/RecuentoPorDia"
+            },
+            "type": "array",
+            "title": "Active Users Per Day"
+          },
+          "sessions_per_user_distribution": {
+            "items": {
+              "$ref": "#/components/schemas/TramoDeSesiones"
+            },
+            "type": "array",
+            "title": "Sessions Per User Distribution"
+          },
+          "avg_messages_per_session": {
+            "type": "number",
+            "title": "Avg Messages Per Session"
+          },
+          "avg_session_duration_minutes": {
+            "type": "number",
+            "title": "Avg Session Duration Minutes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "active_users_per_day",
+          "sessions_per_user_distribution",
+          "avg_messages_per_session",
+          "avg_session_duration_minutes"
+        ],
+        "title": "MetricasDeUso"
+      },
+      "MetricasTecnicas": {
+        "properties": {
+          "latency_percentiles_per_day": {
+            "items": {
+              "$ref": "#/components/schemas/PercentilesPorDia"
+            },
+            "type": "array",
+            "title": "Latency Percentiles Per Day"
+          },
+          "pct_turns_under_20s": {
+            "type": "number",
+            "title": "Pct Turns Under 20S"
+          },
+          "tokens_per_day": {
+            "items": {
+              "$ref": "#/components/schemas/FichasPorDia"
+            },
+            "type": "array",
+            "title": "Tokens Per Day"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "latency_percentiles_per_day",
+          "pct_turns_under_20s",
+          "tokens_per_day"
+        ],
+        "title": "MetricasTecnicas"
       },
       "PaginatedResponse_AuditLogItem_": {
         "properties": {
@@ -6060,6 +6334,56 @@
         ],
         "title": "PatchConsentRequest"
       },
+      "PercentilesPorDia": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "title": "Date"
+          },
+          "p50": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P50"
+          },
+          "p95": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P95"
+          },
+          "p99": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P99"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "date",
+          "p50",
+          "p95",
+          "p99"
+        ],
+        "title": "PercentilesPorDia"
+      },
       "PreferencesResponse": {
         "properties": {
           "user_id": {
@@ -6122,6 +6446,26 @@
           "preferred_chat_mode"
         ],
         "title": "PreferencesResponse"
+      },
+      "RecuentoPorDia": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "title": "Date"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "date",
+          "count"
+        ],
+        "title": "RecuentoPorDia",
+        "description": "Un día (de Bogotá, `YYYY-MM-DD`) y cuántos hubo."
       },
       "RedirectShownPayload": {
         "properties": {
@@ -6460,6 +6804,182 @@
           "new_password"
         ],
         "title": "ResetPasswordRequest"
+      },
+      "ResumenDeCorazones": {
+        "properties": {
+          "mean": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "distribution": {
+            "items": {
+              "$ref": "#/components/schemas/CorazonesPorValor"
+            },
+            "type": "array",
+            "title": "Distribution"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "mean",
+          "count",
+          "distribution"
+        ],
+        "title": "ResumenDeCorazones"
+      },
+      "ResumenDelPanel": {
+        "properties": {
+          "total_users": {
+            "type": "integer",
+            "title": "Total Users"
+          },
+          "users_new_this_week": {
+            "type": "integer",
+            "title": "Users New This Week"
+          },
+          "sessions_today": {
+            "type": "integer",
+            "title": "Sessions Today"
+          },
+          "safety_events_today": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Safety Events Today"
+          },
+          "safety_events_active": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Safety Events Active"
+          },
+          "reports_pending": {
+            "type": "integer",
+            "title": "Reports Pending"
+          },
+          "latency_avg_ms": {
+            "type": "integer",
+            "title": "Latency Avg Ms"
+          },
+          "rating_avg_30d": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rating Avg 30D"
+          },
+          "rating_count_30d": {
+            "type": "integer",
+            "title": "Rating Count 30D"
+          },
+          "sessions_per_day_30d": {
+            "items": {
+              "$ref": "#/components/schemas/RecuentoPorDia"
+            },
+            "type": "array",
+            "title": "Sessions Per Day 30D"
+          },
+          "latency_per_day_30d": {
+            "items": {
+              "$ref": "#/components/schemas/LatenciaMediaPorDia"
+            },
+            "type": "array",
+            "title": "Latency Per Day 30D"
+          },
+          "safety_events_by_type_30d": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/EventosPorTipo"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Safety Events By Type 30D"
+          },
+          "guardrails_activations_14d": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/RecuentoPorDia"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Guardrails Activations 14D"
+          },
+          "last_5_safety_events": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/EventoReciente"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last 5 Safety Events"
+          },
+          "safety_hidden_for_cohort": {
+            "type": "boolean",
+            "title": "Safety Hidden For Cohort",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "total_users",
+          "users_new_this_week",
+          "sessions_today",
+          "safety_events_today",
+          "safety_events_active",
+          "reports_pending",
+          "latency_avg_ms",
+          "rating_avg_30d",
+          "rating_count_30d",
+          "sessions_per_day_30d",
+          "latency_per_day_30d",
+          "safety_events_by_type_30d",
+          "guardrails_activations_14d",
+          "last_5_safety_events"
+        ],
+        "title": "ResumenDelPanel",
+        "description": "El Resumen. Con grupo, las cinco cifras de seguridad llegan nulas y `safety_hidden_for_cohort` en `true`."
       },
       "SafetyEventAdminItem": {
         "properties": {
@@ -7207,6 +7727,31 @@
           "reason"
         ],
         "title": "TokenValidationResponse"
+      },
+      "TramoDeSesiones": {
+        "properties": {
+          "bucket": {
+            "type": "string",
+            "enum": [
+              "1-2",
+              "3-5",
+              "6-10",
+              "10+"
+            ],
+            "title": "Bucket"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "bucket",
+          "count"
+        ],
+        "title": "TramoDeSesiones"
       },
       "TurnoFirmado": {
         "properties": {

@@ -389,6 +389,8 @@ Cada reporte muestra:
 
 ## 6. Sección: Métricas
 
+> **El contrato de cada pestaña** (desde el 2026-11-03, T-2 de `contratos-en-las-fronteras`): el Resumen y las cuatro pestañas tienen su modelo en `backend/app/schemas/metricas.py`, publicado en el contrato de la API (`frontend/src/api/generado/openapi.json`). Ningún número cambió: el servicio no se tocó, y las pruebas exigen que cada respuesta sea byte a byte la de antes (`docs/API_REFERENCE.md`, «Admin · Metrics»). Una clave que el servicio añada sin declararla hace fallar la respuesta en las pruebas, en lugar de llegar o no llegar al panel según quién la lea. Las interfaces escritas a mano de `Metrics.tsx` y `Dashboard.tsx` siguen hasta que el panel use los tipos generados.
+
 **Ruta:** `/admin/metrics?tab=usage|wellbeing|technical|safety` (con `tab=study`, un enlace de antes del 2026-10-18, abre Uso: §6.6)
 **Endpoints:**
 - `GET /api/v1/admin/metrics/usage`

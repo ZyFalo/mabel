@@ -37,6 +37,13 @@ from app.core.anonimizacion import exigir_clave
 from app.core.database import get_db
 from app.middleware.auth import require_admin
 from app.models.user import User
+from app.schemas.metricas import (
+    MetricasDeBienestar,
+    MetricasDeSeguridad,
+    MetricasDeUso,
+    MetricasTecnicas,
+    ResumenDelPanel,
+)
 from app.services.admin.metrics_service import AdminMetricsService
 from app.services.audit_service import audit_log_action
 
@@ -85,7 +92,13 @@ _COHORT_SAFETY_REJECTED = Query(
 _SAFETY_400 = {400: {"description": "Se pidió con `cohort`: Seguridad no se filtra por grupo (R2-1)."}}
 
 
-@router.get("/admin/dashboard")
+# El contrato de cada respuesta va en la ruta (T-2, `contratos-en-las-fronteras`): el
+# servicio sigue devolviendo diccionarios, y los modelos de `schemas/metricas.py` los
+# dejan pasar tal cual, en el mismo orden y con los mismos tipos. El Resumen es la única
+# con una clave que puede faltar (`safety_hidden_for_cohort`, R2-1): por eso
+# `response_model_exclude_unset`, y nunca `exclude_none`, que quitaría las cinco cifras
+# de seguridad nulas que lleva con grupo.
+@router.get("/admin/dashboard", response_model=ResumenDelPanel, response_model_exclude_unset=True)
 async def get_dashboard(
     cohort: str | None = Query(
         default=None,
@@ -100,7 +113,7 @@ async def get_dashboard(
     return await service.dashboard_kpis(cohort=_cohort(cohort))
 
 
-@router.get("/admin/metrics/usage")
+@router.get("/admin/metrics/usage", response_model=MetricasDeUso)
 async def get_metrics_usage(
     from_date: date | None = Query(default=None, alias="from"),
     to_date: date | None = Query(default=None, alias="to"),
@@ -112,7 +125,7 @@ async def get_metrics_usage(
     return await service.metrics_usage(from_date, to_date, cohort=_cohort(cohort))
 
 
-@router.get("/admin/metrics/wellbeing")
+@router.get("/admin/metrics/wellbeing", response_model=MetricasDeBienestar)
 async def get_metrics_wellbeing(
     from_date: date | None = Query(default=None, alias="from"),
     to_date: date | None = Query(default=None, alias="to"),
@@ -124,7 +137,7 @@ async def get_metrics_wellbeing(
     return await service.metrics_wellbeing(from_date, to_date, cohort=_cohort(cohort))
 
 
-@router.get("/admin/metrics/technical")
+@router.get("/admin/metrics/technical", response_model=MetricasTecnicas)
 async def get_metrics_technical(
     from_date: date | None = Query(default=None, alias="from"),
     to_date: date | None = Query(default=None, alias="to"),
@@ -136,7 +149,7 @@ async def get_metrics_technical(
     return await service.metrics_technical(from_date, to_date, cohort=_cohort(cohort))
 
 
-@router.get("/admin/metrics/safety", responses=_SAFETY_400)
+@router.get("/admin/metrics/safety", response_model=MetricasDeSeguridad, responses=_SAFETY_400)
 async def get_metrics_safety(
     from_date: date | None = Query(default=None, alias="from"),
     to_date: date | None = Query(default=None, alias="to"),

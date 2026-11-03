@@ -54,11 +54,6 @@ EXENTAS: dict[tuple[str, str], str] = {
 # El trinquete (tarea 2.2): las rutas JSON que HOY no declaran contrato. La lista
 # solo puede bajar: T-2 y T-2b la vacían, y una ruta nueva sin contrato no entra.
 PENDIENTES: dict[tuple[str, str], str] = {
-    ("GET", "/api/v1/admin/dashboard"): "T-2",
-    ("GET", "/api/v1/admin/metrics/usage"): "T-2",
-    ("GET", "/api/v1/admin/metrics/wellbeing"): "T-2",
-    ("GET", "/api/v1/admin/metrics/technical"): "T-2",
-    ("GET", "/api/v1/admin/metrics/safety"): "T-2",
     ("GET", "/api/v1/llm/health"): "T-2b",
     ("GET", "/api/v1/admin/safety-events/pending-count"): "T-2b",
     ("GET", "/api/v1/health"): "T-2b",

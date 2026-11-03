@@ -65,19 +65,19 @@ Ventana C. Tres hitos (design, D12): el 1 son los grupos 1-5, el 2 el grupo 6 y 
 
 ## 4. T-2: el contrato de las seis rutas de métricas (hito 1)
 
-- [ ] 4.1 Escribir `backend/scripts/capturar_metricas.py`.
+- [x] 4.1 (2026-11-03: sustituido, design, actualización D4: la caracterización compara cada ejecución con lo que daba la anotación de antes, sin captura; con filas de verdad, `tests/postgres/test_contrato_de_metricas_en_postgres.py`) Escribir `backend/scripts/capturar_metricas.py`.
   - Crea y migra una base local propia. Se niega a correr si el `.env` no apunta a un Postgres local, o si la base es la de desarrollo, como `medir_pool_bajo_carga.py`.
   - Siembra estudiantes elegibles y no elegibles, sesiones, check-ins, mensajes con latencia, eventos, encuestas y valoraciones.
   - Guarda el JSON de las seis rutas y del Resumen con grupo.
 
   Capturar **antes** de tocar nada, en `backend/tests/datos/respuestas_de_metricas.json`.
-- [ ] 4.2 Escribir `backend/tests/test_contrato_de_metricas.py`: la publicación, el mismo JSON, la clave nueva, el `NaN` y el Resumen con y sin grupo por HTTP. Comprobar qué falla hoy:
+- [x] 4.2 (2026-11-03: cayeron la publicación ×5 y la clave nueva ×5; pasaban las 15 de caracterización) Escribir `backend/tests/test_contrato_de_metricas.py`: la publicación, el mismo JSON, la clave nueva, el `NaN` y el Resumen con y sin grupo por HTTP. Comprobar qué falla hoy:
   - caen la publicación y la clave nueva;
   - pasan el mismo JSON, el `NaN` y las dos del Resumen, porque fijan el comportamiento de hoy.
-- [ ] 4.3 `backend/app/schemas/metricas.py`: el modelo del Resumen y sus piezas (`mood_distribution_30d` con sus cinco campos, las series y los últimos eventos), con `extra="forbid"` y la base `RespuestaConClavesOpcionales`. `response_model=` y `response_model_exclude_unset=True` en `metrics_router.py:81`.
-- [ ] 4.4 Los modelos de Uso, Bienestar y Técnicas, con los tipos numéricos que produce el servicio y los tramos fijos como `Literal`. `focus_category` y `quality` siguen como texto.
-- [ ] 4.5 Los modelos de Seguridad y de Estudio, con `PruebaPareada` y `MotivoSinPrueba` como `Literal`, y `event_type` y `keyword` como texto.
-- [ ] 4.6 Suites completas.
+- [x] 4.3 (2026-11-03: sin `mood_distribution_30d`, que se retiró con la decisión 35) `backend/app/schemas/metricas.py`: el modelo del Resumen y sus piezas (`mood_distribution_30d` con sus cinco campos, las series y los últimos eventos), con `extra="forbid"` y la base `RespuestaConClavesOpcionales`. `response_model=` y `response_model_exclude_unset=True` en `metrics_router.py:81`.
+- [x] 4.4 (2026-11-03: Bienestar es solo `session_rating_summary`) Los modelos de Uso, Bienestar y Técnicas, con los tipos numéricos que produce el servicio y los tramos fijos como `Literal`. `focus_category` y `quality` siguen como texto.
+- [x] 4.5 (2026-11-03: sin Estudio, decisión 63) Los modelos de Seguridad y de Estudio, con `PruebaPareada` y `MotivoSinPrueba` como `Literal`, y `event_type` y `keyword` como texto.
+- [x] 4.6 (2026-11-03: M5b, M6, M7 —cae con un `ResponseValidationError`: 87.5 no cabe en un `int`—, M7b float en un recuento, M7c orden de los campos, M8, M9 y M10 caen; la prueba `postgres` cae con `avg_ms: float`) Suites completas.
   - La captura otra vez contra la base local, **después**, comparada con la de antes. Tienen que ser iguales, salvo `shapiro_p` con varianza cero, que depende de scipy.
   - Mutaciones M5b, M6, M7, M8, M9 y M10. Restaurar y `cmp`.
   - Exportar el contrato.
