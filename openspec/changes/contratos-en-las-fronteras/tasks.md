@@ -94,21 +94,21 @@ Ventana C. Tres hitos (design, D12): el 1 son los grupos 1-5, el 2 el grupo 6 y 
 
 ## 6. A-1: el sobre SSE, solo en el backend (hito 2)
 
-- [ ] 6.1 **(PO)** Adelantable a la ventana B: son solo pruebas.
+- [x] 6.1 (2026-11-03: 15 caminos grabados con el código de antes, sin la tabla del diseño por completo —falta el `ValueError` del router, que se mira aparte— y con dos de más: la respuesta vacía y la respuesta guardada al reintentar; pasaban todas) **(PO)** Adelantable a la ventana B: son solo pruebas.
   - Escribir `backend/tests/test_sobre_del_chat.py` con las pruebas de caracterización: `test_cada_camino_emite_el_sobre_de_siempre`, `test_los_bytes_del_sobre_no_cambian`, `test_las_firmas_solo_viajan_sin_historial` y `test_el_latido_sigue_siendo_el_de_siempre`.
   - Grabar el casete `backend/tests/datos/sobre_del_chat.json` con el código de hoy, en todos los caminos de la tabla del diseño. Las cuatro tienen que pasar hoy.
-- [ ] 6.2 Escribir `test_cada_evento_valida_contra_su_modelo`, `test_el_servicio_emite_eventos_y_no_texto`, `test_todo_evento_pasa_por_el_mismo_serializador`, `test_un_error_a_mitad_del_stream_sale_por_el_mismo_serializador` y `test_el_contrato_describe_el_stream_del_chat`, y comprobar que hoy fallan. Declarar `TokenEvent`, `RiskEvent`, `DoneEvent`, `ErrorEvent` y `ChatEvent` en `schemas/chat.py` (D6), con el orden de claves de hoy.
-- [ ] 6.3 Que el servicio emita modelos y el router serialice:
+- [x] 6.2 (2026-11-03: caían al importar, sin `serializar_evento`; cinco eventos, con `FirmaEvent`) Escribir `test_cada_evento_valida_contra_su_modelo`, `test_el_servicio_emite_eventos_y_no_texto`, `test_todo_evento_pasa_por_el_mismo_serializador`, `test_un_error_a_mitad_del_stream_sale_por_el_mismo_serializador` y `test_el_contrato_describe_el_stream_del_chat`, y comprobar que hoy fallan. Declarar `TokenEvent`, `RiskEvent`, `DoneEvent`, `ErrorEvent` y `ChatEvent` en `schemas/chat.py` (D6), con el orden de claves de hoy.
+- [x] 6.3 (2026-11-03: en `chat_service.py`, lo mínimo —zona de ⑩—: 51 líneas) Que el servicio emita modelos y el router serialice:
   - el servicio emite modelos en `chat_service.py:752, :883, :346-358` y `:1098-1113`, con un constructor del cierre que solo pasa las claves que aplican;
   - `serializar_evento` va en `session_router.py` (D7), `_evento_error` construye un `ErrorEvent` y `_json_str` se retira.
-- [ ] 6.4 `tests/support.py::eventos_del_chat`, y los siete ayudantes que hoy hacen `json.loads` pasan por él, sin tocar ninguna aserción. También `scripts/smoke_tokens_capture.py` y `scripts/medir_primer_texto.py`, que consumen el generador del servicio.
-- [ ] 6.5 `RespuestaSSE` y `responses={200: …}` en la ruta (D8), confirmando en Context7 el mecanismo de FastAPI 0.141. Exportar el contrato y revisar su diff.
-- [ ] 6.6 Suites completas y e2e.
+- [x] 6.4 (2026-11-03: 12 archivos de pruebas y los dos guiones; los dobles que emitían texto por la ruta emiten modelos; `test_lineas_de_crisis_en_el_prompt.py` lee el texto de cable con `serializar_evento` y conserva sus aserciones) `tests/support.py::eventos_del_chat`, y los siete ayudantes que hoy hacen `json.loads` pasan por él, sin tocar ninguna aserción. También `scripts/smoke_tokens_capture.py` y `scripts/medir_primer_texto.py`, que consumen el generador del servicio.
+- [x] 6.5 (2026-11-03: Context7 no estaba disponible en la sesión; el mecanismo se confirmó en el código de FastAPI 0.141.1 instalado y es el del saludo, `_FlujoDeEventos` con `response_model` e `itemSchema`; diff: la ruta y 5 componentes) `RespuestaSSE` y `responses={200: …}` en la ruta (D8), confirmando en Context7 el mecanismo de FastAPI 0.141. Exportar el contrato y revisar su diff.
+- [x] 6.6 (2026-11-03: pytest y PostgreSQL con la red; las e2e y `medir_pool_bajo_carga.py` las corre el orquestador; mutaciones en la línea de abajo) Suites completas y e2e.
   - pytest con 3.11 y 3.14, incluidas `test_conexion_libre_durante_el_modelo.py`, `test_send_message_status.py`, `test_memoria_sin_historial.py` y `test_proveedor_vigilado.py`;
   - las e2e del chat, la voz, el saludo y la espera en frío;
   - mutaciones M13, M14, M15, M16 y M17; restaurar y `cmp`;
   - repetir `medir_pool_bajo_carga.py` en los tres escenarios de ③. Tiene que dar 20 de 20, sin `QueuePool limit` ni conexiones `idle in transaction` mientras el modelo genera.
-- [ ] 6.7 Documentación, en el mismo commit que 6.3-6.6:
+- [x] 6.7 (2026-11-03) Documentación, en el mismo commit que 6.3-6.6:
   - las secciones SSE de `docs/API_REFERENCE.md` (`:302-324` y `:990-1030`), corrigiendo `:992`, que dice que se usa `EventSourceResponse`, y `:1115`, que dice que no hay latido;
   - el sobre y su serializador en `docs/BACKEND_SERVICES.md`;
   - «SSE streaming» en los Key Patterns de `CLAUDE.md`.

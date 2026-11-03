@@ -29,6 +29,7 @@ from app.models.message import Message  # noqa: E402
 from app.repositories.message_repository import MessageRepository  # noqa: E402
 from app.repositories.preference_repository import PreferenceRepository  # noqa: E402
 from app.repositories.session_repository import SessionRepository  # noqa: E402
+from app.routers.session_router import serializar_evento  # noqa: E402
 from app.services.chat_service import ChatService  # noqa: E402
 from app.services.llm import get_llm_provider  # noqa: E402
 
@@ -62,7 +63,9 @@ async def main() -> int:
 
         # Drive the streaming generator to completion.
         assistant_id: str | None = None
-        async for chunk in chat.send_message(session.id, user_id, "Hola, ¿cómo estás?"):
+        async for evento in chat.send_message(session.id, user_id, "Hola, ¿cómo estás?"):
+            # El servicio emite modelos; el texto de cable lo da el router (A-1).
+            chunk = serializar_evento(evento)
             if '"done": true' in chunk:
                 # crude extract for visibility — real parsing not needed here
                 print(f"final chunk: {chunk}")

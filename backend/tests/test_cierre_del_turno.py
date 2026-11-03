@@ -29,7 +29,6 @@ la suite; los guardrails son el servicio real, cableado por la fixture
 
 from __future__ import annotations
 
-import json
 import logging
 import uuid
 from collections.abc import AsyncGenerator
@@ -40,6 +39,7 @@ import pytest
 from app.core.firma_de_turnos import firmar_turno
 from app.models.session import Session
 from app.services.chat_service import ERROR_DE_RESPUESTA_VACIA, TURNO_VACIO, ChatService, con_recordatorio_del_sos
+from tests.support import eventos_del_chat
 
 # Texto exacto que el servicio produce para un 429. El aviso tiene que ser
 # el mismo mensaje que antes viajaba como error — no uno nuevo. Desde el
@@ -238,7 +238,7 @@ def montar(sesion: Session, llm, guardrails=None, save_history: bool = True):
 
 async def eventos_de(servicio: ChatService, sesion: Session, contenido: str) -> list[dict]:
     """Los objetos JSON que el generador emite, en orden."""
-    return [json.loads(trozo) async for trozo in servicio.send_message(sesion.id, sesion.user_id, contenido)]
+    return await eventos_del_chat(servicio.send_message(sesion.id, sesion.user_id, contenido))
 
 
 # ---------------------------------------------------------------------

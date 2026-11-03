@@ -1004,10 +1004,43 @@
         },
         "responses": {
           "200": {
-            "description": "Successful Response",
+            "description": "Un stream de eventos: un latido (`: keepalive`) cada 15 s mientras el modelo no dice nada, y los eventos del turno en líneas `data:`. Sin historial, primero la firma del mensaje; si el prefiltro detecta riesgo, el aviso de riesgo; después los trozos de la respuesta, y al final el cierre (`done`) o, si el turno se quedó sin respuesta, el error. Se distinguen por sus claves.",
             "content": {
-              "application/json": {
-                "schema": {}
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                },
+                "itemSchema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "string",
+                      "contentMediaType": "application/json",
+                      "contentSchema": {
+                        "oneOf": [
+                          {
+                            "$ref": "#/components/schemas/DoneEvent"
+                          },
+                          {
+                            "$ref": "#/components/schemas/ErrorEvent"
+                          },
+                          {
+                            "$ref": "#/components/schemas/TokenEvent"
+                          },
+                          {
+                            "$ref": "#/components/schemas/RiskEvent"
+                          },
+                          {
+                            "$ref": "#/components/schemas/FirmaEvent"
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
               }
             }
           },
@@ -5324,6 +5357,113 @@
         "title": "DisableUserRequest",
         "description": "Payload for PATCH /admin/users/:id/disable. Reason mandatory (audited)."
       },
+      "DoneEvent": {
+        "properties": {
+          "done": {
+            "type": "boolean",
+            "const": true,
+            "title": "Done"
+          },
+          "message_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message Id"
+          },
+          "latency_ms": {
+            "type": "integer",
+            "title": "Latency Ms"
+          },
+          "risk_detected": {
+            "type": "boolean",
+            "title": "Risk Detected",
+            "default": false
+          },
+          "topic_hint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Topic Hint"
+          },
+          "aviso": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aviso"
+          },
+          "firma_usuario": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Firma Usuario"
+          },
+          "firma_respuesta": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Firma Respuesta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "done",
+          "message_id",
+          "latency_ms"
+        ],
+        "title": "DoneEvent",
+        "description": "El cierre del turno. `message_id` es nulo sin historial; lo demás, solo cuando aplica.\n\n`risk_detected` (la respuesta pidió el panel SOS), `topic_hint` (el nombre que Mabel\nle puso a la conversación), `aviso` (lo que pasó si la respuesta se cortó o el\nproveedor falló tras el texto) y, sin historial, las dos firmas del turno."
+      },
+      "ErrorEvent": {
+        "properties": {
+          "error": {
+            "type": "string",
+            "title": "Error"
+          },
+          "firma_usuario": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Firma Usuario"
+          }
+        },
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "title": "ErrorEvent",
+        "description": "Un turno que termina sin respuesta: el aviso, con el recordatorio del SOS.\n\nSin historial lleva la firma del mensaje (`null` si el servidor no tiene con qué\nfirmar), para que vuelva como contexto en el siguiente."
+      },
       "EventoReciente": {
         "properties": {
           "id": {
@@ -5430,6 +5570,20 @@
           "completion_tokens"
         ],
         "title": "FichasPorDia"
+      },
+      "FirmaEvent": {
+        "properties": {
+          "firma_usuario": {
+            "type": "string",
+            "title": "Firma Usuario"
+          }
+        },
+        "type": "object",
+        "required": [
+          "firma_usuario"
+        ],
+        "title": "FirmaEvent",
+        "description": "Sin historial, lo primero del stream: la firma del mensaje del estudiante (2026-11-01).\n\nSi la conexión se corta después, el turno queda firmado igual, y «Reintentar» no\ncuenta como un mensaje nuevo."
       },
       "ForgotPasswordRequest": {
         "properties": {
@@ -7119,6 +7273,26 @@
         "title": "ResumenDelPanel",
         "description": "El Resumen. Con grupo, las cinco cifras de seguridad llegan nulas y `safety_hidden_for_cohort` en `true`."
       },
+      "RiskEvent": {
+        "properties": {
+          "risk_detected": {
+            "type": "boolean",
+            "const": true,
+            "title": "Risk Detected"
+          },
+          "severity": {
+            "type": "integer",
+            "title": "Severity"
+          }
+        },
+        "type": "object",
+        "required": [
+          "risk_detected",
+          "severity"
+        ],
+        "title": "RiskEvent",
+        "description": "El prefiltro detectó riesgo en el mensaje: el cliente abre el panel SOS antes de la respuesta."
+      },
       "SafetyEventAdminItem": {
         "properties": {
           "id": {
@@ -7952,6 +8126,20 @@
         ],
         "title": "SystemConfigItem",
         "description": "Row used in #30 Admin Config page. Value is opaque JSON shape per key."
+      },
+      "TokenEvent": {
+        "properties": {
+          "token": {
+            "type": "string",
+            "title": "Token"
+          }
+        },
+        "type": "object",
+        "required": [
+          "token"
+        ],
+        "title": "TokenEvent",
+        "description": "Un trozo de la respuesta de Mabel, ya pasado por las guardas de salida."
       },
       "TokenValidationResponse": {
         "properties": {

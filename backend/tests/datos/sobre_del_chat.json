@@ -1,0 +1,76 @@
+{
+  "respuesta-con-historial": [
+    "{\"token\": \"Te escucho. Cu\\u00e9ntame qu\\u00e9 pas\\u00f3 hoy, sin prisa.\"}",
+    "{\"done\": true, \"message_id\": \"<uuid>\", \"latency_ms\": -1}"
+  ],
+  "respuesta-sin-historial": [
+    "{\"firma_usuario\": \"<firma>\"}",
+    "{\"token\": \"Te escucho. Cu\\u00e9ntame qu\\u00e9 pas\\u00f3 hoy, sin prisa.\"}",
+    "{\"done\": true, \"message_id\": null, \"latency_ms\": -1, \"firma_usuario\": \"<firma>\", \"firma_respuesta\": \"<firma>\"}"
+  ],
+  "primer-intercambio-con-titulo": [
+    "{\"token\": \"Te escucho. Cu\\u00e9ntame qu\\u00e9 pas\\u00f3 hoy, sin prisa.\"}",
+    "{\"done\": true, \"message_id\": \"<uuid>\", \"latency_ms\": -1, \"topic_hint\": \"Noche sin dormir\"}"
+  ],
+  "riesgo-en-el-prefiltro": [
+    "{\"risk_detected\": true, \"severity\": 5}",
+    "{\"token\": \"Te escucho. Cu\\u00e9ntame qu\\u00e9 pas\\u00f3 hoy, sin prisa.\"}",
+    "{\"done\": true, \"message_id\": \"<uuid>\", \"latency_ms\": -1}"
+  ],
+  "riesgo-en-la-respuesta": [
+    "{\"token\": \"Lo que cuentas importa. Si lo necesitas, llama a la L\\u00ednea 106, a cualquier hora.\"}",
+    "{\"done\": true, \"message_id\": \"<uuid>\", \"latency_ms\": -1, \"risk_detected\": true}"
+  ],
+  "fallo-sin-texto-con-historial": [
+    "{\"error\": \"Mabel necesita una pausa breve (l\\u00edmite del proveedor alcanzado). Intenta de nuevo en unos minutos. Si necesitas ayuda ahora mismo, pulsa el bot\\u00f3n SOS.\"}"
+  ],
+  "fallo-sin-texto-sin-historial": [
+    "{\"firma_usuario\": \"<firma>\"}",
+    "{\"error\": \"Mabel necesita una pausa breve (l\\u00edmite del proveedor alcanzado). Intenta de nuevo en unos minutos. Si necesitas ayuda ahora mismo, pulsa el bot\\u00f3n SOS.\", \"firma_usuario\": \"<firma>\"}"
+  ],
+  "fallo-tras-el-texto": [
+    "{\"token\": \"Te \"}",
+    "{\"token\": \"escucho. \"}",
+    "{\"token\": \"Cu\\u00e9ntame m\\u00e1s.\"}",
+    "{\"done\": true, \"message_id\": \"<uuid>\", \"latency_ms\": -1, \"aviso\": \"Mabel necesita una pausa breve (l\\u00edmite del proveedor alcanzado). Intenta de nuevo en unos minutos. Si necesitas ayuda ahora mismo, pulsa el bot\\u00f3n SOS.\"}"
+  ],
+  "degeneracion-con-texto": [
+    "{\"token\": \"Lo \"}",
+    "{\"token\": \"que \"}",
+    "{\"token\": \"cuentas \"}",
+    "{\"token\": \"pesa \"}",
+    "{\"token\": \"y \"}",
+    "{\"token\": \"tiene \"}",
+    "{\"token\": \"sentido \"}",
+    "{\"token\": \"que \"}",
+    "{\"token\": \"te \"}",
+    "{\"token\": \"remueva. \"}",
+    "{\"token\": \"Estoy \"}",
+    "{\"token\": \"aqu\\u00ed \"}",
+    "{\"token\": \"para \"}",
+    "{\"done\": true, \"message_id\": \"<uuid>\", \"latency_ms\": -1, \"aviso\": \"Mabel se qued\\u00f3 repiti\\u00e9ndose y cort\\u00e9 la respuesta ah\\u00ed. Vuelve a escribirle cuando quieras.\"}"
+  ],
+  "degeneracion-sin-texto": [
+    "{\"error\": \"Mabel se qued\\u00f3 repiti\\u00e9ndose y no lleg\\u00f3 a responderte. Vuelve a escribirle cuando quieras. Si necesitas ayuda ahora mismo, pulsa el bot\\u00f3n SOS.\"}"
+  ],
+  "tope-con-texto": [
+    "{\"token\": \"Te escucho. Cu\\u00e9ntame qu\\u00e9 pas\\u00f3 hoy, sin prisa.\"}",
+    "{\"done\": true, \"message_id\": \"<uuid>\", \"latency_ms\": -1, \"aviso\": \"La respuesta de Mabel se alarg\\u00f3 m\\u00e1s de la cuenta y se cort\\u00f3 ah\\u00ed. Vuelve a escribirle cuando quieras.\"}"
+  ],
+  "tope-sin-texto": [
+    "{\"firma_usuario\": \"<firma>\"}",
+    "{\"error\": \"Mabel no lleg\\u00f3 a responderte esta vez. Vuelve a escribirle cuando quieras. Si necesitas ayuda ahora mismo, pulsa el bot\\u00f3n SOS.\", \"firma_usuario\": \"<firma>\"}"
+  ],
+  "corte-por-identidad": [
+    "{\"token\": \"Soy Mabel, la asistente de bienestar de la UMB. Cu\\u00e9ntame, \\u00bfc\\u00f3mo est\\u00e1s hoy?\"}",
+    "{\"done\": true, \"message_id\": \"<uuid>\", \"latency_ms\": -1}"
+  ],
+  "respuesta-vacia": [
+    "{\"token\": \"   \"}",
+    "{\"error\": \"Mabel no lleg\\u00f3 a responderte esta vez. Vuelve a escribirle cuando quieras. Si necesitas ayuda ahora mismo, pulsa el bot\\u00f3n SOS.\"}"
+  ],
+  "respuesta-guardada-al-reintentar": [
+    "{\"token\": \"Te escucho. Cu\\u00e9ntame qu\\u00e9 pas\\u00f3 hoy, sin prisa.\"}",
+    "{\"done\": true, \"message_id\": \"<uuid>\", \"latency_ms\": -1, \"topic_hint\": \"Una conversaci\\u00f3n\"}"
+  ]
+}

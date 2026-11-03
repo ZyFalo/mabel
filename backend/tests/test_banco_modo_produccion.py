@@ -22,7 +22,6 @@ estudiante, no en el saludo ni después.
 from __future__ import annotations
 
 import copy
-import json
 from dataclasses import replace
 from types import SimpleNamespace
 
@@ -48,7 +47,7 @@ from scripts.banco_de_prompts import (
     turno_como_produccion,
 )
 from tests.respuestas_del_banco import DEGENERADAS, NORMALES
-from tests.support import make_user
+from tests.support import evento_del_chat, make_user
 from tests.test_lineas_de_crisis_en_el_prompt import FakeConfigRepository, FakeMessageRepository
 from tests.test_send_message_status import FakePreferenceRepository, FakeSessionRepository, make_session
 
@@ -192,7 +191,7 @@ async def por_el_chat(
         async for evento in servicio.send_message(
             sesion.id, usuario.id, turno["usuario"], contexto=None if save_history else list(contexto)
         ):
-            datos = json.loads(evento)
+            datos = evento_del_chat(evento)
             texto += datos.get("token", "")
             if datos.get("done") or datos.get("error"):
                 cierre = datos

@@ -25,7 +25,6 @@ repositorios son los dobles de `test_cierre_del_turno.py`.
 
 from __future__ import annotations
 
-import json
 import math
 import re
 import uuid
@@ -73,6 +72,7 @@ from tests.respuestas_del_banco import (
     FICHAS_REALES,
     NORMALES,
 )
+from tests.support import evento_del_chat
 from tests.test_cierre_del_turno import LlmQueFalla, MensajeGuardado, make_session
 from tests.test_proveedor_vigilado import eventos_de, montar
 
@@ -566,7 +566,7 @@ class TestLaVentana:
                 contexto.append({"role": rol, "content": contenido, "firma": firmar_turno(sesion.id, rol, contenido)})
 
         eventos = [
-            json.loads(t)
+            evento_del_chat(t)
             async for t in servicio.send_message(sesion.id, sesion.user_id, "¿Me ayudas?", contexto=contexto)
         ]
 

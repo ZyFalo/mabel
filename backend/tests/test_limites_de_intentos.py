@@ -28,7 +28,7 @@ from app.core.limites import Limite, comprobar_llamada_al_modelo, cuanto
 from app.middleware.auth import CurrentSession
 from app.routers import auth_router, session_router
 from app.schemas.auth import ForgotPasswordRequest, LoginRequest
-from app.schemas.chat import SendMessageRequest
+from app.schemas.chat import DoneEvent, SendMessageRequest
 from app.services.auth_service import CredencialesInvalidas
 from app.services.chat_service import ChatService
 from tests.support import peticion
@@ -373,7 +373,7 @@ class ServicioDeChat:
         return self.riesgo
 
     async def send_message(self, *args, **kwargs):
-        yield {"done": True}
+        yield DoneEvent(done=True, message_id=None, latency_ms=0)
 
     # El router prepara el saludo antes de abrir el stream —ahí cuenta el cupo— y
     # lo genera dentro (cambio `saludo-con-latido`).

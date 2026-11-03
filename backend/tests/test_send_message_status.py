@@ -61,6 +61,7 @@ from fastapi import FastAPI
 from app.middleware.auth import require_consent
 from app.models.session import Session
 from app.routers import session_router
+from app.schemas.chat import TokenEvent
 from app.services.chat_service import ChatService
 from tests.support import FakeAsyncSession, make_user
 
@@ -359,7 +360,7 @@ class TestRedDeSeguridadDelGenerador:
         service = make_service([session])
 
         async def stream_que_revienta():
-            yield '{"token": "Hola"}'
+            yield TokenEvent(token="Hola")
             raise ValueError("SESSION_ENDED")
 
         # Se sustituye solo el generador, no la validación: así se simula

@@ -1097,6 +1097,8 @@ Uno de los dos endpoints streaming del sistema; el otro es el saludo, que emite 
 
 Cada event es una línea `data: <json>\n\n`. El JSON no está bajo una key envolvente fija — el cliente debe inspeccionar las keys:
 
+**Contrato** (desde el 2026-11-03, A-1 de `contratos-en-las-fronteras`): los cinco eventos son modelos de `backend/app/schemas/chat.py` —`FirmaEvent`, `RiskEvent`, `TokenEvent`, `ErrorEvent` y `DoneEvent`, en su unión `ChatEvent`— y el contrato publicado describe la ruta como `text/event-stream` con el contrato de cada evento (`itemSchema`). El servicio los construye y el router los serializa en un solo sitio (`session_router.serializar_evento`), con los mismos bytes que antes: los separadores de `json.dumps` (`", "` y `": "`), lo que no es ASCII escapado (`\u00e9`), las claves en el orden de abajo y las opcionales solo cuando aplican. Un casete grabado con el código de antes (`backend/tests/datos/sobre_del_chat.json`) lo fija camino por camino. **El único cambio de bytes**: el error que emite el router ante un `ValueError` a mitad del stream («Sesión finalizada»…) sale ahora escapado como los demás eventos; antes salía con las tildes sin escapar. El JSON es el mismo.
+
 0. **Firma del mensaje** (solo sin historial, siempre lo primero, 2026-11-01; el servidor ya pasó el filtro previo y escribió su evento):
    ```
    data: {"firma_usuario": "<string>"}

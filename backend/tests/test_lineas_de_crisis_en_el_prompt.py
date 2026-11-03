@@ -46,6 +46,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from app.routers.session_router import serializar_evento
 from app.services.admin.config_service import validate_sos_hotline_numbers
 from app.services.chat_service import (
     _LINEA_MARCABLE_RE,
@@ -194,7 +195,9 @@ def make_harness(
 
 async def enviar(h, content: str = "Hola Mabel") -> list[str]:
     """Consume el generador entero y devuelve los eventos del stream."""
-    return [evento async for evento in h.service.send_message(h.session.id, h.user.id, content)]
+    # Lo que viaja por la red, detrás de `data: `: desde A-1 el servicio emite modelos y el
+    # router los serializa (`serializar_evento`).
+    return [serializar_evento(evento) async for evento in h.service.send_message(h.session.id, h.user.id, content)]
 
 
 def system_prompt_recibido(h) -> str:

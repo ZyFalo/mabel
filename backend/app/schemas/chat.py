@@ -2,9 +2,9 @@ import uuid
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Discriminator, Field, Tag
 
-from app.schemas.contrato import Respuesta
+from app.schemas.contrato import Respuesta, RespuestaConClavesOpcionales
 from app.schemas.vocabularios import CalidadDeSueno, EstadoDeReporte, FocoDelCheckin, MotivoDeReporte, RolDeMensaje
 
 # --- Session schemas ---
@@ -214,6 +214,96 @@ class FalloDelSaludo(BaseModel):
     """
 
     error: str | None
+
+
+# --- Los eventos del chat (A-1, cambio `contratos-en-las-fronteras`) ---
+#
+# El stream de `POST /sessions/{id}/messages` emite cinco formas, que se distinguen por
+# sus claves: no hay un campo `tipo`, ni el `event:` de SSE. Sería un cambio de
+# protocolo, y la PWA guarda clientes viejos en caché que tienen que seguir leyendo el
+# sobre (y uno nuevo, a un servidor revertido). El servicio construye estos modelos y
+# el router es el único que los serializa (`session_router.serializar_evento`), con los
+# mismos bytes que cuando el servicio los escribía a mano: las claves en este orden, las
+# que solo a veces viajan, solo cuando alguien les dio valor.
+
+
+class FirmaEvent(RespuestaConClavesOpcionales):
+    """Sin historial, lo primero del stream: la firma del mensaje del estudiante (2026-11-01).
+
+    Si la conexión se corta después, el turno queda firmado igual, y «Reintentar» no
+    cuenta como un mensaje nuevo.
+    """
+
+    firma_usuario: str
+
+
+class RiskEvent(RespuestaConClavesOpcionales):
+    """El prefiltro detectó riesgo en el mensaje: el cliente abre el panel SOS antes de la respuesta."""
+
+    risk_detected: Literal[True]
+    severity: int
+
+
+class TokenEvent(RespuestaConClavesOpcionales):
+    """Un trozo de la respuesta de Mabel, ya pasado por las guardas de salida."""
+
+    token: str
+
+
+class ErrorEvent(RespuestaConClavesOpcionales):
+    """Un turno que termina sin respuesta: el aviso, con el recordatorio del SOS.
+
+    Sin historial lleva la firma del mensaje (`null` si el servidor no tiene con qué
+    firmar), para que vuelva como contexto en el siguiente.
+    """
+
+    error: str
+    firma_usuario: str | None = None
+
+
+class DoneEvent(RespuestaConClavesOpcionales):
+    """El cierre del turno. `message_id` es nulo sin historial; lo demás, solo cuando aplica.
+
+    `risk_detected` (la respuesta pidió el panel SOS), `topic_hint` (el nombre que Mabel
+    le puso a la conversación), `aviso` (lo que pasó si la respuesta se cortó o el
+    proveedor falló tras el texto) y, sin historial, las dos firmas del turno.
+    """
+
+    done: Literal[True]
+    message_id: uuid.UUID | None
+    latency_ms: int
+    risk_detected: bool = False
+    topic_hint: str | None = None
+    aviso: str | None = None
+    firma_usuario: str | None = None
+    firma_respuesta: str | None = None
+
+
+def _forma_del_evento(evento: object) -> str | None:
+    """Qué evento es, por sus claves, en el orden en que las mira el cliente (`chatStore`)."""
+    claves = set(evento) if isinstance(evento, dict) else set(getattr(evento, "model_fields_set", ()))
+    if "done" in claves:
+        return "cierre"
+    if "error" in claves:
+        return "error"
+    if "token" in claves:
+        return "token"
+    if "risk_detected" in claves:
+        return "riesgo"
+    if "firma_usuario" in claves:
+        return "firma"
+    return None
+
+
+ChatEvent = Annotated[
+    Annotated[DoneEvent, Tag("cierre")]
+    | Annotated[ErrorEvent, Tag("error")]
+    | Annotated[TokenEvent, Tag("token")]
+    | Annotated[RiskEvent, Tag("riesgo")]
+    | Annotated[FirmaEvent, Tag("firma")],
+    Discriminator(_forma_del_evento),
+]
+"""Cualquiera de los cinco eventos del chat. El discriminador decide por las claves."""
 
 
 # --- Report schemas ---

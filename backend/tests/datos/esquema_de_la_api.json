@@ -1183,6 +1183,113 @@
         "title": "DisableUserRequest",
         "type": "object"
       },
+      "DoneEvent": {
+        "description": "El cierre del turno. `message_id` es nulo sin historial; lo demás, solo cuando aplica.\n\n`risk_detected` (la respuesta pidió el panel SOS), `topic_hint` (el nombre que Mabel\nle puso a la conversación), `aviso` (lo que pasó si la respuesta se cortó o el\nproveedor falló tras el texto) y, sin historial, las dos firmas del turno.",
+        "properties": {
+          "aviso": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aviso"
+          },
+          "done": {
+            "const": true,
+            "title": "Done",
+            "type": "boolean"
+          },
+          "firma_respuesta": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Firma Respuesta"
+          },
+          "firma_usuario": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Firma Usuario"
+          },
+          "latency_ms": {
+            "title": "Latency Ms",
+            "type": "integer"
+          },
+          "message_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message Id"
+          },
+          "risk_detected": {
+            "default": false,
+            "title": "Risk Detected",
+            "type": "boolean"
+          },
+          "topic_hint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Topic Hint"
+          }
+        },
+        "required": [
+          "done",
+          "message_id",
+          "latency_ms"
+        ],
+        "title": "DoneEvent",
+        "type": "object"
+      },
+      "ErrorEvent": {
+        "description": "Un turno que termina sin respuesta: el aviso, con el recordatorio del SOS.\n\nSin historial lleva la firma del mensaje (`null` si el servidor no tiene con qué\nfirmar), para que vuelva como contexto en el siguiente.",
+        "properties": {
+          "error": {
+            "title": "Error",
+            "type": "string"
+          },
+          "firma_usuario": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Firma Usuario"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "title": "ErrorEvent",
+        "type": "object"
+      },
       "EventoReciente": {
         "additionalProperties": false,
         "description": "Uno de los últimos eventos de seguridad, como lo ve el administrador: el día y no la hora.",
@@ -1288,6 +1395,20 @@
           "completion_tokens"
         ],
         "title": "FichasPorDia",
+        "type": "object"
+      },
+      "FirmaEvent": {
+        "description": "Sin historial, lo primero del stream: la firma del mensaje del estudiante (2026-11-01).\n\nSi la conexión se corta después, el turno queda firmado igual, y «Reintentar» no\ncuenta como un mensaje nuevo.",
+        "properties": {
+          "firma_usuario": {
+            "title": "Firma Usuario",
+            "type": "string"
+          }
+        },
+        "required": [
+          "firma_usuario"
+        ],
+        "title": "FirmaEvent",
         "type": "object"
       },
       "ForgotPasswordRequest": {
@@ -2978,6 +3099,26 @@
         "title": "ResumenDelPanel",
         "type": "object"
       },
+      "RiskEvent": {
+        "description": "El prefiltro detectó riesgo en el mensaje: el cliente abre el panel SOS antes de la respuesta.",
+        "properties": {
+          "risk_detected": {
+            "const": true,
+            "title": "Risk Detected",
+            "type": "boolean"
+          },
+          "severity": {
+            "title": "Severity",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "risk_detected",
+          "severity"
+        ],
+        "title": "RiskEvent",
+        "type": "object"
+      },
       "SafetyEventAdminItem": {
         "description": "Row used in #25 Safety events table. session_id is truncated, payload excludes content (D-03).\n\n`student` llega en `None` para el administrador técnico POR DISEÑO\n(decisión del PO, 2026-09-13): la identidad solo se expone al rol\nclínico, que es quien tiene que contactar o derivar. Un `None` aquí no\nes un fallo de carga ni un dato que falte en BD.\n\nCuando sí viene, `status=\"deleted\"` significa que la cuenta ya no\nexiste: `safety_events.user_id` es `SET NULL` al eliminarla (D-14), así\nque el evento sobrevive sin dueño — se conserva la señal de riesgo para\nmétricas, pero ya no hay a quién contactar.\n\nDesde el 2026-10-13 (cambio `eventos-sin-llaves`) hay DOS vistas del mismo\nevento, y no solo un campo de diferencia. Al administrador le llega el día\n(`created_on`) y no la hora (`created_at` en `None`), el `payload` reducido\na una lista de claves permitidas, las notas del revisor sin su texto y,\nen los eventos que nacen de un reporte, ninguna conversación\n(`session_id_truncated` en `None`). Todo eso son llaves con las que el\nevento se unía a lo que el administrador ve con nombre en otras pantallas.\nLas arma `services/admin/safety_events_service.py`.",
         "properties": {
@@ -3810,6 +3951,20 @@
           "updated_at"
         ],
         "title": "SystemConfigItem",
+        "type": "object"
+      },
+      "TokenEvent": {
+        "description": "Un trozo de la respuesta de Mabel, ya pasado por las guardas de salida.",
+        "properties": {
+          "token": {
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "title": "TokenEvent",
         "type": "object"
       },
       "TokenValidationResponse": {
@@ -8184,11 +8339,44 @@
         "responses": {
           "200": {
             "content": {
-              "application/json": {
-                "schema": {}
+              "text/event-stream": {
+                "itemSchema": {
+                  "properties": {
+                    "data": {
+                      "contentMediaType": "application/json",
+                      "contentSchema": {
+                        "oneOf": [
+                          {
+                            "$ref": "#/components/schemas/DoneEvent"
+                          },
+                          {
+                            "$ref": "#/components/schemas/ErrorEvent"
+                          },
+                          {
+                            "$ref": "#/components/schemas/TokenEvent"
+                          },
+                          {
+                            "$ref": "#/components/schemas/RiskEvent"
+                          },
+                          {
+                            "$ref": "#/components/schemas/FirmaEvent"
+                          }
+                        ]
+                      },
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "type": "object"
+                },
+                "schema": {
+                  "type": "string"
+                }
               }
             },
-            "description": "Successful Response"
+            "description": "Un stream de eventos: un latido (`: keepalive`) cada 15 s mientras el modelo no dice nada, y los eventos del turno en líneas `data:`. Sin historial, primero la firma del mensaje; si el prefiltro detecta riesgo, el aviso de riesgo; después los trozos de la respuesta, y al final el cierre (`done`) o, si el turno se quedó sin respuesta, el error. Se distinguen por sus claves."
           },
           "422": {
             "content": {

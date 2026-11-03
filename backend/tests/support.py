@@ -515,6 +515,23 @@ class CapturingSession:
 # ----- streams de eventos (SSE) ----------------------------------------------
 
 
+def evento_del_chat(evento: Any) -> dict:
+    """Un evento del servicio del chat como lo lee el cliente: el JSON que el router pone tras `data: `.
+
+    Desde A-1 (`contratos-en-las-fronteras`), `ChatService.send_message` emite modelos
+    (`schemas/chat.py`) y solo el router los serializa (`serializar_evento`). Las pruebas
+    que recorren el generador del servicio los leen por aquí, con el mismo serializador.
+    """
+    from app.routers.session_router import serializar_evento
+
+    return json.loads(serializar_evento(evento))
+
+
+async def eventos_del_chat(generador: Any) -> list[dict]:
+    """Todos los eventos de un generador del servicio del chat, en orden (`evento_del_chat`)."""
+    return [evento_del_chat(evento) async for evento in generador]
+
+
 def eventos_del_flujo(cuerpo: str) -> list[dict]:
     """Los objetos JSON de las líneas `data:` de un stream de eventos, en orden.
 

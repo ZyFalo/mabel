@@ -37,9 +37,6 @@ COMO_REGENERAR = "desde backend/: python -m scripts.exportar_openapi (y revisa e
 # Las rutas que no devuelven JSON y por eso no tienen un modelo de respuesta. Cada
 # una con su motivo; una ruta nueva que no devuelva JSON se añade aquí a propósito.
 EXENTAS: dict[tuple[str, str], str] = {
-    ("POST", "/api/v1/sessions/{session_id}/messages"): (
-        "un stream de eventos (SSE): su contrato es el de cada evento, no el de la respuesta"
-    ),
     ("GET", "/api/v1/admin/logs/export.csv"): "un archivo CSV que se descarga",
     ("GET", "/api/v1/admin/metrics/export.csv"): "un archivo CSV que se descarga",
     ("GET", "/api/v1/admin/reports/export.csv"): "un archivo CSV que se descarga",

@@ -20,7 +20,6 @@ es un doble.
 
 from __future__ import annotations
 
-import json
 import uuid
 
 import google.generativeai as genai
@@ -35,6 +34,7 @@ from app.services.admin.config_service import AdminConfigService
 from app.services.chat_service import ChatService
 from app.services.llm import get_llm_provider
 from app.services.llm.gemini_adapter import GeminiAdapter
+from tests.support import eventos_del_chat
 from tests.test_admin_config import BaseConSystemConfig
 from tests.test_cierre_del_turno import LlmQueFalla, Prefs, RepoDePreferencias, RepoDeSesiones, make_session
 from tests.test_proveedor_vigilado import BaseConElProveedorActivo, RepoDeMensajesConSaludo
@@ -59,7 +59,7 @@ def _montar(llm, provider_name: str) -> tuple[ChatService, object]:
 
 
 async def _error_del_envio(servicio: ChatService, sesion) -> str:
-    eventos = [json.loads(t) async for t in servicio.send_message(sesion.id, sesion.user_id, "Hola")]
+    eventos = await eventos_del_chat(servicio.send_message(sesion.id, sesion.user_id, "Hola"))
     errores = [e["error"] for e in eventos if "error" in e]
     assert errores, f"el envío no terminó en error: {eventos!r}"
     return errores[-1]

@@ -17,16 +17,22 @@ from app.repositories.safety_event_repository import SafetyEventRepository
 from app.repositories.session_repository import SessionRepository
 from app.repositories.system_config_repository import SystemConfigRepository
 from app.schemas.chat import (
+    ChatEvent,
     CreateSessionRequest,
     CreateSessionResponse,
+    DoneEvent,
+    ErrorEvent,
     FalloDelSaludo,
+    FirmaEvent,
     GreetingResponse,
     MessageResponse,
+    RiskEvent,
     SendMessageRequest,
     SessionDetailResponse,
     SessionRatingResponse,
     SessionRatingUpsertRequest,
     SessionResponse,
+    TokenEvent,
     UpdateSessionCheckin,
     UpdateSessionEnd,
     UpdateSessionTitle,
@@ -73,9 +79,27 @@ _EVENTO_DEL_SALUDO = {
 }
 
 
+def serializar_evento(evento: ChatEvent) -> str:
+    """El texto de un evento del chat, el que va detrás de `data: ` (A-1, D7).
+
+    El único sitio que serializa el sobre. Los mismos bytes que cuando el servicio lo
+    escribía a mano: `json.dumps` con sus separadores (`", "` y `": "`) y escapando lo
+    que no es ASCII, las claves en el orden del modelo, y solo las que alguien rellenó
+    (`exclude_unset`): un `aviso` que no hubo no viaja, ni siquiera nulo. Los clientes de
+    la PWA en caché leen este sobre tal cual (`tests/test_sobre_del_chat.py`).
+    """
+    return json.dumps(evento.model_dump(mode="json", exclude_unset=True))
+
+
+def _json_del_saludo(evento: GreetingResponse | FalloDelSaludo) -> str:
+    """El evento del saludo, en su formato de siempre: el JSON compacto de Pydantic."""
+    return evento.model_dump_json()
+
+
 async def _con_latido(
-    eventos: AsyncIterator[str],
+    eventos: AsyncIterator,
     cliente_se_fue: Callable[[], Awaitable[bool]] | None = None,
+    serializar: Callable[[object], str] = serializar_evento,
 ) -> AsyncIterator[str]:
     """Emite cada evento como una línea `data:`, con latido mientras no haya nada que decir.
 
@@ -130,12 +154,13 @@ async def _con_latido(
                 # cierra entre la comprobación y el primer token— el status ya
                 # está enviado y no hay forma de corregirlo. Lo que NO puede pasar
                 # es que la conexión se cierre en silencio otra vez: se emite el
-                # evento de error que `chatStore` ya sabe leer (`data.error`).
-                yield f"data: {_evento_error(e)}\n\n"
+                # evento de error que `chatStore` ya sabe leer (`data.error`), por el
+                # mismo serializador que los demás eventos del chat.
+                yield f"data: {serializar_evento(_evento_error(e))}\n\n"
                 break
             finally:
                 pending = None
-            yield f"data: {chunk}\n\n"
+            yield f"data: {serializar(chunk)}\n\n"
     finally:
         # Quien escuchaba se fue con el modelo generando: sin esto el worker se
         # quedaría con la tarea huérfana, y el modelo, generando para nadie.
@@ -144,7 +169,7 @@ async def _con_latido(
             pending.cancel()
 
 
-def _evento_error(e: ValueError) -> str:
+def _evento_error(e: ValueError) -> ErrorEvent:
     """Traduce un `ValueError` del servicio al evento de error del stream.
 
     Mismo contrato que ya emite `ChatService.send_message` cuando falla el
@@ -161,7 +186,7 @@ def _evento_error(e: ValueError) -> str:
         texto = "Sesión finalizada"
     else:
         texto = "No pude enviar tu mensaje. Intenta de nuevo o avisa al administrador si persiste."
-    return json.dumps({"error": texto}, ensure_ascii=False)
+    return ErrorEvent(error=texto)
 
 
 async def _get_chat_service(db=Depends(get_db)) -> ChatService:
@@ -338,35 +363,75 @@ async def generate_greeting(
             raise HTTPException(status_code=404, detail="Sesión no encontrada")
         raise HTTPException(status_code=403, detail="Acceso denegado")
 
-    async def el_saludo() -> AsyncIterator[str]:
+    async def el_saludo() -> AsyncIterator[GreetingResponse | FalloDelSaludo]:
         """El único evento: el saludo, `null` si no hay saludo que dar, o el fallo si no llegó."""
         if preparado is None:
-            yield GreetingResponse(greeting=None).model_dump_json()
+            yield GreetingResponse(greeting=None)
             return
         try:
             # Sin historial, el saludo solo se anota como dado si quien lo pidió
             # sigue ahí (`ChatService._anotar_saludo`).
             saludo = await service.generar_saludo(preparado, cliente_se_fue=cliente_se_fue)
-            evento = GreetingResponse(greeting=saludo).model_dump_json()
+            evento = GreetingResponse(greeting=saludo)
         except SaludoFallido as fallo:
             # No es «no hay saludo»: el cliente termina la espera con un aviso, y el
             # siguiente intento lo genera (tercera revisión de código, 2026-10-18).
-            evento = FalloDelSaludo(error=fallo.aviso).model_dump_json()
+            evento = FalloDelSaludo(error=fallo.aviso)
         except ValueError:
             # Cualquier otro `ValueError` acabaría en la red de `_con_latido`, que
             # emite el texto de los mensajes («No pude enviar tu mensaje…»), y el
             # cliente lo enseñaría como aviso del saludo. Aquí, el de su pantalla.
             logging.getLogger(__name__).exception("El saludo de la sesión %s falló fuera del proveedor", session_id)
-            evento = FalloDelSaludo(error=None).model_dump_json()
+            evento = FalloDelSaludo(error=None)
         yield evento
 
-    return _FlujoDeEventos(_con_latido(el_saludo(), cliente_se_fue=cliente_se_fue))
+    return _FlujoDeEventos(_con_latido(el_saludo(), cliente_se_fue=cliente_se_fue, serializar=_json_del_saludo))
 
 
 # --- Nested message endpoints ---
 
 
-@router.post("/{session_id}/messages")
+# El evento del chat en OpenAPI, con la misma forma que el del saludo (OpenAPI 3.2): cada
+# evento lleva en `data` uno de los cinco modelos en JSON. Van por referencia: la ruta
+# declara `response_model=ChatEvent`, y con eso FastAPI pone los cinco en `components`.
+_EVENTO_DEL_CHAT = {
+    "type": "object",
+    "properties": {
+        "data": {
+            "type": "string",
+            "contentMediaType": "application/json",
+            "contentSchema": {
+                "oneOf": [
+                    {"$ref": f"#/components/schemas/{modelo.__name__}"}
+                    for modelo in (DoneEvent, ErrorEvent, TokenEvent, RiskEvent, FirmaEvent)
+                ]
+            },
+        }
+    },
+    "required": ["data"],
+}
+
+
+@router.post(
+    "/{session_id}/messages",
+    # El contrato de cada evento del stream (A-1). FastAPI no lo aplica al responder,
+    # porque la ruta devuelve la respuesta ya construida: lo registra en OpenAPI, de
+    # donde lo leen el cliente y sus tipos.
+    response_model=ChatEvent,
+    response_class=_FlujoDeEventos,
+    responses={
+        200: {
+            "description": (
+                "Un stream de eventos: un latido (`: keepalive`) cada "
+                f"{SSE_KEEPALIVE_SECONDS} s mientras el modelo no dice nada, y los eventos del turno en "
+                "líneas `data:`. Sin historial, primero la firma del mensaje; si el prefiltro detecta "
+                "riesgo, el aviso de riesgo; después los trozos de la respuesta, y al final el cierre "
+                "(`done`) o, si el turno se quedó sin respuesta, el error. Se distinguen por sus claves."
+            ),
+            "content": {"text/event-stream": {"itemSchema": _EVENTO_DEL_CHAT}},
+        }
+    },
+)
 async def send_message(
     session_id: uuid.UUID,
     body: SendMessageRequest,

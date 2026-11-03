@@ -20,6 +20,7 @@ from app.models.session import Session
 from app.repositories.message_repository import MessageRepository
 from app.repositories.preference_repository import PreferenceRepository
 from app.repositories.session_repository import SessionRepository
+from app.schemas.chat import ChatEvent, DoneEvent, ErrorEvent, FirmaEvent, RiskEvent, TokenEvent
 from app.services.llm.motores import MotorSinConfigurar, ficha_de
 from app.services.llm.prompts import (
     SESSION_TITLE_SYSTEM_PROMPT,
@@ -448,7 +449,7 @@ def con_recordatorio_del_sos(mensaje: str) -> str:
     return f"{mensaje} {RECORDATORIO_DEL_SOS}"
 
 
-def _cierre_sin_respuesta(session_id: uuid.UUID, content: str, save_history: bool, mensaje: str) -> str:
+def _cierre_sin_respuesta(session_id: uuid.UUID, content: str, save_history: bool, mensaje: str) -> ErrorEvent:
     """El evento `error` con que termina un turno que Mabel dejó sin respuesta.
 
     Sin historial lleva la firma del mensaje del estudiante: se recibió y pasó el
@@ -461,10 +462,9 @@ def _cierre_sin_respuesta(session_id: uuid.UUID, content: str, save_history: boo
     Y todos terminan con el recordatorio del botón SOS (`con_recordatorio_del_sos`,
     B4): es el único punto por el que pasan los cuatro caminos.
     """
-    evento = f'"error": {_json_str(con_recordatorio_del_sos(mensaje))}'
-    if not save_history:
-        evento += f', "firma_usuario": {_json_str(firmar_turno(session_id, "user", content))}'
-    return f"{{{evento}}}"
+    if save_history:
+        return ErrorEvent(error=con_recordatorio_del_sos(mensaje))
+    return ErrorEvent(error=con_recordatorio_del_sos(mensaje), firma_usuario=firmar_turno(session_id, "user", content))
 
 
 @dataclass(frozen=True)
@@ -896,7 +896,7 @@ class ChatService:
 
     async def _entregar_respuesta_guardada(
         self, session: Session, content: str, respuesta: Message, claves_en_el_mensaje: bool
-    ) -> AsyncGenerator[str, None]:
+    ) -> AsyncGenerator[ChatEvent, None]:
         """El reintento de un turno cuya respuesta ya estaba guardada (P01).
 
         El primer intento terminó y se guardó, pero la conexión se cortó antes de
@@ -929,13 +929,14 @@ class ChatService:
                 claves_en_el_mensaje=claves_en_el_mensaje,
             )
             riesgo = bool(derivacion and derivacion.get("risk_detected"))
-        yield f'{{"token": {_json_str(respuesta.content)}}}'
-        cierre = f'"done": true, "message_id": {_json_str(str(respuesta.id))}, "latency_ms": 0'
+        yield TokenEvent(token=respuesta.content)
+        # Solo las claves que aplican: el router no serializa las que nadie rellenó.
+        cierre: dict = {"done": True, "message_id": respuesta.id, "latency_ms": 0}
         if riesgo:
-            cierre += ', "risk_detected": true'
+            cierre["risk_detected"] = True
         if session.topic_hint:
-            cierre += f', "topic_hint": {_json_str(session.topic_hint)}'
-        yield f"{{{cierre}}}"
+            cierre["topic_hint"] = session.topic_hint
+        yield DoneEvent(**cierre)
 
     async def send_message(
         self,
@@ -946,7 +947,7 @@ class ChatService:
         contexto: list[dict] | None = None,
         reintento: bool = False,
         ultima_respuesta_conocida: str | None = None,
-    ) -> AsyncGenerator[str, None]:
+    ) -> AsyncGenerator[ChatEvent, None]:
         # Se repite aquí a propósito, aunque el router ya haya llamado a
         # `validate_send`: el servicio no puede dar por hecho que quien lo
         # consume validó antes. Cuesta un SELECT por sesión por mensaje,
@@ -1017,10 +1018,10 @@ class ChatService:
         if not save_history:
             firma_del_mensaje = firmar_turno(session_id, "user", content)
             if firma_del_mensaje:
-                yield f'{{"firma_usuario": {_json_str(firma_del_mensaje)}}}'
+                yield FirmaEvent(firma_usuario=firma_del_mensaje)
 
         if pre_risk and pre_risk.get("risk_detected"):
-            yield f'{{"risk_detected": true, "severity": {pre_risk["severity"]}}}'
+            yield RiskEvent(risk_detected=True, severity=pre_risk["severity"])
 
         if respuesta_guardada is not None:
             async for evento in self._entregar_respuesta_guardada(
@@ -1172,7 +1173,7 @@ class ChatService:
                 # La latencia del turno es lo que tardó lo que vio el estudiante, sin
                 # la lectura tras un corte.
                 fin_de_lo_visible = time.time()
-                yield f'{{"token": {_json_str(token)}}}'
+                yield TokenEvent(token=token)
 
         except ValueError as e:
             # Antes el except tragaba `e` y el frontend recibia un
@@ -1446,21 +1447,21 @@ class ChatService:
             lineas=lineas_crisis,
         )
 
-        done_payload = f'"done": true, "message_id": {_json_str(assistant_message_id)}, "latency_ms": {latency_ms}'
+        # Solo las claves que aplican: el router no serializa las que nadie rellenó.
+        cierre: dict = {"done": True, "message_id": assistant_message_id, "latency_ms": latency_ms}
         if pide_el_panel:
-            done_payload += ', "risk_detected": true'
+            cierre["risk_detected"] = True
         if nuevo_titulo:
-            done_payload += f', "topic_hint": {_json_str(nuevo_titulo)}'
+            cierre["topic_hint"] = nuevo_titulo
         if aviso:
-            done_payload += f', "aviso": {_json_str(aviso)}'
+            cierre["aviso"] = aviso
         if not save_history:
             # Las firmas de este turno, para que el cliente lo devuelva como
             # contexto con el siguiente mensaje: sin historial es la única
             # memoria de la conversación (2.bis del diseño).
-            done_payload += f', "firma_usuario": {_json_str(firmar_turno(session_id, "user", content))}'
-            firma = firmar_turno(session_id, "assistant", full_response)
-            done_payload += f', "firma_respuesta": {_json_str(firma)}'
-        yield f"{{{done_payload}}}"
+            cierre["firma_usuario"] = firmar_turno(session_id, "user", content)
+            cierre["firma_respuesta"] = firmar_turno(session_id, "assistant", full_response)
+        yield DoneEvent(**cierre)
 
     async def _maybe_title_session(
         self,
@@ -1915,11 +1916,3 @@ class ChatService:
     async def list_messages(self, session_id: uuid.UUID, user_id: uuid.UUID):
         await self.get_session(session_id, user_id)
         return await self.message_repo.list_by_session(session_id)
-
-
-def _json_str(value: str | None) -> str:
-    if value is None:
-        return "null"
-    import json
-
-    return json.dumps(value)

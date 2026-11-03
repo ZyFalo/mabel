@@ -95,7 +95,10 @@ async def una_respuesta(chat_service, tamano: int, ritmo: float) -> tuple[float,
     inicio = time.perf_counter()
     primero = None
     async for evento in servicio.send_message(sesion.id, sesion.user_id, "No he podido dormir bien"):
-        if primero is None and '"token"' in evento:
+        # Desde A-1 el servicio emite modelos y el primer texto es el primer `TokenEvent`; un
+        # árbol de antes (`--raiz`) emitía el texto del evento.
+        es_texto = '"token"' in evento if isinstance(evento, str) else getattr(evento, "token", None) is not None
+        if primero is None and es_texto:
             primero = time.perf_counter() - inicio
     return primero, time.perf_counter() - inicio
 
