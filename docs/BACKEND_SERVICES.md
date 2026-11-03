@@ -696,16 +696,18 @@ La importación por CSV de los instrumentos del estudio (SUS, bienestar antes y 
 
 ---
 
-### 3.7 `users_service.AdminUsersService` (826 líneas)
+### 3.7 `users_service.AdminUsersService` (por partes desde el 2026-11-03)
 
 **Propósito**: list/detail/disable/enable/delete/bulk/cohort sobre `users`.
+
+**Cómo está partido** (cambio `archivos-grandes`; tenía 1 107 líneas en una clase). El código se movió tal cual a `services/admin/usuarios/`: `base.py` (`BaseDeUsuarios`: la sesión, `user_repo` y las ayudas que comparten el listado y la ficha — la versión vigente del consentimiento, el último de cada cuenta, `_derive_consent_status` y las conversaciones de cada cuenta), `listado.py` (`list_users`), `ficha.py` (`get_user_detail` y `_voz_del_estudiante`), `acciones.py` (`change_user_email`, `disable_user`, `enable_user`, `delete_user`, `bulk_action`, `set_cohort` y `set_cohort_bulk`, con `_STAFF_ROLES`) y `roles.py` (`change_user_role`, `create_clinical_reviewer` y `HORAS_DEL_ENLACE_DE_ALTA`). `AdminUsersService`, en `users_service.py`, reúne las cuatro partes como mezclas sobre esa base, conserva su interfaz y reexporta `mask_email`, `_STAFF_ROLES`, `_voz_del_estudiante` y `HORAS_DEL_ENLACE_DE_ALTA`. Los techos de `tests/test_capas.py` siguen a cada archivo (13 consultas y 3 escrituras, las mismas).
 
 **Reglas**: D-04 (`mask_email`, que vive en `app/core/enmascarado.py` desde el 2026-09-22 y se sigue importando desde aquí), D-03, D-12 (audit atómico para `view_user`, `disable_user`, `enable_user`, `delete_user`, `update_cohort`, `change_user_role`). **Única excepción a D-04** desde D-29: `get_user_detail` añade el correo SIN enmascarar cuando quien consulta es `clinical_reviewer` — con `a***@dominio` ese rol no puede escribirle a nadie, que es el punto entero del rol. El administrador técnico sigue viendo solo la máscara.
 
 **Función de módulo**:
 - `mask_email(email) -> str` — reexportado desde `app/core/enmascarado.py` (ver §7).
 
-**Constante de módulo** (nueva, D-29):
+**Constante de módulo** (nueva, D-29; en `usuarios/acciones.py`, reexportada):
 - `_STAFF_ROLES = ROLES_DEL_PERSONAL` — desde el 2026-11-03 (cambio `archivos-grandes`) la lista se declara una sola vez en el servidor, `RolDelPersonal` y `ROLES_DEL_PERSONAL` en `schemas/vocabularios.py`; la importan también la puerta del consentimiento (`middleware/auth.py`) y `scripts/token_de_prueba.py`, y `tests/test_vocabulario_de_roles.py` falla si algún código del servidor escribe la suya. `require_admin_or_reviewer` nombra sus dos roles a propósito (`ADMIN_ROLE` y `REVIEWER_ROLE`): es una lista de acceso, y un rol de personal nuevo no entra en la cola de crisis sin que alguien lo decida (la misma prueba falla hasta entonces). Cuentas de personal: fuera de deshabilitar, eliminar y asignación (individual o masiva) de cohorte. Hasta la fase 3 la comprobación era `user.role == "admin"` repetida a mano en cinco sitios; al nacer el rol clínico eso dejaba una cuenta de bienestar expuesta a que una acción masiva la deshabilitara o la borrara igual que a un estudiante. Los nombres del **contrato público** (`skipped_admin`, `CANNOT_DISABLE_ADMIN`, `CANNOT_DELETE_ADMIN`) se conservan a propósito pese a cubrir ahora más roles: los lee el panel y están documentados en `docs/API_REFERENCE.md`; renombrarlos sería un cambio incompatible a cambio de estética. Lo que sí cambió es el texto que ve la persona («una cuenta de personal»). Su espejo en el frontend es `STAFF_ROLES` / `isStaffRole` en `frontend/src/constants/roles.ts` — el mismo contrato escrito dos veces; si divergen, el panel ofrece un botón que el servidor rechaza.
 
 **Constructor**: `AdminUsersService(db)`.

@@ -62,7 +62,9 @@ TECHO_DE_CONSULTAS: dict[str, int] = {
     "services/admin/metricas/resumen.py": 13,
     "services/admin/metricas/seguridad.py": 5,
     "services/admin/metricas/uso.py": 4,
-    "services/admin/users_service.py": 13,
+    "services/admin/usuarios/base.py": 4,
+    "services/admin/usuarios/ficha.py": 5,
+    "services/admin/usuarios/listado.py": 4,
     "services/audit_service.py": 1,
     "services/history_service.py": 7,
     "services/notas_de_revision.py": 2,
@@ -70,7 +72,8 @@ TECHO_DE_CONSULTAS: dict[str, int] = {
 
 TECHO_DE_ESCRITURAS: dict[str, int] = {
     "services/admin/config_service.py": 3,
-    "services/admin/users_service.py": 3,
+    "services/admin/usuarios/acciones.py": 2,
+    "services/admin/usuarios/roles.py": 1,
     "services/chat_service.py": 1,
     "services/history_service.py": 4,
 }
