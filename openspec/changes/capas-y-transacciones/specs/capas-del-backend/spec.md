@@ -91,7 +91,7 @@ Borrar la propia cuenta, crear o cambiar las preferencias, las cinco acciones de
 #### Scenario: Ocultar lo que ya está oculto
 - **GIVEN** una conversación ya oculta
 - **WHEN** el estudiante la vuelve a ocultar
-- **THEN** responde como hoy (`changed: false`), no escribe bitácora y no confirma nada
+- **THEN** responde como hoy (`changed: false`) y no escribe bitácora (el commit vacío de siempre se conserva: no confirma ninguna escritura)
 - **Verificado por**: `backend/tests/test_control_de_datos.py::test_ocultar_una_sesion_ya_oculta_no_escribe_bitacora`
 
 #### Scenario: Guarda invertida

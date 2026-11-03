@@ -45,7 +45,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 - **Tope al cuerpo de las peticiones (D16 de `sesion-y-cabeceras`, 2026-10-17)**: una petición cuyo cuerpo pase de **128 KiB** recibe un **413** `{"detail": "La solicitud es demasiado grande."}`, con `Connection: close`, sin que ninguna ruta lea el cuerpo. Una ruta tiene tope propio: `POST /sessions/{id}/messages` (**1 MiB**, por el `contexto` del chat sin historial); hasta el 2026-10-18 había otra, la importación de los instrumentos del estudio, que retiró `retiro-del-estudio`. Vale con y sin `Content-Length`, en toda ruta, también en las que no leen el cuerpo: si la respuesta ya empezó (un stream, como el saludo con latido), el 200 no se puede cambiar y el cliente ve el stream terminar, bien formado, sin lo que faltaba. Detalle y mediciones: `openspec/changes/archive/2026-11-02-sesion-y-cabeceras/design.md` D16.
 - **Privacidad (D-03)**: ningún endpoint admin retorna `messages.content`. Emails se enmascaran a `{first_char}***@{domain}` (D-04). Las exportaciones CSV anonimizan IDs vía `seudonimo()` — HMAC-SHA256 con clave del despliegue, 16 hex (D-08). Antes `sha256(value)[:16]` sin clave, que resultaba precalculable por quien tuviera la lista de identificadores. Desde el 2026-09-22 (R-1), en **espacios separados** (`seudonimo(v, ambito=...)`), porque el administrador podía construir tablas seudónimo ↔ identidad con lo que ya tiene —la bitácora y los reportes cruzando por `id` con sus listados, la pestaña Uso con el `last_session_at` del listado de usuarios y, hasta el 2026-10-18, la pestaña Estudio con el CSV que él mismo importaba— y, con un espacio único, cualquiera de ellas reidentificaba los eventos de seguridad. Ahora la bitácora y los reportes tienen cada uno el suyo, las pestañas de métricas se cruzan entre sí en `INVESTIGACION`, y los eventos —en la cola de crisis y en Métricas → Seguridad— firman en `EVENTOS`, que ninguna otra exportación comparte. Lo que se pierde, por decisión del PO, es cruzar los eventos de un participante con sus puntuaciones o sus sesiones.
 - **Excepción única al enmascarado (D-29, 2026-09-14)**: el rol `clinical_reviewer` recibe el correo **sin enmascarar** en dos sitios y solo en dos — `UserAdminDetail.email` y el bloque `SafetyEventAdminItem.student`. Para cualquier otro rol ambos llegan en `null` **por diseño**, no por un fallo de carga; `email_masked` se conserva intacto para todos. Cada entrega de identidad se audita como `view_student_identity`.
-- **Auditoría (D-12)**: cada mutación admin / acción sensible escribe una fila en `audit_logs` dentro de la MISMA transacción del cambio. **Patrón mixto** según el endpoint: (a) en endpoints de `admin/users_service.py`, `admin/reports_service.py`, `admin/safety_events_service.py` — el SERVICIO emite `audit_log_action` y el router solo hace `db.commit()` al final. (b) en `admin/config_router.py` (`change_config`, `gemini_test`, `delete_consent_version_draft`) y en `data_control_router.py` (toggles + delete sessions) — el ROUTER emite tanto el audit como el commit. En ambos casos el resultado es atómico: el audit y la mutación se rollback juntas si algo falla. Para añadir una nueva acción auditada, seguir el patrón del archivo más cercano (no asumir uno único).
+- **Auditoría (D-12)**: cada mutación admin / acción sensible escribe una fila en `audit_logs` dentro de la MISMA transacción del cambio. **La regla** (desde el 2026-11-03, cambio `capas-y-transacciones`): un repositorio nunca confirma, y cada escritura se confirma una sola vez, en el servicio que la orquesta, después de su fila de bitácora. Así lo hacen el borrado de la propia cuenta, las preferencias, las cinco rutas del control de datos y las valoraciones, entre otras. Un router solo confirma para soltar la conexión antes de una espera externa (`/llm/health`, los lotes de la exportación de la bitácora) y en los flujos heredados que escriben la bitácora con datos de la petición (inicio de sesión, recuperación, cambio de contraseña, configuración del panel, exportaciones y `/api/v1/safety-events`); `backend/tests/test_capas.py` les pone un techo por archivo y no los deja crecer. En todos los casos el resultado es atómico: el audit y la mutación se deshacen juntas si algo falla. Una acción auditada nueva se confirma en su servicio (`docs/BACKEND_SERVICES.md` §9).
 
 ---
 
@@ -471,7 +471,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 
 ### Data Control (mixto — sin prefix de router)
 
-> Implementa los flows del paquete "Control de datos" (auditoría ético 2026-05-23). Detalle: `docs/DATA_RETENTION_POLICY.md`. Todos exigen role=`student`. Todos siguen D-12 (servicio flush, router emite el único commit junto al audit_log).
+> Implementa los flows del paquete "Control de datos" (auditoría ético 2026-05-23). Detalle: `docs/DATA_RETENTION_POLICY.md`. Todos exigen role=`student`. Todos siguen D-12: desde el 2026-11-03 la acción, `save_history` cuando cambia, la fila de bitácora y el **único commit** los hace `HistoryService` (sus métodos de flujo `turn_history_off`, `turn_history_on`, `hide`, `delete_session` y `delete_all_sessions`), y el router solo traduce los errores. Hasta esa fecha el router escribía la bitácora y confirmaba, y mutaba la preferencia a mano. Las respuestas no cambiaron (`backend/tests/test_control_de_datos.py`).
 
 #### POST /users/me/history/toggle-off
 - **Auth**: JWT con role=`student`
@@ -486,7 +486,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
   - Scope `uso_mejora_anon` / `uso_investigacion` → soft hide masivo (`hidden_at`); data persiste para investigación.
   - En ambos casos `preferences.save_history := false` en la misma transacción.
 - **Audit log**: `action="history_toggle_off"`, `details={behavior, scope, affected_sessions, deleted_messages}`.
-- **Implementación**: `data_control_router.py:49`
+- **Implementación**: `data_control_router.history_toggle_off` → `HistoryService.turn_history_off`
 
 #### POST /users/me/history/toggle-on
 - **Auth**: JWT con role=`student`
@@ -494,14 +494,14 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 - **Response 200** (`HistoryToggleOnResponse`): `{"ok": true}`
 - **Notas**: NO des-oculta retroactivamente las sesiones previamente marcadas (one-way intencional). Sólo afecta sesiones futuras.
 - **Audit log**: `action="history_toggle_on"`, `details={}`.
-- **Implementación**: `data_control_router.py:102`
+- **Implementación**: `data_control_router.history_toggle_on` → `HistoryService.turn_history_on`
 
 #### PATCH /sessions/{session_id}/hide
 - **Auth**: JWT con role=`student`
 - **Response 200** (`HideSessionResponse`): `{"ok": true, "changed": bool}` (idempotente).
 - **Errores**: 404 `"Sesión no encontrada"`; 403 `"Acceso denegado"`.
 - **Audit log**: `action="session_hidden"`, `details={reason: "user_per_session"}` SOLO cuando el estado realmente cambia (evita ruido por doble-click).
-- **Implementación**: `data_control_router.py:138`
+- **Implementación**: `data_control_router.hide_session` → `HistoryService.hide` (con la sesión ya oculta responde `changed: false` y no escribe bitácora)
 
 #### DELETE /sessions/{session_id}
 - **Auth**: JWT con role=`student`
@@ -509,7 +509,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 - **Errores**: 404, 403.
 - **Audit log**: `action="session_deleted_hard"`, `details={messages_deleted}`.
 - **Notas**: Hard DELETE de sesión + CASCADE de sus messages (ejercicio individual del derecho de supresión — Ley 1581 art. 8 lit. e).
-- **Implementación**: `data_control_router.py:178`
+- **Implementación**: `data_control_router.hard_delete_session` → `HistoryService.delete_session`
 
 #### DELETE /users/me/messages
 - **Auth**: JWT con role=`student`
@@ -522,8 +522,8 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 - **Errores**: **422** si falta el cuerpo, falta el campo o la palabra no coincide: no se borra nada ni se escribe en la bitácora. 403 si la cuenta no es de estudiante.
 - **Notas**: Hard DELETE de TODAS las sesiones + messages. Preserva cuenta, preferencias y consents (el usuario puede seguir usando Mabel con historial vacío). Con las sesiones caen en cascada sus mensajes, valoraciones, reportes de mensajes y sus valoraciones de empatía, y el check-in (que es una columna de la sesión). Los eventos de seguridad se conservan con `session_id = NULL`. Hasta el 2026-10-17 la ruta no pedía confirmación y no tenía consumidor; ahora la usa Ajustes → «Mis datos» → «Borrar todas mis conversaciones» (`docs/INTERFACES_MVP.md`).
 - **Audit log**: `action="user_messages_hard_delete"`, `details={sessions_deleted, messages_deleted}`, en la misma transacción que el borrado y sin ningún texto de las conversaciones. Se escribe también con cero conversaciones.
-- **Tests**: `backend/tests/test_supresion_del_historial.py`.
-- **Implementación**: `data_control_router.py:225`
+- **Tests**: `backend/tests/test_supresion_del_historial.py` y `backend/tests/test_control_de_datos.py`.
+- **Implementación**: `data_control_router.hard_delete_all_messages` → `HistoryService.delete_all_sessions`
 
 ---
 

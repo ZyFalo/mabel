@@ -60,16 +60,35 @@ class FakeUserRepository:
         return self.user
 
 
+class SesionQueAnota:
+    """La sesión del repositorio de enlaces: anota en `orden` cuándo se confirma."""
+
+    def __init__(self, orden: list[str]) -> None:
+        self.orden = orden
+
+    async def commit(self) -> None:
+        self.orden.append("commit")
+
+
 class FakePasswordResetRepository:
     """Guarda las llamadas a `create` para poder afirmar que el token se
-    persistió aunque el correo fallara."""
+    persistió aunque el correo fallara.
 
-    def __init__(self) -> None:
+    Como el repositorio de verdad desde el 2026-11-03 (A-4), `create` NO
+    confirma: lo hace `AuthService.forgot_password`, sobre `self.db`, antes de
+    enviar el correo. `orden` lo comparten la sesión y el Resend falso, para
+    afirmar qué pasó antes.
+    """
+
+    def __init__(self, orden: list[str] | None = None) -> None:
         self.creados: list[dict] = []
+        self.orden = orden if orden is not None else []
+        self.db = SesionQueAnota(self.orden)
 
     async def create(self, user_id: uuid.UUID, token_hash: str, expires_at: datetime):
         registro = {"user_id": user_id, "token_hash": token_hash, "expires_at": expires_at}
         self.creados.append(registro)
+        self.orden.append("token")
         return registro
 
 
@@ -85,8 +104,11 @@ class Resend:
         self.cuerpo = cuerpo if cuerpo is not None else {"id": "email_123"}
         self.revienta = revienta
         self.peticiones: list[dict] = []
+        # El orden de lo que pasó, compartido con el repositorio de enlaces.
+        self.orden: list[str] = []
 
     def _handler(self, request: httpx.Request) -> httpx.Response:
+        self.orden.append("envio")
         if self.revienta:
             raise httpx.ConnectTimeout("Resend no responde", request=request)
         import json
@@ -130,7 +152,7 @@ def make_harness(*, user=_SIN_USUARIO, resend: Resend | None = None, con_correo:
         user = make_user(email=CORREO, display_name="Ana")
     resend = resend or Resend()
     user_repo = FakeUserRepository(user)
-    reset_repo = FakePasswordResetRepository()
+    reset_repo = FakePasswordResetRepository(resend.orden)
     service = AuthService(
         user_repo,
         reset_repo,
@@ -290,6 +312,43 @@ class TestAntiEnumeracion:
         )
         assert cuenta is None
         assert "Si el email está registrado" in respuesta.message
+
+
+class TestLaTransaccion:
+    """El token se confirma en el servicio ANTES de enviar el correo (A-4, 2026-11-03).
+
+    Hasta entonces lo confirmaba `PasswordResetRepository.create` a escondidas, y
+    el servicio daba por hecho que estaba guardado. Si el correo saliera antes del
+    commit y el commit fallara, el enlace llegaría con un token que no existe.
+    """
+
+    async def test_el_token_se_confirma_antes_de_enviar_el_correo(self):
+        h = make_harness()
+
+        await h.service.forgot_password(CORREO)
+
+        assert h.resend.orden == ["token", "commit", "envio"], (
+            f"el orden fue {h.resend.orden}: el correo tiene que salir con el token ya confirmado"
+        )
+
+    @pytest.mark.parametrize(
+        "user",
+        [
+            None,
+            make_user(email=CORREO, deleted_at=datetime.now(UTC)),
+            make_user(email=CORREO, disabled_at=datetime.now(UTC), disabled_reason="prueba"),
+        ],
+        ids=["no-existe", "eliminada", "deshabilitada"],
+    )
+    async def test_sin_cuenta_no_se_escribe_ni_se_confirma_nada(self, user):
+        h = make_harness(user=user)
+
+        respuesta, cuenta = await h.service.forgot_password(CORREO)
+
+        assert h.resend.orden == [], f"sin cuenta que recuperar pasó esto: {h.resend.orden}"
+        assert h.reset_repo.creados == []
+        assert cuenta is None
+        assert respuesta.message == "Si el email está registrado, recibirás instrucciones"
 
 
 class TestElTokenNoSeRegistra:

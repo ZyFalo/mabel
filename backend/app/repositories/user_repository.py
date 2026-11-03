@@ -61,6 +61,12 @@ class UserRepository:
         return result.scalar_one_or_none()
 
     async def delete(self, user_id: uuid.UUID) -> bool:
+        """Borra la cuenta. Sin commit (D-12, desde el 2026-11-03).
+
+        `AccountService.delete_account` confirma después, en la misma
+        transacción que la fila `user_delete` y la limpieza de la bitácora.
+        Hasta esa fecha confirmaba aquí, y el borrado de la propia cuenta solo
+        era atómico por ese commit escondido (A-4 de `capas-y-transacciones`).
+        """
         result = await self.db.execute(delete(User).where(User.id == user_id))
-        await self.db.commit()
         return result.rowcount > 0

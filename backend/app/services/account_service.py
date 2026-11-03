@@ -51,9 +51,12 @@ class AccountService:
         borrarlo dos líneas después sería teatro. Por eso este método ya no
         recibe `ip` — no habría dónde ponerla.
 
-        Todo ocurre en la misma transacción. El commit lo dispara
-        `user_repo.delete()`, así que no puede quedar una cuenta borrada con
-        la bitácora a medio limpiar ni al revés.
+        Todo ocurre en la misma transacción, y la confirma este método una
+        sola vez, después del DELETE: no puede quedar una cuenta borrada con la
+        bitácora a medio limpiar ni al revés, y si algo falla antes, no queda
+        nada (ni la fila `user_delete`). Hasta el 2026-11-03 el commit lo
+        disparaba `user_repo.delete()` a escondidas (A-4 de
+        `capas-y-transacciones`).
         """
         if confirmation != "ELIMINAR":
             raise ValueError("INVALID_CONFIRMATION")
@@ -86,6 +89,7 @@ class AccountService:
         deleted = await self.user_repo.delete(user_id)
         if not deleted:
             raise ValueError("USER_NOT_FOUND")
+        await self.db.commit()
 
     async def update_profile(
         self,

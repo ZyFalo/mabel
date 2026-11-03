@@ -20,8 +20,11 @@ Endpoints:
                                          mis conversaciones" desde el
                                          2026-10-17.
 
-Todos los endpoints siguen D-12: el servicio flushea pero el router
-commitea junto con `audit_log_action` en una sola transaccion.
+Todos los endpoints siguen D-12: la accion, la preferencia `save_history`
+cuando cambia, la fila de bitacora y el UNICO commit los hace
+`HistoryService` (sus metodos de flujo, desde el 2026-11-03; hasta entonces el
+router escribia la bitacora y confirmaba, A-4 de `capas-y-transacciones`).
+Aqui solo se traducen los errores y se responde lo mismo de siempre.
 """
 
 import uuid
@@ -31,9 +34,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.middleware.auth import require_role
-from app.models.preference import Preference
 from app.models.user import User
-from app.repositories.preference_repository import PreferenceRepository
 from app.schemas.preferences import (
     DeleteHistoryRequest,
     DeleteHistoryResponse,
@@ -41,7 +42,6 @@ from app.schemas.preferences import (
     HistoryToggleOffResponse,
     HistoryToggleOnResponse,
 )
-from app.services.audit_service import audit_log_action
 from app.services.history_service import HistoryService
 
 router = APIRouter(tags=["data-control"])
@@ -51,6 +51,14 @@ def _client_ip(request: Request) -> str | None:
     if request.client is None:
         return None
     return request.client.host
+
+
+def _traducir_error_de_sesion(error: ValueError) -> None:
+    """Los centinelas de `HistoryService`, por igualdad, a los mismos 404 y 403. Lo demás sigue su camino."""
+    if str(error) == "SESSION_NOT_FOUND":
+        raise HTTPException(status_code=404, detail="Sesión no encontrada") from error
+    if str(error) == "ACCESS_DENIED":
+        raise HTTPException(status_code=403, detail="Acceso denegado") from error
 
 
 # -----------------------------------------------------------------------
@@ -76,39 +84,9 @@ async def history_toggle_off(
     a False de forma atomica, de modo que el estado del toggle y la
     accion ejecutada nunca se desincronicen.
     """
-    history = HistoryService(db)
-    result = await history.apply_history_toggle_off(current_user.id)
-
-    # Marca la preference como False en la misma transaccion. Si no
-    # existe (usuario sin preferences aun), no se crea — no tiene
-    # sentido marcar un toggle si nunca lo habia tocado.
-    pref_repo = PreferenceRepository(db)
-    pref = await pref_repo.get_by_user_id(current_user.id)
-    if pref is not None and pref.save_history:
-        pref.save_history = False
-        await db.flush()
-
-    await audit_log_action(
-        db,
-        actor_id=current_user.id,
-        actor_role="student",
-        action="history_toggle_off",
-        target_type="user",
-        target_id=current_user.id,
-        details={
-            "behavior": result["behavior"],
-            "scope": result["scope"],
-            "affected_sessions": result["affected_sessions"],
-            "deleted_messages": result["deleted_messages"],
-        },
-        ip=_client_ip(request),
-    )
-    await db.commit()
-    return {
-        "behavior": result["behavior"],
-        "affected_sessions": result["affected_sessions"],
-        "deleted_messages": result["deleted_messages"],
-    }
+    # Lo hace `HistoryService.turn_history_off`, que confirma. Los docstrings de
+    # estas rutas son su descripción en OpenAPI y no cambian (`test_red_de_contratos.py`).
+    return await HistoryService(db).turn_history_off(current_user.id, ip=_client_ip(request))
 
 
 @router.post("/users/me/history/toggle-on", response_model=HistoryToggleOnResponse)
@@ -122,24 +100,7 @@ async def history_toggle_on(
     politica documentada). Solo las sesiones nuevas a partir de
     ahora nacen visibles.
     """
-    pref_repo = PreferenceRepository(db)
-    pref = await pref_repo.get_by_user_id(current_user.id)
-    if pref is not None and not pref.save_history:
-        pref.save_history = True
-        await db.flush()
-
-    await audit_log_action(
-        db,
-        actor_id=current_user.id,
-        actor_role="student",
-        action="history_toggle_on",
-        target_type="user",
-        target_id=current_user.id,
-        details={},
-        ip=_client_ip(request),
-    )
-    await db.commit()
-    return {"ok": True}
+    return await HistoryService(db).turn_history_on(current_user.id, ip=_client_ip(request))
 
 
 # -----------------------------------------------------------------------
@@ -161,30 +122,11 @@ async def hide_session(
     (code-review #4, 2026-05-23): doble-click o retry no inflan el
     audit log con eventos fantasma sin cambio de estado.
     """
-    history = HistoryService(db)
     try:
-        _, changed = await history.hide_session(session_id, current_user.id)
+        return await HistoryService(db).hide(session_id, current_user.id, ip=_client_ip(request))
     except ValueError as e:
-        msg = str(e)
-        if msg == "SESSION_NOT_FOUND":
-            raise HTTPException(status_code=404, detail="Sesión no encontrada") from e
-        if msg == "ACCESS_DENIED":
-            raise HTTPException(status_code=403, detail="Acceso denegado") from e
+        _traducir_error_de_sesion(e)
         raise
-
-    if changed:
-        await audit_log_action(
-            db,
-            actor_id=current_user.id,
-            actor_role="student",
-            action="session_hidden",
-            target_type="session",
-            target_id=session_id,
-            details={"reason": "user_per_session"},
-            ip=_client_ip(request),
-        )
-    await db.commit()
-    return {"ok": True, "changed": changed}
 
 
 @router.delete("/sessions/{session_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -196,28 +138,11 @@ async def hard_delete_session(
 ):
     """Hard DELETE de una sesion + CASCADE de sus messages. Ejercicio
     individual del derecho de supresion (Ley 1581 art. 8 lit. e)."""
-    history = HistoryService(db)
     try:
-        deleted_messages = await history.hard_delete_session(session_id, current_user.id)
+        await HistoryService(db).delete_session(session_id, current_user.id, ip=_client_ip(request))
     except ValueError as e:
-        msg = str(e)
-        if msg == "SESSION_NOT_FOUND":
-            raise HTTPException(status_code=404, detail="Sesión no encontrada") from e
-        if msg == "ACCESS_DENIED":
-            raise HTTPException(status_code=403, detail="Acceso denegado") from e
+        _traducir_error_de_sesion(e)
         raise
-
-    await audit_log_action(
-        db,
-        actor_id=current_user.id,
-        actor_role="student",
-        action="session_deleted_hard",
-        target_type="session",
-        target_id=session_id,
-        details={"messages_deleted": deleted_messages},
-        ip=_client_ip(request),
-    )
-    await db.commit()
     # 204 No Content — sin body
 
 
@@ -249,27 +174,4 @@ async def hard_delete_all_messages(
     La respuesta lleva `affected_sessions` y `deleted_messages`, y la fila
     `user_messages_hard_delete` de la bitacora, los mismos recuentos en la
     misma transaccion."""
-    history = HistoryService(db)
-    result = await history.hard_delete_all_user_messages(current_user.id)
-
-    await audit_log_action(
-        db,
-        actor_id=current_user.id,
-        actor_role="student",
-        action="user_messages_hard_delete",
-        target_type="user",
-        target_id=current_user.id,
-        details={
-            "sessions_deleted": result["affected_sessions"],
-            "messages_deleted": result["deleted_messages"],
-        },
-        ip=_client_ip(request),
-    )
-    await db.commit()
-    return result
-
-
-# Silencia el aviso de Preference no usado — necesario para que SQLAlchemy
-# registre el modelo al importar el modulo (los pref_repo.get_by_user_id
-# arriba lo usan via FROM).
-_ = Preference
+    return await HistoryService(db).delete_all_sessions(current_user.id, ip=_client_ip(request))

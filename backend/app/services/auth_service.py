@@ -222,6 +222,12 @@ class AuthService:
         expires_at = datetime.now(UTC) + timedelta(hours=RESET_TOKEN_EXPIRY_HOURS)
 
         await self.password_reset_repo.create(user_id=user.id, token_hash=token_hash, expires_at=expires_at)
+        # El token se confirma ANTES de enviar el correo (A-4, 2026-11-03): un
+        # enlace no puede salir con un token que no existe. Hasta esa fecha lo
+        # confirmaba el repositorio a escondidas. La fila
+        # `password_reset_requested` la escribe y confirma el router después,
+        # en otra transacción, como siempre.
+        await self.password_reset_repo.db.commit()
 
         # SEGURIDAD: el enlace NO viaja en la response. Antes sí, para
         # acelerar el dev local, pero en producción eso significa que
@@ -249,9 +255,9 @@ class AuthService:
         """Entrega el enlace por correo. Nunca levanta.
 
         Un fallo de correo no puede costarle al estudiante su petición: el
-        token ya está creado y persistido cuando se llega aquí, así que si
-        el envío falla la respuesta sigue siendo la misma y el operador
-        puede reenviar. `EmailService.send` ya absorbe cualquier excepción;
+        token ya está creado y confirmado cuando se llega aquí (lo confirma
+        `forgot_password` justo antes), así que si el envío falla la respuesta
+        sigue siendo la misma y el operador puede reenviar. `EmailService.send` ya absorbe cualquier excepción;
         esto solo decide qué se manda.
         """
         if self.email_service is None:

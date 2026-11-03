@@ -43,12 +43,21 @@ class PreferenceService:
         return await self.repo.get_by_user_id(user_id)
 
     async def upsert_preferences(self, user_id: uuid.UUID, data: UpdatePreferencesRequest) -> Preference:
+        """Crea las preferencias o cambia las que llegan, y lo confirma una sola vez.
+
+        El repositorio solo hace `flush`; el commit es de aquí, con la sesión del
+        repositorio, como `AuthService.register` (A-4, 2026-11-03: hasta esa fecha
+        confirmaba el repositorio). Sin nada que cambiar no se escribe ni se
+        confirma nada.
+        """
         fields = {k: v for k, v in data.model_dump().items() if v is not None}
 
         existing = await self.repo.get_by_user_id(user_id)
         if existing:
-            if fields:
-                return await self.repo.update(existing, **fields)
-            return existing
-
-        return await self.repo.create(user_id, **fields)
+            if not fields:
+                return existing
+            guardadas = await self.repo.update(existing, **fields)
+        else:
+            guardadas = await self.repo.create(user_id, **fields)
+        await self.repo.db.commit()
+        return guardadas

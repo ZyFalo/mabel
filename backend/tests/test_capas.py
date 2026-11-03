@@ -79,18 +79,14 @@ TECHO_DE_COMMITS_EN_ROUTERS: dict[str, int] = {
     "routers/admin/config_router.py": 5,
     "routers/admin/metrics_router.py": 1,
     "routers/auth_router.py": 5,
-    "routers/data_control_router.py": 5,
     "routers/llm_health_router.py": 1,
     "routers/safety_event_router.py": 1,
     "routers/users_router.py": 1,
 }
 
-# Temporal: el grupo 5 del cambio lo deja vacío, y entonces la prueba exige cero.
-TECHO_DE_COMMITS_EN_REPOSITORIOS: dict[str, int] = {
-    "repositories/password_reset_repository.py": 1,
-    "repositories/preference_repository.py": 2,
-    "repositories/user_repository.py": 1,
-}
+# Vacío desde el grupo 5 (A-4): ningún repositorio confirma. Quien orquesta la
+# escritura decide cuándo, una sola vez y después de su bitácora (D-12).
+TECHO_DE_COMMITS_EN_REPOSITORIOS: dict[str, int] = {}
 
 # Vacío desde el grupo 3 (ARQ2-04b): el núcleo no depende de la capa HTTP. La
 # respuesta 429 de los límites se construye en `middleware/limites_http.py`.

@@ -74,11 +74,18 @@ class RepoDeUsuarios:
     emulación el doble mentiría sobre el orden — una limpieza escrita
     DESPUÉS del DELETE pasaría el test aquí y en producción no encontraría
     ni una sola fila que limpiar.
+
+    Y NO confirma, como el repositorio de verdad desde el 2026-11-03 (A-4 de
+    `capas-y-transacciones`). Hasta entonces este doble confirmaba igual que
+    `UserRepository.delete`, así que una prueba de atomicidad seguía en verde
+    aunque nadie confirmara en el servicio. Anota cuántos commits había al
+    borrar, para poder afirmar que el del servicio llega después.
     """
 
     def __init__(self, db: FakeAsyncSession, usuarios) -> None:
         self.db = db
         self._por_id = {u.id: u for u in usuarios}
+        self.commits_al_borrar: int | None = None
 
     async def get_by_id(self, user_id):
         return self._por_id.get(user_id)
@@ -88,7 +95,7 @@ class RepoDeUsuarios:
         if usuario is None:
             return False
         await self.db.delete(usuario)  # emula el SET NULL de `actor_id`
-        await self.db.commit()
+        self.commits_al_borrar = self.db.commit_count
         return True
 
 
@@ -283,17 +290,20 @@ class TestLoQueNoSeDebeTocar:
 
 class TestAtomicidad:
     async def test_el_borrado_y_la_limpieza_viajan_en_la_misma_transaccion(self, estudiante):
-        """Un solo commit: el de `user_repo.delete()`.
+        """Un solo commit, el del servicio, después del DELETE.
 
         No puede quedar una cuenta borrada con la bitácora a medio limpiar,
-        ni una bitácora limpia con la cuenta todavía viva.
+        ni una bitácora limpia con la cuenta todavía viva. Desde el 2026-11-03
+        confirma `AccountService.delete_account`, no el repositorio (A-4).
         """
         previa = fila_de_bitacora("user_register", actor_id=estudiante.id, detail={"email": estudiante.email})
         servicio, db = montar(estudiante, [previa])
 
         await servicio.delete_account(estudiante.id, "ELIMINAR")
 
-        assert db.commit_count == 1
+        assert db.commit_count == 1, f"el borrado de la cuenta se confirmó {db.commit_count} veces"
+        assert servicio.user_repo.commits_al_borrar == 0, "se confirmó algo antes del DELETE"
+        assert db.deleted_ids == [estudiante.id]
 
     async def test_la_limpieza_ocurre_antes_del_delete(self, estudiante):
         """Si se hiciera después, no encontraría nada que limpiar.
