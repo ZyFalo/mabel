@@ -374,7 +374,7 @@ const EXCEPCIONES: Excepcion[] = [
     motivo: 'la «i» de `InfoHint` (`.pista-info__circulo`); la ayuda se lee al abrirla',
   },
   {
-    archivo: 'pages/Chat.tsx',
+    archivo: 'components/chat/HiloDelChat.tsx',
     fragmento: '<Check size={13} style=',
     tipo: 'icono',
     motivo: 'la marca de «copiado» en el botón, que cambia también su nombre accesible',
@@ -573,9 +573,9 @@ describe('Contraste de los usos en el código del estudiante', () => {
   it('el turno anterior del modo voz se lee aunque se atenúe', () => {
     // En móvil el modo voz atenúa el turno anterior. Con `opacity: 0.55` el
     // blanco sobre el rojo del estudiante quedaba en 3:1; ahora se atenúa con
-    // colores (`ATENUADO` en `pages/Voice.tsx`), y aquí se miden sus dos pares.
+    // colores (`ATENUADO` en `components/voice/VoiceBubble.tsx`), y aquí se miden sus dos pares.
     // El detector de usos no los ve: no van en una línea con `color`.
-    const fuente = FUENTES['../pages/Voice.tsx'] ?? ''
+    const fuente = FUENTES['../components/voice/VoiceBubble.tsx'] ?? ''
     const token = (clave: string) =>
       new RegExp(`${clave}:\\s*'var\\((--[\\w-]+)\\)'`).exec(fuente)?.[1] ?? ''
     const fondoDelEstudiante = token('fondoDelEstudiante')

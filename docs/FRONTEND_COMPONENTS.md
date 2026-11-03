@@ -79,6 +79,9 @@ Lista hardcoded `ENTRIES`: Configuración (default tab, atajo `⌘,`), Perfil (`
 
 ### Chat (`components/chat/`)
 
+#### Las piezas de `pages/Chat.tsx` (2026-11-03, cambio `archivos-grandes`, A-7)
+`Chat.tsx` bajó de 1 541 a unas 960 líneas sacando lo que tenía frontera clara, con el código movido tal cual: `HiloDelChat.tsx` (el hilo: esqueleto, espera de la primera respuesta, saludo vacío, turnos con sus acciones, respuesta en curso, aviso de turno sin respuesta e «Ir al final»), `PieDelChat.tsx` (aviso de sin historial, cuadro de escribir o tarjeta de conversación terminada, aviso legal), `PanelDeMabel.tsx` (la figura y el estado, solo en escritorio) y `AssistantAvatar.tsx`. El estado y los manejadores siguen en la página, que se los pasa por props; `utils/mensajesDelHilo.ts` guarda `formatTime`, `estaGuardado` y `loadReportedIds`. Tres hooks de `hooks/` salen también: `useSeguimientoDelHilo` (el hilo sigue a Mabel sin secuestrar al estudiante), `useCopiarMensaje` y `useFinalizarYRenombrar`, que comparte con el modo voz. Lo que queda en la página es la orquestación del turno: abrir la conversación (saludo, mensaje pendiente, borrador), enviar, reintentar y la voz.
+
 #### `Composer.tsx`
 
 > **Rediseño D-25 (2026-09-07)**: la fila inferior usa clases de `Composer.css` (`.composer-row/-group/-pill/-send`, `flex-wrap`, `:focus-visible` con `--ring-mabel`, solo iconos bajo 640 px). Props nuevas: `liveTranscript` (texto interino del dictado Web Speech, se muestra encima de la fila mientras `isRecording`) y `micUnsupported` (mic deshabilitado con `title` explicativo si el navegador no soporta `SpeechRecognition`). El toggle «Ocultar Mabel» solo se ofrece si `onAvatarToggle` llega (Chat lo pasa solo en escritorio). Grabando: `--danger-700` + borde `--danger-600` pulsante.
@@ -282,6 +285,9 @@ interface SuggestionChipProps {
 ```
 
 ### Voice (`components/voice/`)
+
+#### Las piezas de `pages/Voice.tsx` (2026-11-03, cambio `archivos-grandes`, A-7)
+`Voice.tsx` bajó de 1 503 a unas 1 010 líneas: `ZonaDeMabel.tsx` (la figura, el nombre y el estado), `ZonaDeLaConversacion.tsx` (los turnos recientes, el aviso de turno sin respuesta y el de sin historial, con scroll propio), `ZonaDeControles.tsx` (la barra de controles), y los dos componentes que vivían al final del archivo, `VoiceBubble.tsx` (con `ATENUADO`, que vigila `tokens-de-color.test.ts`) y `ControlButton.tsx`. `utils/stripMarkdown.ts` guarda la limpieza del markdown para los subtítulos. La orquestación del turno de voz (escucha continua, interrumpir a Mabel, subtítulos, SOS) sigue en la página.
 
 #### `LayeredMabelAvatar.tsx` (+ `LayeredMabelAvatar.css`)
 Avatar 2D por **capas SVG** exportadas de Figma (`/avatar/capasAvatar/`): `bata`, `cara`, `ojoIzq/Der`, `cejaIzq/Der`, `pelo`, `nariz` + una capa de **boca swappable**. Todas las capas comparten `aspect-ratio 912/1173` y se apilan con `position:absolute`. Integrado desde el trabajo del equipo el 2026-09-06; sustituyó a `MabelAvatar`.
@@ -1030,6 +1036,12 @@ Consumido por:
 - `Voice.tsx`, con `activa: state === 'thinking'`. **El micrófono espera al saludo** (decisión del PO del 2026-09-26) desde que se abre la pantalla: mientras se carga la conversación para saber si habrá saludo (`comprobandoSaludo`), «Hablar» está deshabilitado y la píldora ya muestra una espera; y mientras se pide el saludo, Voz pasa a `thinking`, así que la píldora cuenta la espera y «Hablar» sigue sin habilitarse. El `finally` del saludo solo devuelve a reposo la espera que él mismo marcó (`saludoEnCurso`), no la de un mensaje. Si el saludo falla —la conexión se cae, el proxy responde con un error o el stream termina sin el saludo; hasta el 2026-10-17, todo saludo en frío, que Cloudflare cortaba a los 125 s porque viajaba sin latido—, la espera termina y se avisa como en el chat; antes ese fallo era silencioso en Voz.
 
 Pruebas: `utils/__pruebas__/espera-en-frio.test.tsx` (con reloj falso, segundo a segundo) y `e2e/espera-en-frio.spec.ts`.
+
+### `useFinalizarYRenombrar` (2026-11-03, cambio `archivos-grandes`, MUE2-06)
+`useFinalizarYRenombrar({ id, antesDeFinalizar? })` — finalizar y renombrar la conversación abierta, que `Chat` y `Voice` tenían copiado. Devuelve `abrirFinalizar`, `onRenombrar` (`undefined` sin conversación abierta, para que el lápiz no exista) y `dialogoDeFinalizar`, las props del `ConfirmModal`, cuyo texto dice según `save_history` si la conversación se guardará. Al confirmar termina la conversación y lleva a `/session/{id}/end`; si falla, avisa y no navega. `antesDeFinalizar` es lo que una pantalla hace antes de terminar: el modo voz calla a Mabel y suelta el micrófono. Prueba: `pages/__pruebas__/finalizar-y-renombrar.test.tsx`.
+
+### `useSeguimientoDelHilo`, `useCopiarMensaje`, `useHistorialYAlcance`, `useVistaPreviaDeLaVoz` y `useDesplazamientoDeAvisos` (2026-11-03)
+Salieron de `Chat.tsx` y de `Settings.tsx` al partirlos (`archivos-grandes`), con el código tal cual. `useSeguimientoDelHilo({ messages, streamingText, messagesEndRef })` devuelve la referencia del contenedor que se desplaza, si el estudiante está cerca del final y sus manejadores de gesto y de scroll; `useCopiarMensaje()`, `copiedId` y `handleCopy`. Los otros tres son de Ajustes y están descritos en su sección.
 
 ### `useConversacionEnPantalla`
 
