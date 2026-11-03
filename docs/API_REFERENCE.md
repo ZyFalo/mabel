@@ -575,7 +575,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
   {"action": "string", "applied": int, "skipped_admin": ["uuid"], "skipped_already_state": ["uuid"], "skipped_must_disable_first": ["uuid"], "not_found": ["uuid"]}
   ```
 - **Audit log**: una fila por usuario afectado (la emite `AdminUsersService.bulk_action`). En `delete`, además, limpia la bitácora de cada estudiante antes del DELETE (`audit_service.anonimizar_bitacora`, desde el 2026-09-22).
-- **Notas**: invariantes (protección de cuentas de personal, must-disable-before-delete) se aplican en el servicio y se reportan en los `skipped_*` lists. **`skipped_admin` conserva el nombre pero cubre `_STAFF_ROLES`** desde D-29 — `admin` y `clinical_reviewer` —; renombrarlo habría roto al cliente.
+- **Notas**: invariantes (protección de cuentas de personal, must-disable-before-delete) se aplican en el servicio y se reportan en los `skipped_*` lists. **`skipped_admin` conserva el nombre pero cubre `ROLES_DEL_PERSONAL`** desde D-29 — `admin` y `clinical_reviewer` —; renombrarlo habría roto al cliente.
 - **Implementación**: `backend/app/routers/admin/users_router.py:108`
 
 #### GET /admin/users/{user_id}

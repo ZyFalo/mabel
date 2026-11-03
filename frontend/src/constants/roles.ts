@@ -57,10 +57,11 @@ export const ROLE_LABEL_COMPACT: Record<string, string> = {
  * fuera de la selección múltiple del listado, y quién no puede ser
  * deshabilitado ni eliminado desde el panel.
  *
- * Debe coincidir con `_STAFF_ROLES` en
- * `backend/app/services/admin/users_service.py`. Son el mismo contrato
- * escrito dos veces; si divergen, el panel ofrece un botón que el
- * servidor rechaza.
+ * Debe coincidir con `RolDelPersonal` en
+ * `backend/app/schemas/vocabularios.py`, la única declaración del servidor
+ * (desde el 2026-11-03; antes, `_STAFF_ROLES` en `users_service.py`). Son el
+ * mismo contrato escrito dos veces; si divergen, el panel ofrece un botón
+ * que el servidor rechaza.
  */
 export const STAFF_ROLES = ['admin', 'clinical_reviewer'] as const
 

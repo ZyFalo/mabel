@@ -64,13 +64,18 @@ Todo archivo `.tsx` bajo `frontend/src/pages/`, sin contar `__pruebas__`, SHALL 
 
 ### Requirement: El servidor declara una sola vez qué cuentas son de personal
 Las cuentas de personal (`admin` y `clinical_reviewer`) SHALL declararse una sola vez en el servidor, como `RolDelPersonal` y `ROLES_DEL_PERSONAL` en `app/schemas/vocabularios.py`, junto a `Rol`.
-- El middleware (`require_admin_or_reviewer` y la puerta del consentimiento), el servicio de usuarios (`_STAFF_ROLES`) y `scripts/token_de_prueba.py` SHALL importarlo, sin escribir su propia lista.
+- El middleware (`require_admin_or_reviewer` y la puerta del consentimiento), las acciones del servicio de usuarios y `scripts/token_de_prueba.py` SHALL importarlo, sin escribir su propia lista.
 - El cliente lo repite en `STAFF_ROLES` (`frontend/src/constants/roles.ts`), y su prueba SHALL leerlo de su sitio en el servidor.
 
 #### Scenario: Ninguna copia de la lista
 - **WHEN** se recorre el código de `backend/app` y de `backend/scripts`
-- **THEN** ninguna tupla, lista o conjunto escribe a la vez `"admin"` y `"clinical_reviewer"` fuera de `vocabularios.py`; los CHECK de los modelos, que son la copia de la base, quedan fuera
+- **THEN** ninguna tupla, lista, conjunto o llamada, ninguna unión de conjuntos (`{"admin"} | {"clinical_reviewer"}`) y ningún `or`/`and` que los compare uno por uno (`role == "admin" or role == "clinical_reviewer"`) escribe a la vez `"admin"` y `"clinical_reviewer"` fuera de `vocabularios.py`; los CHECK de los modelos, que son la copia de la base, quedan fuera
 - **Verificado por**: `backend/tests/test_vocabulario_de_roles.py::test_nadie_escribe_su_propia_lista_de_personal`
+
+#### Scenario: La guarda de las rutas compartidas admite a todo el personal y a nadie más
+- **WHEN** se le añade un rol a `require_admin_or_reviewer` (uno de `Rol` o uno que aún no existe), o se le quita uno, o `RolDelPersonal` gana un rol sin que se decida su acceso a la cola de crisis
+- **THEN** falla la prueba, que mira los roles que la guarda lleva dentro y a quién deja pasar cuando se la llama, no dos constantes
+- **Verificado por**: `backend/tests/test_vocabulario_de_roles.py::test_las_rutas_compartidas_nombran_a_todo_el_personal` (revisión de código, 2026-11-03); mutaciones H2a-H2d
 
 #### Scenario: El cliente y el servidor dicen lo mismo
 - **WHEN** corre la prueba de roles del cliente

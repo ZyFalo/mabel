@@ -15,7 +15,7 @@
  *
  * El backend tiene su copia en `_PHONE_RE` (`app/services/admin/config_service.py`,
  * al guardar) y en `_LINEA_MARCABLE_RE` y `_lineas_usables`
- * (`app/services/chat_service.py`, al leer). Las dos suites recorren la misma
+ * (`app/services/chat/lineas_de_crisis.py`, al leer). Las dos suites recorren la misma
  * tabla de casos, `utils/__pruebas__/lineas-marcables.casos.json`: si un lado
  * cambia su regla, falla con el caso concreto.
  */

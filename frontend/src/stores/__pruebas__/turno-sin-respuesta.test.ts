@@ -5,7 +5,7 @@ import { RECORDATORIO_DEL_SOS } from '../../constants/recordatorioDelSos'
 /**
  * Un turno que se cierra sin respuesta recuerda el botón SOS (B4 del plan de cierre).
  *
- * El servidor añade el recordatorio a sus avisos (`chat_service._cierre_sin_respuesta`).
+ * El servidor añade el recordatorio a sus avisos (`chat/avisos_del_turno._cierre_sin_respuesta`, en el servidor).
  * El cliente tiene que dejarlo llegar entero, y nombrarlo como lo que es —un turno
  * sin respuesta, no un mensaje que no se envió—, porque el modo voz le anteponía
  * «No pude enviar el mensaje:». Y cuando la conexión se corta a mitad, el aviso lo

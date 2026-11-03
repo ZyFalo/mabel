@@ -309,7 +309,7 @@ Esta tabla es la razón de ser del documento: que no vuelva a haber un texto que
 
 | Punto | Lo que promete | Dónde se cumple |
 |---|---|---|
-| 2 | Las líneas del SOS son las vigentes | `system_config.sos_hotline_numbers` → panel SOS y bloque de líneas del prompt; respaldo 106/123/155 en `chat_service.py` |
+| 2 | Las líneas del SOS son las vigentes | `system_config.sos_hotline_numbers` → panel SOS y bloque de líneas del prompt; respaldo 106/123/155 en `services/chat/lineas_de_crisis.py` |
 | 3 | Sin historial no se guarda la conversación | `save_history=false`: el servidor no guarda mensajes; el cliente firma los turnos en memoria (`app/core/firma_de_turnos.py`) |
 | 3 | El check-in, en la tesis sin nombre y al cierre; ningún panel lo muestra | `backend/scripts/checkins_de_la_tesis.py`; `tests/test_checkin_fuera_del_panel.py` |
 | 3 | † La copia del navegador se borra al salir, al entrar otra cuenta y al borrar todas las conversaciones | Purga de las cachés de la API (A4, grupos 3 y 5) |

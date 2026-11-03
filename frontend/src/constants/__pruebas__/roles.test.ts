@@ -38,7 +38,7 @@ describe('Roles de personal', () => {
   })
 
   // Desde el 2026-11-03 (cambio `archivos-grandes`) el backend declara el personal una sola
-  // vez, en `app/schemas/vocabularios.py` (`RolDelPersonal`); `_STAFF_ROLES` lo importa de allí.
+  // vez, en `app/schemas/vocabularios.py` (`RolDelPersonal`); las acciones del panel sobre una cuenta lo leen de allí.
   it('coincide con el vocabulario del backend: si divergen, el panel ofrece un botón que el servidor rechaza', () => {
     const declaracion = vocabulariosDelBackend.match(/^RolDelPersonal = Literal\[([^\]]*)\]/m)
     expect(declaracion, 'no se encontró `RolDelPersonal` en vocabularios.py').not.toBeNull()

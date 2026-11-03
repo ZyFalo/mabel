@@ -206,7 +206,7 @@ Dos implementaciones activas, cada una construida con su ficha:
 
 - `mood` (0–10), `energy` (1–4), `stress` (1–4), `sleep_quality` (str), `sleep` (float opcional), `loneliness` (1–4), `focus` (str|list), `focus_other` (str), `note` (str).
 
-El check-in **no** se concatena al system prompt con ningún motor. `chat_service.send_message` lo prefija al **primer turno del usuario** de la ventana (`_inject_context_into_first_user_turn`), y lo que se guarda en `messages.content` es el texto original. Hasta el 2026-09-17 esa inyección vivía solo en la rama del fine-tune, así que con el motor genérico el check-in llegaba al saludo y se perdía en el resto de la conversación.
+El check-in **no** se concatena al system prompt con ningún motor. `chat_service.send_message` lo prefija al **primer turno del usuario** de la ventana (`_inject_context_into_first_user_turn`, en `services/chat/entrada_del_modelo.py`), y lo que se guarda en `messages.content` es el texto original. Hasta el 2026-09-17 esa inyección vivía solo en la rama del fine-tune, así que con el motor genérico el check-in llegaba al saludo y se perdía en el resto de la conversación.
 
 Las líneas de crisis (`system_config.sos_hotline_numbers`) sí dependen del motor, por su ficha. Con prompt fijo (Mabel-Gemma4 v1) viajan en ese mismo prefijo, para no tocar el prompt, y solo las que ese prompt no nombra ya (decisión 82, 2026-11-02): el de Mabel v1 nombra la 123, la 106 y la 155, así que con el respaldo nacional no viaja ningún bloque de líneas, y con Bienestar configurado viajaría solo esa (`docs/BACKEND_SERVICES.md`, paso 5 de `send_message`). Sin él (Gemini) se anexan todas al system prompt, igual que el sufijo del modo voz.
 

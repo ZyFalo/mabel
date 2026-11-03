@@ -33,7 +33,7 @@ describe('Respaldo de líneas de crisis', () => {
     // Las dos pantallas tienen que decir lo mismo cuando algo va mal: el
     // panel que el estudiante abre y lo que Mabel nombra en el chat.
     // Duplicado a propósito (dos lenguajes), así que aquí queda la lista
-    // literal y en `chat_service.py` la suya; el backend lee este archivo y
+    // literal y en `chat/lineas_de_crisis.py` (backend) la suya; el backend lee este archivo y
     // compara las dos (`TestCoherenciaConElPanel`).
     //
     // La 155 entra el 2026-09-26: la nombra el prompt fijo del fine-tune, que

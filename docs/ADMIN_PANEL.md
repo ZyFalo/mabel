@@ -292,7 +292,7 @@ Hasta ese día el registro solo admitía `INSTITUTIONAL_EMAIL_DOMAINS` (`academi
 
 ### Cuentas de personal frente a estudiantes
 
-`_STAFF_ROLES` (backend) y `STAFF_ROLES` / `isStaffRole` (frontend) cubren `admin` y `clinical_reviewer`: esas cuentas quedan fuera de deshabilitar, eliminar y asignación —individual o masiva— de cohorte, y no se pueden seleccionar en el listado. Los nombres del contrato público (`skipped_admin`, `CANNOT_DISABLE_ADMIN`, `CANNOT_DELETE_ADMIN`) se **conservaron a propósito** pese a cubrir ahora más roles: renombrarlos habría roto al cliente. Lo que cambió es el texto que ve la persona («una cuenta de personal»).
+`ROLES_DEL_PERSONAL` (backend, `schemas/vocabularios.py`) y `STAFF_ROLES` / `isStaffRole` (frontend) cubren `admin` y `clinical_reviewer`: esas cuentas quedan fuera de deshabilitar, eliminar y asignación —individual o masiva— de cohorte, y no se pueden seleccionar en el listado. Los nombres del contrato público (`skipped_admin`, `CANNOT_DISABLE_ADMIN`, `CANNOT_DELETE_ADMIN`) se **conservaron a propósito** pese a cubrir ahora más roles: renombrarlos habría roto al cliente. Lo que cambió es el texto que ve la persona («una cuenta de personal»).
 
 Además, el filtro de participantes de investigación pasó de `role != 'admin'` a `role == 'student'`: una cuenta de estudiante promovida a revisora conserva su consentimiento y se habría colado en los datos de la tesis.
 
