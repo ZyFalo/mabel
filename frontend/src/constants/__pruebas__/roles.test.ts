@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 
 // `?raw` trae el archivo como texto, como en `tokens-de-color.test.ts`: sin
 // meter los tipos de Node en el `tsconfig` de la aplicación.
-import servicioDeUsuarios from '../../../../backend/app/services/admin/users_service.py?raw'
+import vocabulariosDelBackend from '../../../../backend/app/schemas/vocabularios.py?raw'
 import { STAFF_ROLES, isStaffRole } from '../roles'
 
 /**
@@ -37,9 +37,11 @@ describe('Roles de personal', () => {
     expect([...STAFF_ROLES]).toEqual(['admin', 'clinical_reviewer'])
   })
 
-  it('coincide con `_STAFF_ROLES` del backend: si divergen, el panel ofrece un botón que el servidor rechaza', () => {
-    const declaracion = servicioDeUsuarios.match(/^_STAFF_ROLES = frozenset\(\{([^}]*)\}\)/m)
-    expect(declaracion, 'no se encontró `_STAFF_ROLES` en users_service.py').not.toBeNull()
+  // Desde el 2026-11-03 (cambio `archivos-grandes`) el backend declara el personal una sola
+  // vez, en `app/schemas/vocabularios.py` (`RolDelPersonal`); `_STAFF_ROLES` lo importa de allí.
+  it('coincide con el vocabulario del backend: si divergen, el panel ofrece un botón que el servidor rechaza', () => {
+    const declaracion = vocabulariosDelBackend.match(/^RolDelPersonal = Literal\[([^\]]*)\]/m)
+    expect(declaracion, 'no se encontró `RolDelPersonal` en vocabularios.py').not.toBeNull()
     const delBackend = [...declaracion![1].matchAll(/"([a-z_]+)"/g)].map((m) => m[1]).sort()
     expect([...STAFF_ROLES].sort()).toEqual(delBackend)
   })

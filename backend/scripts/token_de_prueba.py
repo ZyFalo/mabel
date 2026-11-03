@@ -52,9 +52,11 @@ from sqlalchemy.engine import make_url
 from app.core.config import _coerce_async_pg_url, settings
 from app.core.database import async_session
 from app.models.user import User
+from app.schemas.vocabularios import ROLES_DEL_PERSONAL
 from app.services.auth_service import AuthService
 
-ROLES = ("admin", "clinical_reviewer")
+# Las cuentas de personal, las únicas para las que se firma un token sin contraseña.
+ROLES = tuple(sorted(ROLES_DEL_PERSONAL))
 HOSTS_LOCALES = frozenset({"localhost", "127.0.0.1", "::1"})
 # Lo que, puesto en la query de la URL, cambia a dónde conecta asyncpg (`host`, `port`, `database` y
 # `dsn`, que los trae todos) o lo que `libpq` entiende por lo mismo (`hostaddr`, `dbname`, `service`).

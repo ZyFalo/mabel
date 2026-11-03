@@ -45,6 +45,7 @@ from app.repositories.consent_repository import LATEST_CONSENT_ORDER
 from app.repositories.password_reset_repository import PasswordResetRepository
 from app.repositories.user_repository import UserRepository
 from app.schemas.admin import UserAdminDetail, UserAdminListItem
+from app.schemas.vocabularios import ROLES_DEL_PERSONAL
 from app.services.audit_service import anonimizar_bitacora, audit_log_action
 from app.services.auth_service import AuthService, nuevo_token_de_contrasena
 from app.services.notas_de_revision import retirar_notas_clinicas
@@ -62,7 +63,12 @@ from app.services.notas_de_revision import retirar_notas_clinicas
 # Renombrarlos sería un cambio incompatible a cambio de estética. Lo que sí
 # se corrigió es el texto que ve la persona, que ya no habla solo de
 # administradores.
-_STAFF_ROLES = frozenset({"admin", "clinical_reviewer"})
+#
+# La lista se declara una sola vez, en `app/schemas/vocabularios.py`
+# (`ROLES_DEL_PERSONAL`, desde el 2026-11-03): la puerta del consentimiento y
+# el guion del token de pruebas la leen de allí, y el cliente la compara con la
+# suya (`STAFF_ROLES`). Este nombre se conserva para quien lo importa.
+_STAFF_ROLES = ROLES_DEL_PERSONAL
 
 # Cuánto vale el enlace con el que la persona de revisión clínica elige su
 # contraseña al darla de alta. Más que el de la recuperación (una hora): puede

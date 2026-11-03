@@ -26,13 +26,21 @@ El alcance del consentimiento ya era un `Enum` (`ScopeEnum`, en `schemas/consent
 y se reutiliza tal cual: no se renombra por estilo.
 """
 
-from typing import Literal
+from typing import Literal, get_args
 
 # El rol de una cuenta (`chk_users_role`, migración 014).
 Rol = Literal["student", "admin", "clinical_reviewer"]
 # El que se puede dar desde el panel: sin `admin`, que se provisiona fuera de banda
 # (decisión 17d del PO).
 RolAsignable = Literal["student", "clinical_reviewer"]
+# Las cuentas de personal (D-29): no pasan por el consentimiento del estudiante, no
+# entran en la investigación y quedan fuera de deshabilitar, eliminar y la cohorte. Es
+# la única declaración del servidor desde el 2026-11-03 (cambio `archivos-grandes`):
+# la importan el servicio de usuarios (`_STAFF_ROLES`), la puerta del consentimiento y
+# el guion del token de pruebas, y el cliente la repite en `STAFF_ROLES`
+# (`frontend/src/constants/roles.ts`), que su prueba compara con esta.
+RolDelPersonal = Literal["admin", "clinical_reviewer"]
+ROLES_DEL_PERSONAL: frozenset[str] = frozenset(get_args(RolDelPersonal))
 # Quién escribió una fila de la bitácora (`chk_audit_logs_actor_role`): los roles más
 # `system`, las acciones que no origina una persona.
 RolDeActor = Literal["admin", "student", "system", "clinical_reviewer"]
