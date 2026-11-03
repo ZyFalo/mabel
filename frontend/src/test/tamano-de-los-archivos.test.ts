@@ -59,10 +59,6 @@ const TAMANOS = new Map(
  * Un techo solo baja; subirlo se hace en el commit que lo necesita, diciendo por qué.
  */
 const TECHOS: Record<string, { techo: number; motivo: string }> = {
-  'components/layout/StudentSidebarV3.tsx': {
-    techo: 1138,
-    motivo: 'está en la lista de archivos que este cambio parte; el techo es su tamaño de hoy',
-  },
   'pages/admin/Users.tsx': {
     techo: 1017,
     motivo: 'está en la lista de archivos que este cambio parte; el techo es su tamaño de hoy',

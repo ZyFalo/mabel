@@ -312,7 +312,7 @@ const EXCEPCIONES: Excepcion[] = [
     motivo: CIERRE,
   },
   {
-    archivo: 'components/layout/StudentSidebarV3.tsx',
+    archivo: 'components/layout/barraLateral/PieDeLaBarra.tsx',
     fragmento: '<ChevronUp size={14}',
     tipo: 'icono',
     motivo: 'la flecha del menú de la cuenta; decorativa',

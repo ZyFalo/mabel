@@ -21,6 +21,9 @@ Este documento describe **todos** los componentes React del frontend de Mabel IA
 
 ### Layout (`components/layout/`)
 
+#### `StudentSidebarV3.tsx` y `barraLateral/` (2026-11-03, cambio `archivos-grandes`, A-7)
+La barra lateral del estudiante tenía 1 138 líneas; hoy `StudentSidebarV3.tsx` (unas 480) lleva el estado —la lista de conversaciones, el renombrado en la propia fila, el borrado, la búsqueda— y compone lo que se sacó a `components/layout/barraLateral/`, con el código movido tal cual: `ListaDeSesiones.tsx` (la lista agrupada por fecha, con el aviso de historial desactivado, el esqueleto y el vacío), `SessionRow.tsx` (una fila y su menú), `PieDeLaBarra.tsx` (la píldora del perfil), `SidebarItem.tsx`, `Label.tsx`, `Avatar.tsx`, `ayudas.ts` (agrupar por fecha, nombres por defecto, iniciales) y `constantes.ts` (los anchos y la duración del pliegue). Los repintados que vigila `layout/__pruebas__/barra-lateral-sin-repintados.test.tsx` no cambian: cada pieza recibe las mismas props que antes tenía a su alcance.
+
 #### `StudentLayout.tsx`
 Layout maestro del estudiante: sidebar fija/colapsable a la izquierda (220 px expand / 60 px collapse, drawer 272 px en mobile), `<Outlet />` en el centro y dos modales globales (`SosPanel`, `Settings`) anclados al layout.
 
