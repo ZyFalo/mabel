@@ -85,12 +85,12 @@ Ventana C. Tres hitos (design, D12): el 1 son los grupos 1-5, el 2 el grupo 6 y 
 
 ## 5. T-2b: el resto de rutas JSON y el trinquete (hito 1)
 
-- [ ] 5.1 `/llm/health`.
+- [x] 5.1 (2026-11-03: 30 pruebas por HTTP —por rol, caché fresca y vencida, y las seis formas del sondeo byte a byte—, que pasaban antes del modelo; M11 cae) `/llm/health`.
   - Escribir en `test_llm_provider_hidden.py` las dos pruebas por HTTP, por rol y con la caché fresca y vencida. Comprobar que hoy pasan: la guarda existe, pero solo se probaba como función.
   - Declarar `SaludDelModelo`, con `response_model_exclude_unset=True`, y volver a correrlas.
   - Mutación M11. Restaurar y `cmp`.
-- [ ] 5.2 Los modelos de `pending-count`, de `/api/v1/health` y de las 11 rutas de acción: `auth_router.py:207, :245`; `users_router.py:51`; `data_control_router.py:49, :102, :138, :219`; `admin/users_router.py:169, :215, :253, :472`. Antes de cada uno, una prueba de su forma. Exportar y revisar el diff.
-- [ ] 5.3 Reducir el trinquete de la tarea 2.2 a las ocho exentas, cada una con su motivo. Suites completas. Mutación M12; restaurar y `cmp`. Documentación en el mismo commit: `docs/API_REFERENCE.md` y `docs/BACKEND_SERVICES.md`.
+- [x] 5.2 (2026-11-03: 10 rutas de acción, no 11 —`change-password` ya tenía modelo—; `test_contrato_de_las_rutas_pequenas.py`; diff: 13 rutas con su modelo y 11 componentes nuevos) Los modelos de `pending-count`, de `/api/v1/health` y de las 11 rutas de acción: `auth_router.py:207, :245`; `users_router.py:51`; `data_control_router.py:49, :102, :138, :219`; `admin/users_router.py:169, :215, :253, :472`. Antes de cada uno, una prueba de su forma. Exportar y revisar el diff.
+- [x] 5.3 (2026-11-03: la lista de pendientes desaparece; M12 cae) Reducir el trinquete de la tarea 2.2 a las ocho exentas, cada una con su motivo. Suites completas. Mutación M12; restaurar y `cmp`. Documentación en el mismo commit: `docs/API_REFERENCE.md` y `docs/BACKEND_SERVICES.md`.
 
 ## 6. A-1: el sobre SSE, solo en el backend (hito 2)
 

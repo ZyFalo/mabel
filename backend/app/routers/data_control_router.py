@@ -34,7 +34,13 @@ from app.middleware.auth import require_role
 from app.models.preference import Preference
 from app.models.user import User
 from app.repositories.preference_repository import PreferenceRepository
-from app.schemas.preferences import DeleteHistoryRequest
+from app.schemas.preferences import (
+    DeleteHistoryRequest,
+    DeleteHistoryResponse,
+    HideSessionResponse,
+    HistoryToggleOffResponse,
+    HistoryToggleOnResponse,
+)
 from app.services.audit_service import audit_log_action
 from app.services.history_service import HistoryService
 
@@ -52,7 +58,7 @@ def _client_ip(request: Request) -> str | None:
 # -----------------------------------------------------------------------
 
 
-@router.post("/users/me/history/toggle-off")
+@router.post("/users/me/history/toggle-off", response_model=HistoryToggleOffResponse)
 async def history_toggle_off(
     request: Request,
     current_user: User = Depends(require_role("student")),
@@ -105,7 +111,7 @@ async def history_toggle_off(
     }
 
 
-@router.post("/users/me/history/toggle-on")
+@router.post("/users/me/history/toggle-on", response_model=HistoryToggleOnResponse)
 async def history_toggle_on(
     request: Request,
     current_user: User = Depends(require_role("student")),
@@ -141,7 +147,7 @@ async def history_toggle_on(
 # -----------------------------------------------------------------------
 
 
-@router.patch("/sessions/{session_id}/hide")
+@router.patch("/sessions/{session_id}/hide", response_model=HideSessionResponse)
 async def hide_session(
     session_id: uuid.UUID,
     request: Request,
@@ -220,7 +226,7 @@ async def hard_delete_session(
 # -----------------------------------------------------------------------
 
 
-@router.delete("/users/me/messages")
+@router.delete("/users/me/messages", response_model=DeleteHistoryResponse)
 async def hard_delete_all_messages(
     body: DeleteHistoryRequest,
     request: Request,

@@ -16,6 +16,7 @@ from app.schemas.auth import (
     LoginResponse,
     RegisterRequest,
     ResetPasswordRequest,
+    ResetPasswordResponse,
     TokenValidationResponse,
     UserResponse,
     normalizar_correo,
@@ -203,7 +204,7 @@ async def validate_reset_token(token: str, service: AuthService = Depends(_get_a
     return await service.validate_reset_token(token)
 
 
-@router.post("/reset-password")
+@router.post("/reset-password", response_model=ResetPasswordResponse)
 async def reset_password(
     request: ResetPasswordRequest,
     http_request: Request,

@@ -48,6 +48,8 @@ from app.schemas.admin import (
     SetCohortRequest,
     UserAdminDetail,
     UserAdminListItem,
+    UserCohortResponse,
+    UserStatusChangeResponse,
 )
 from app.schemas.vocabularios import EstadoDeConsentimiento
 from app.services.admin.users_service import HORAS_DEL_ENLACE_DE_ALTA, AdminUsersService
@@ -186,7 +188,7 @@ async def get_admin_user_detail(
     return detail
 
 
-@router.delete("/{user_id}", status_code=status.HTTP_200_OK)
+@router.delete("/{user_id}", status_code=status.HTTP_200_OK, response_model=UserStatusChangeResponse)
 async def delete_admin_user(
     user_id: uuid.UUID,
     request: Request,
@@ -230,7 +232,7 @@ async def delete_admin_user(
     return {"status": "deleted", "user_id": str(user_id)}
 
 
-@router.patch("/{user_id}/disable")
+@router.patch("/{user_id}/disable", response_model=UserStatusChangeResponse)
 async def disable_admin_user(
     user_id: uuid.UUID,
     body: DisableUserRequest,
@@ -266,7 +268,7 @@ async def disable_admin_user(
     return {"status": "disabled", "user_id": str(user_id)}
 
 
-@router.patch("/{user_id}/enable")
+@router.patch("/{user_id}/enable", response_model=UserStatusChangeResponse)
 async def enable_admin_user(
     user_id: uuid.UUID,
     request: Request,
@@ -528,7 +530,7 @@ async def bulk_set_cohort(
     return BulkCohortResponse(**result)
 
 
-@router.patch("/{user_id}/cohort")
+@router.patch("/{user_id}/cohort", response_model=UserCohortResponse)
 async def set_user_cohort(
     user_id: uuid.UUID,
     body: SetCohortRequest,

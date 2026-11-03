@@ -192,7 +192,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/ResetPasswordResponse"
+                }
               }
             }
           },
@@ -445,7 +447,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteAccountResponse"
+                }
               }
             }
           },
@@ -1397,7 +1401,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryToggleOffResponse"
+                }
               }
             }
           }
@@ -1422,7 +1428,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryToggleOnResponse"
+                }
               }
             }
           }
@@ -1464,7 +1472,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/HideSessionResponse"
+                }
               }
             }
           },
@@ -1504,7 +1514,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteHistoryResponse"
+                }
               }
             }
           },
@@ -1540,9 +1552,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object",
-                  "title": "Response Llm Health Api V1 Llm Health Get"
+                  "$ref": "#/components/schemas/SaludDelModelo"
                 }
               }
             }
@@ -1879,7 +1889,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/UserStatusChangeResponse"
+                }
               }
             }
           },
@@ -1935,7 +1947,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/UserStatusChangeResponse"
+                }
               }
             }
           },
@@ -1982,7 +1996,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/UserStatusChangeResponse"
+                }
               }
             }
           },
@@ -2251,7 +2267,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/UserCohortResponse"
+                }
               }
             }
           },
@@ -2781,11 +2799,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "type": "integer"
-                  },
-                  "type": "object",
-                  "title": "Response Safety Events Pending Count Api V1 Admin Safety Events Pending Count Get"
+                  "$ref": "#/components/schemas/PendingCountResponse"
                 }
               }
             }
@@ -4116,7 +4130,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/SaludDelServidor"
+                }
               }
             }
           }
@@ -5246,6 +5262,20 @@
         ],
         "title": "DeleteAccountRequest"
       },
+      "DeleteAccountResponse": {
+        "properties": {
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "message"
+        ],
+        "title": "DeleteAccountResponse",
+        "description": "Lo que devuelve `DELETE /users/me` cuando la cuenta se borró."
+      },
       "DeleteHistoryRequest": {
         "properties": {
           "confirmation": {
@@ -5259,6 +5289,25 @@
         ],
         "title": "DeleteHistoryRequest",
         "description": "Confirmación de `DELETE /users/me/messages` (supresión del historial).\n\nLa palabra es distinta de la de borrar la cuenta a propósito: son acciones\ndistintas, y una confirmación copiada de la otra no debe valer. Es la misma\nque pide la interfaz para borrar una sola conversación («CONFIRMAR»)."
+      },
+      "DeleteHistoryResponse": {
+        "properties": {
+          "affected_sessions": {
+            "type": "integer",
+            "title": "Affected Sessions"
+          },
+          "deleted_messages": {
+            "type": "integer",
+            "title": "Deleted Messages"
+          }
+        },
+        "type": "object",
+        "required": [
+          "affected_sessions",
+          "deleted_messages"
+        ],
+        "title": "DeleteHistoryResponse",
+        "description": "Lo que borró `DELETE /users/me/messages`: las conversaciones y sus mensajes."
       },
       "DisableUserRequest": {
         "properties": {
@@ -5491,6 +5540,67 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "HideSessionResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "changed": {
+            "type": "boolean",
+            "title": "Changed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "changed"
+        ],
+        "title": "HideSessionResponse",
+        "description": "`PATCH /sessions/{id}/hide`: `changed` es falso si ya estaba oculta."
+      },
+      "HistoryToggleOffResponse": {
+        "properties": {
+          "behavior": {
+            "type": "string",
+            "enum": [
+              "soft_hide",
+              "hard_delete"
+            ],
+            "title": "Behavior"
+          },
+          "affected_sessions": {
+            "type": "integer",
+            "title": "Affected Sessions"
+          },
+          "deleted_messages": {
+            "type": "integer",
+            "title": "Deleted Messages"
+          }
+        },
+        "type": "object",
+        "required": [
+          "behavior",
+          "affected_sessions",
+          "deleted_messages"
+        ],
+        "title": "HistoryToggleOffResponse",
+        "description": "Lo que hizo apagar el historial (`POST /users/me/history/toggle-off`): ocultar o borrar, y cuánto."
+      },
+      "HistoryToggleOnResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok"
+        ],
+        "title": "HistoryToggleOnResponse",
+        "description": "`POST /users/me/history/toggle-on`: las conversaciones nuevas se guardan otra vez."
       },
       "InstitucionPublicaResponse": {
         "properties": {
@@ -6334,6 +6444,20 @@
         ],
         "title": "PatchConsentRequest"
       },
+      "PendingCountResponse": {
+        "properties": {
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "count"
+        ],
+        "title": "PendingCountResponse",
+        "description": "`GET /admin/safety-events/pending-count`: cuántos eventos esperan revisión."
+      },
       "PercentilesPorDia": {
         "properties": {
           "date": {
@@ -6804,6 +6928,20 @@
           "new_password"
         ],
         "title": "ResetPasswordRequest"
+      },
+      "ResetPasswordResponse": {
+        "properties": {
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "message"
+        ],
+        "title": "ResetPasswordResponse",
+        "description": "Lo que devuelve `POST /auth/reset-password` cuando la contraseña nueva quedó guardada."
       },
       "ResumenDeCorazones": {
         "properties": {
@@ -7312,6 +7450,122 @@
         ],
         "title": "SafetyEventStudent",
         "description": "Identidad del estudiante detrás de un evento de seguridad.\n\nBloque separado (y no campos sueltos en el item) porque su presencia\nentera depende del rol de quien pregunta: solo el revisor clínico lo\nrecibe, y cada entrega queda auditada como `view_student_identity`."
+      },
+      "SaludDelModelo": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "warm",
+              "cold",
+              "down"
+            ],
+            "title": "Status"
+          },
+          "elapsed_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Elapsed Ms"
+          },
+          "http_status": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Http Status"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          },
+          "provider_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider Label"
+          },
+          "cached": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cached"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "SaludDelModelo",
+        "description": "El estado del motor activo. Solo `status` llega siempre."
+      },
+      "SaludDelServidor": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "ok",
+            "title": "Status"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "version"
+        ],
+        "title": "SaludDelServidor"
       },
       "ScopeEnum": {
         "type": "string",
@@ -8261,6 +8515,33 @@
         "title": "UserAdminListItem",
         "description": "Row used in #28 Users table. Email is masked (D-04)."
       },
+      "UserCohortResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "cohort": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cohort"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "cohort"
+        ],
+        "title": "UserCohortResponse",
+        "description": "Lo que devuelve `PATCH /admin/users/:id/cohort`: el grupo que quedó, o `null`."
+      },
       "UserResponse": {
         "properties": {
           "id": {
@@ -8307,6 +8588,31 @@
           "created_at"
         ],
         "title": "UserResponse"
+      },
+      "UserStatusChangeResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "deleted",
+              "disabled",
+              "enabled"
+            ],
+            "title": "Status"
+          },
+          "user_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "User Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "user_id"
+        ],
+        "title": "UserStatusChangeResponse",
+        "description": "Lo que devuelven borrar, deshabilitar y reactivar una cuenta desde el panel."
       },
       "ValidationError": {
         "properties": {

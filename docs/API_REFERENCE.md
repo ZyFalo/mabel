@@ -82,7 +82,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 #### GET /api/v1/health
 - **Auth**: pública
 - **Request**: sin parámetros
-- **Response 200**: `{"status": "ok", "version": "1.0.0"}`. La versión es `APP_VERSION` (`app/core/config.py`), la misma de `frontend/package.json`; `tests/test_version_de_la_app.py` falla si se separan (decisión 26 del PO, 2026-10-17). Hasta esa fecha decía «0.1.0», escrito a mano dos veces.
+- **Response 200** (`SaludDelServidor`): `{"status": "ok", "version": "1.0.0"}`. La versión es `APP_VERSION` (`app/core/config.py`), la misma de `frontend/package.json`; `tests/test_version_de_la_app.py` falla si se separan (decisión 26 del PO, 2026-10-17). Hasta esa fecha decía «0.1.0», escrito a mano dos veces.
 - **Implementación**: `app/main.py`
 - **Notas**: usado por healthchecks externos (Railway).
 
@@ -149,7 +149,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
   {"token": "string", "new_password": "string"}
   ```
   `new_password` debe cumplir reglas de fortaleza (igual que `RegisterRequest`).
-- **Response 200**: `{"message": "Contraseña actualizada exitosamente"}`. **Sin token**: quien restablece no tiene sesión, y entra después con la contraseña nueva.
+- **Response 200** (`ResetPasswordResponse`): `{"message": "Contraseña actualizada exitosamente"}`. **Sin token**: quien restablece no tiene sesión, y entra después con la contraseña nueva.
 - **Cierra todas las sesiones** de la cuenta (SEG-07, 2026-10-17): sube la versión de sesión en el mismo `UPDATE` que escribe el hash (`UserRepository.update_password`), así que todo token emitido antes responde 401 en su siguiente petición, en cualquier dispositivo.
 - **Desbloquea la cuenta** (R-4, 2026-09-23): borra sus fallos de inicio de sesión. El 429 del inicio de sesión manda a recuperar la contraseña, y hacerlo tiene que servir.
 - **Cierra los demás enlaces** de la cuenta (2026-10-17, cambio `alcances-del-admin`): los que seguían abiertos quedan usados, también el de 72 horas del alta de revisión clínica.
@@ -236,7 +236,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
   {"confirmation": "ELIMINAR"}
   ```
   Pydantic valida que `confirmation == "ELIMINAR"`.
-- **Response 200**: `{"message": "Cuenta eliminada exitosamente"}`
+- **Response 200** (`DeleteAccountResponse`): `{"message": "Cuenta eliminada exitosamente"}`
 - **Errores**: 400 `"Debes escribir ELIMINAR para confirmar"` (INVALID_CONFIRMATION); 422 validación Pydantic.
 - **Audit log**: `action="user_delete"`, `actor_role="student"` (emitido por `AccountService.delete_account`). El audit se emite ANTES del DELETE; tras el CASCADE, `actor_id` queda NULL por FK SET NULL.
 - **Anonimización de la bitácora (2026-09-17)**: la fila `user_delete` se escribe **sin `details` y sin IP**, y en la misma transacción se limpian las filas anteriores de esa persona — se borra `detail.email`, `detail.from`/`detail.to` (nombres de `profile_updated`) y se pone `ip_address` a NULL, conservando `action`, `target_type` y las marcas de tiempo. Antes el correo quedaba en texto plano indefinidamente mientras la interfaz prometía «se borran tu cuenta y tus datos personales». La limpieza busca por `actor_id` **y** por `detail->>'email'`, porque `user_login_failed` se escribe con `actor_id = NULL` y lleva el correo tecleado. Detalle y base legal: `docs/DATA_RETENTION_POLICY.md` §3.1.
@@ -480,6 +480,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
   ```json
   {"behavior": "hard_delete | soft_hide", "affected_sessions": int, "deleted_messages": int}
   ```
+  Es `HistoryToggleOffResponse`, con `behavior` del vocabulario `AlApagarElHistorial`.
 - **Comportamiento**:
   - Scope `solo_uso` o sin consent → hard DELETE de sessions + messages (no hay base legal para retener).
   - Scope `uso_mejora_anon` / `uso_investigacion` → soft hide masivo (`hidden_at`); data persiste para investigación.
@@ -490,14 +491,14 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 #### POST /users/me/history/toggle-on
 - **Auth**: JWT con role=`student`
 - **Request body**: vacío
-- **Response 200**: `{"ok": true}`
+- **Response 200** (`HistoryToggleOnResponse`): `{"ok": true}`
 - **Notas**: NO des-oculta retroactivamente las sesiones previamente marcadas (one-way intencional). Sólo afecta sesiones futuras.
 - **Audit log**: `action="history_toggle_on"`, `details={}`.
 - **Implementación**: `data_control_router.py:102`
 
 #### PATCH /sessions/{session_id}/hide
 - **Auth**: JWT con role=`student`
-- **Response 200**: `{"ok": true, "changed": bool}` (idempotente).
+- **Response 200** (`HideSessionResponse`): `{"ok": true, "changed": bool}` (idempotente).
 - **Errores**: 404 `"Sesión no encontrada"`; 403 `"Acceso denegado"`.
 - **Audit log**: `action="session_hidden"`, `details={reason: "user_per_session"}` SOLO cuando el estado realmente cambia (evita ruido por doble-click).
 - **Implementación**: `data_control_router.py:138`
@@ -517,7 +518,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
   {"confirmation": "CONFIRMAR"}
   ```
   Pydantic valida que `confirmation == "CONFIRMAR"` (exacto: sin minúsculas ni espacios de más; «ELIMINAR», la palabra de borrar la cuenta, no vale).
-- **Response 200**: `{"affected_sessions": int, "deleted_messages": int}`
+- **Response 200** (`DeleteHistoryResponse`): `{"affected_sessions": int, "deleted_messages": int}`
 - **Errores**: **422** si falta el cuerpo, falta el campo o la palabra no coincide: no se borra nada ni se escribe en la bitácora. 403 si la cuenta no es de estudiante.
 - **Notas**: Hard DELETE de TODAS las sesiones + messages. Preserva cuenta, preferencias y consents (el usuario puede seguir usando Mabel con historial vacío). Con las sesiones caen en cascada sus mensajes, valoraciones, reportes de mensajes y sus valoraciones de empatía, y el check-in (que es una columna de la sesión). Los eventos de seguridad se conservan con `session_id = NULL`. Hasta el 2026-10-17 la ruta no pedía confirmación y no tenía consumidor; ahora la usa Ajustes → «Mis datos» → «Borrar todas mis conversaciones» (`docs/INTERFACES_MVP.md`).
 - **Audit log**: `action="user_messages_hard_delete"`, `details={sessions_deleted, messages_deleted}`, en la misma transacción que el borrado y sin ningún texto de las conversaciones. Se escribe también con cero conversaciones.
@@ -530,7 +531,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 
 #### GET /llm/health
 - **Auth**: JWT (cualquier rol). **Los campos `provider` y `provider_label` solo se devuelven a `admin`** — ver nota abajo.
-- **Response 200**: uno de:
+- **Response 200** (`SaludDelModelo`, desde el 2026-11-03; `backend/app/schemas/salud.py`): solo `status` (`warm`, `cold` o `down`) llega siempre; las demás claves aparecen según el camino, y la ruta serializa con `response_model_exclude_unset` para que nunca viaje una clave que el camino no rellenó (con el modelo serializado entero, el estudiante recibiría `"provider": null`). Cada forma sale byte a byte como con la anotación `-> dict` de antes, con la caché fresca y vencida (`tests/test_llm_provider_hidden.py`, por HTTP). Uno de:
   - `{"status": "warm", "elapsed_ms": int}` — `/v1/models` upstream respondió 200.
   - `{"status": "cold", "elapsed_ms": int}` — upstream 503 (Modal calentando worker).
   - `{"status": "down", "elapsed_ms": int, "http_status": int}` — otro código.
@@ -587,7 +588,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 - **Implementación**: `backend/app/routers/admin/users_router.py:135`
 
 #### DELETE /admin/users/{user_id}
-- **Response 200**: `{"status": "deleted", "user_id": "uuid"}`
+- **Response 200** (`UserStatusChangeResponse`): `{"status": "deleted", "user_id": "uuid"}`
 - **Errores**: 404 (USER_NOT_FOUND); 403 `"No se puede eliminar una cuenta de personal"` (CANNOT_DELETE_ADMIN — el **código conserva el nombre** por compatibilidad, pero desde D-29 cubre `admin` y `clinical_reviewer`; lo que cambió es el texto que ve la persona); 409 `"El usuario debe estar deshabilitado antes de eliminarlo"` (USER_NOT_DISABLED).
 - **Audit log**: `action="delete_user"`. Desde el 2026-09-22 el borrado limpia además la bitácora del estudiante —correo, nombres e IP de sus filas— igual que `DELETE /users/me` (`audit_service.anonimizar_bitacora`); la fila `delete_user` se conserva.
 - **Notas**: gated en `disabled_at IS NOT NULL` — la UI fuerza el flow "Deshabilitar → Eliminar".
@@ -595,14 +596,14 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 
 #### PATCH /admin/users/{user_id}/disable
 - **Request body** (`DisableUserRequest`): `{"reason": "string (min 10 chars)"}`
-- **Response 200**: `{"status": "disabled", "user_id": "uuid"}`
+- **Response 200** (`UserStatusChangeResponse`): `{"status": "disabled", "user_id": "uuid"}`
 - **Errores**: 404; 403 `"No se puede deshabilitar una cuenta de personal"` (CANNOT_DISABLE_ADMIN — mismo criterio que el `delete`: nombre del código intacto, texto ampliado); 409 `"El usuario ya esta deshabilitado"` (ALREADY_DISABLED).
 - **Audit log**: `action="disable_user"`, `details={reason}`.
 - **Implementación**: `backend/app/routers/admin/users_router.py:211`
 
 #### PATCH /admin/users/{user_id}/enable
 - **Request body**: vacío
-- **Response 200**: `{"status": "enabled", "user_id": "uuid"}`
+- **Response 200** (`UserStatusChangeResponse`): `{"status": "enabled", "user_id": "uuid"}`
 - **Errores**: 404; 409 (ALREADY_ENABLED).
 - **Audit log**: `action="enable_user"`.
 - **Implementación**: `backend/app/routers/admin/users_router.py:249`
@@ -672,7 +673,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 
 #### PATCH /admin/users/{user_id}/cohort
 - **Request body** (`SetCohortRequest`): `{"cohort": "string (≤64) | null"}` (null limpia el cohort).
-- **Response 200**: `{"id": "uuid", "cohort": "string | null"}`
+- **Response 200** (`UserCohortResponse`): `{"id": "uuid", "cohort": "string | null"}`
 - **Errores**: 404.
 - **Audit log**: `action="change_config"`, `target_type="user_cohort"`, `details={old, new}`. Solo la asignación en bloque escribe `update_cohort` (`{old, new, bulk: true}`); es un defecto conocido, anotado en `docs/ADMIN_PANEL.md` §10.3.
 - **Implementación**: `backend/app/routers/admin/users_router.py:378`
@@ -740,7 +741,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 > Nuevo el 2026-09-14 (D-29). **Guard**: `require_admin_or_reviewer`.
 
 - **Query**: ninguna. Cuenta los eventos en `status='active'`, sin ningún otro filtro.
-- **Response 200**: `{"count": int}`
+- **Response 200** (`PendingCountResponse`): `{"count": int}`
 - **Por qué existe como endpoint propio**: alimenta el contador del menú lateral, y el revisor clínico **no entra a `/admin/dashboard`** (el panel de métricas es del administrador técnico). Con el endpoint anterior recibía un 403 que el `catch` del store silenciaba, y el contador se quedaba clavado en cero para siempre — justo la única señal de que hay trabajo esperando.
 - **Notas**: declarado **antes** de la ruta con parámetro para que FastAPI resuelva primero el segmento literal y no intente leer `"pending-count"` como UUID (lo que daría 422).
 - **Audit log**: ninguno (solo devuelve un entero agregado, sin identidades).

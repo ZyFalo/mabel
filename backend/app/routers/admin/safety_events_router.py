@@ -30,6 +30,7 @@ from app.middleware.auth import require_admin, require_admin_or_reviewer
 from app.models.user import User
 from app.schemas.admin import (
     PaginatedResponse,
+    PendingCountResponse,
     SafetyEventAdminItem,
     SafetyEventStatusUpdate,
 )
@@ -91,7 +92,7 @@ async def list_admin_safety_events(
     )
 
 
-@router.get("/pending-count")
+@router.get("/pending-count", response_model=PendingCountResponse)
 async def safety_events_pending_count(
     current_user: User = Depends(require_admin_or_reviewer),
     db: AsyncSession = Depends(get_db),

@@ -50,6 +50,26 @@ class UserAdminListItem(Respuesta):
     model_config = ConfigDict(from_attributes=True)
 
 
+class UserCohortResponse(Respuesta):
+    """Lo que devuelve `PATCH /admin/users/:id/cohort`: el grupo que quedó, o `null`."""
+
+    id: uuid.UUID
+    cohort: str | None
+
+
+class UserStatusChangeResponse(Respuesta):
+    """Lo que devuelven borrar, deshabilitar y reactivar una cuenta desde el panel."""
+
+    status: Literal["deleted", "disabled", "enabled"]
+    user_id: uuid.UUID
+
+
+class PendingCountResponse(Respuesta):
+    """`GET /admin/safety-events/pending-count`: cuántos eventos esperan revisión."""
+
+    count: int
+
+
 class SetCohortRequest(BaseModel):
     """Payload for PATCH /admin/users/:id/cohort. None clears the cohort."""
 

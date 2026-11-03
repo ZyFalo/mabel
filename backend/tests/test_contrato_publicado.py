@@ -51,24 +51,6 @@ EXENTAS: dict[tuple[str, str], str] = {
     ("DELETE", "/api/v1/sessions/{session_id}"): "responde 204, sin cuerpo",
 }
 
-# El trinquete (tarea 2.2): las rutas JSON que HOY no declaran contrato. La lista
-# solo puede bajar: T-2 y T-2b la vacían, y una ruta nueva sin contrato no entra.
-PENDIENTES: dict[tuple[str, str], str] = {
-    ("GET", "/api/v1/llm/health"): "T-2b",
-    ("GET", "/api/v1/admin/safety-events/pending-count"): "T-2b",
-    ("GET", "/api/v1/health"): "T-2b",
-    ("POST", "/api/v1/auth/reset-password"): "T-2b",
-    ("DELETE", "/api/v1/users/me"): "T-2b",
-    ("POST", "/api/v1/users/me/history/toggle-off"): "T-2b",
-    ("POST", "/api/v1/users/me/history/toggle-on"): "T-2b",
-    ("PATCH", "/api/v1/sessions/{session_id}/hide"): "T-2b",
-    ("DELETE", "/api/v1/users/me/messages"): "T-2b",
-    ("DELETE", "/api/v1/admin/users/{user_id}"): "T-2b",
-    ("PATCH", "/api/v1/admin/users/{user_id}/disable"): "T-2b",
-    ("PATCH", "/api/v1/admin/users/{user_id}/enable"): "T-2b",
-    ("PATCH", "/api/v1/admin/users/{user_id}/cohort"): "T-2b",
-}
-
 _METODOS = ("get", "post", "put", "patch", "delete")
 
 
@@ -142,7 +124,9 @@ def test_el_documento_publicado_no_depende_del_entorno(monkeypatch):
 def test_toda_ruta_json_declara_su_contrato():
     doc = app.openapi()
     sin_contrato = _sin_contrato(doc)
-    permitidas = set(EXENTAS) | set(PENDIENTES)
+    # Hasta el 2026-11-03 había aquí una segunda lista, la de las 18 rutas JSON sin
+    # contrato de entonces, que solo podía bajar; T-2 y T-2b la vaciaron.
+    permitidas = set(EXENTAS)
 
     nuevas = sorted(sin_contrato - permitidas)
     assert not nuevas, (
@@ -151,8 +135,8 @@ def test_toda_ruta_json_declara_su_contrato():
     )
     ya_declaradas = sorted(permitidas - sin_contrato)
     assert not ya_declaradas, (
-        f"estas rutas ya declaran su contrato y siguen en la lista de exentas o pendientes: {ya_declaradas}. "
-        "Quítalas de la lista: el trinquete solo baja"
+        f"estas rutas ya declaran su contrato y siguen en la lista de exentas: {ya_declaradas}. "
+        "Quítalas de la lista: una exenta es una ruta que no devuelve JSON"
     )
 
 

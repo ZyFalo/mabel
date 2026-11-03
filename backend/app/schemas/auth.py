@@ -170,6 +170,12 @@ class ForgotPasswordResponse(Respuesta):
     message: str
 
 
+class ResetPasswordResponse(Respuesta):
+    """Lo que devuelve `POST /auth/reset-password` cuando la contraseña nueva quedó guardada."""
+
+    message: str
+
+
 class ResetPasswordRequest(BaseModel):
     token: str
     new_password: str

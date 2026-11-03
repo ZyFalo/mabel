@@ -104,3 +104,133 @@ async def test_ve_el_motor_quien_pasa_la_guarda_de_administrador(role):
         f"el rol «{role}» {'ve' if ve_el_motor else 'no ve'} el motor pero "
         f"{'pasa' if pasa_la_guarda else 'no pasa'} require_admin: las dos decisiones se separaron"
     )
+
+
+# --- Por HTTP (cambio `contratos-en-las-fronteras`, T-2b) ---
+#
+# Lo de arriba prueba `_visible_para` como función. Con un modelo de respuesta, lo que
+# puede romper la guarda es la serialización: un campo `provider: str | None = None`
+# serializado entero le daría al estudiante `"provider": null` sin que cayera ninguna
+# de las pruebas de arriba. Por eso la ruta declara `response_model_exclude_unset`, y
+# esto lo mira donde importa, en lo que sale por la red, con la caché fresca y vencida.
+
+# Las formas que devuelve `_do_ping`, una por camino.
+FORMAS_DEL_SONDEO = {
+    "caliente": {"status": "warm", "elapsed_ms": 121, "provider": "gemini", "provider_label": "Gemini"},
+    "en-frio": {"status": "cold", "elapsed_ms": 2310, "provider": "gemini", "provider_label": "Gemini"},
+    "caido-con-codigo": {
+        "status": "down",
+        "elapsed_ms": 87,
+        "http_status": 502,
+        "provider": "gemini",
+        "provider_label": "Gemini",
+    },
+    "sin-respuesta": {"status": "down", "reason": "timeout", "provider": "gemini", "provider_label": "Gemini"},
+    "con-excepcion": {
+        "status": "down",
+        "reason": "ConnectError",
+        "detail": "All connection attempts failed",
+        "provider": "gemini",
+        "provider_label": "Gemini",
+    },
+    "sin-configurar": {
+        "status": "down",
+        "reason": "sin_configurar",
+        "provider": "gemini",
+        "provider_label": "Gemini",
+    },
+}
+
+
+class _SesionQueConfirma:
+    async def commit(self) -> None:
+        return None
+
+
+async def _pedir_la_salud(monkeypatch, rol: str, forma: str, cache: str):
+    """`GET /llm/health` por HTTP, con el sondeo dando `forma` y la caché fresca o vencida."""
+    import httpx
+    from fastapi import FastAPI
+
+    from app.core.database import get_db
+    from app.middleware.auth import get_current_user
+    from app.routers import llm_health_router as modulo
+
+    async def el_motor_activo(db):
+        return "gemini"
+
+    async def sondear(provider):
+        return dict(FORMAS_DEL_SONDEO[forma])
+
+    monkeypatch.setattr(modulo, "resolve_active_provider", el_motor_activo)
+    monkeypatch.setattr(modulo, "_do_ping", sondear)
+    modulo._health_cache.clear()
+    if cache == "fresca":
+        # La entrada de otra petición de hace un instante: se sirve con `cached: True`.
+        modulo._health_cache["gemini"] = {
+            "payload": dict(FORMAS_DEL_SONDEO[forma]),
+            "fetched_at": modulo.time.monotonic(),
+        }
+
+    app = FastAPI()
+    app.include_router(modulo.router)
+    app.dependency_overrides[get_current_user] = lambda: make_user(role=rol)
+    app.dependency_overrides[get_db] = lambda: _SesionQueConfirma()
+    try:
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://prueba") as cliente:
+            return await cliente.get("/llm/health")
+    finally:
+        modulo._health_cache.clear()
+
+
+async def _como_antes(datos: dict) -> bytes:
+    """Lo que servía la ruta con su anotación de antes, `-> dict`."""
+    import httpx
+    from fastapi import FastAPI
+
+    antes = FastAPI()
+
+    @antes.get("/antes")
+    async def _ruta() -> dict:
+        return datos
+
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=antes), base_url="http://prueba") as cliente:
+        return (await cliente.get("/antes")).content
+
+
+@pytest.mark.parametrize("cache", ["fresca", "vencida"])
+@pytest.mark.parametrize("role", ["student", "clinical_reviewer"])
+async def test_por_http_quien_no_es_administrador_no_recibe_la_clave_provider(monkeypatch, role, cache):
+    respuesta = await _pedir_la_salud(monkeypatch, role, "caliente", cache)
+
+    assert respuesta.status_code == 200
+    cuerpo = respuesta.json()
+    assert "provider" not in cuerpo, f"por HTTP, {role} recibe provider={cuerpo.get('provider')!r}"
+    assert "provider_label" not in cuerpo, f"por HTTP, {role} recibe provider_label={cuerpo.get('provider_label')!r}"
+    assert "gemini" not in respuesta.text.lower()
+    assert cuerpo["status"] == "warm"
+
+
+@pytest.mark.parametrize("cache", ["fresca", "vencida"])
+async def test_por_http_el_administrador_recibe_el_motor(monkeypatch, cache):
+    respuesta = await _pedir_la_salud(monkeypatch, "admin", "caliente", cache)
+
+    assert respuesta.status_code == 200
+    cuerpo = respuesta.json()
+    assert cuerpo["provider"] == "gemini"
+    assert cuerpo["provider_label"] == "Gemini"
+    assert cuerpo.get("cached") is (True if cache == "fresca" else None)
+
+
+@pytest.mark.parametrize("cache", ["fresca", "vencida"])
+@pytest.mark.parametrize("role", ["student", "admin"])
+@pytest.mark.parametrize("forma", sorted(FORMAS_DEL_SONDEO))
+async def test_por_http_cada_forma_del_sondeo_sale_como_antes(monkeypatch, forma, role, cache):
+    """Con el contrato, cada forma del sondeo sale byte a byte como con `-> dict`: mismas claves, mismo orden."""
+    respuesta = await _pedir_la_salud(monkeypatch, role, forma, cache)
+
+    lo_que_salia = dict(FORMAS_DEL_SONDEO[forma])
+    if cache == "fresca":
+        lo_que_salia["cached"] = True
+    assert respuesta.status_code == 200, respuesta.text
+    assert respuesta.content == await _como_antes(_visible_para(make_user(role=role), lo_que_salia))

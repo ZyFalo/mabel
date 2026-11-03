@@ -7,7 +7,7 @@ from app.middleware.auth import get_current_user, require_role
 from app.models.user import User
 from app.repositories.user_repository import UserRepository
 from app.schemas.auth import UpdateProfileRequest, UserResponse
-from app.schemas.preferences import DeleteAccountRequest, ExportFormatEnum
+from app.schemas.preferences import DeleteAccountRequest, DeleteAccountResponse, ExportFormatEnum
 from app.services.account_service import AccountService
 from app.services.audit_service import audit_log_action
 
@@ -46,7 +46,7 @@ async def update_me(
     return UserResponse.model_validate(user)
 
 
-@router.delete("/me")
+@router.delete("/me", response_model=DeleteAccountResponse)
 async def delete_account(
     request: DeleteAccountRequest,
     current_user: User = Depends(require_role("student")),
