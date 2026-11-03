@@ -51,8 +51,16 @@ class UserRepository:
         return list(result.scalars().all())
 
     async def find_ids_by_email_fragment(self, texto: str) -> list[uuid.UUID]:
-        """Los ids de las cuentas cuyo correo contiene ese texto, sin distinguir mayúsculas."""
-        result = await self.db.execute(select(User.id).where(User.email.ilike(f"%{texto.lower()}%")))
+        """Los ids de las cuentas cuyo correo contiene ese texto, sin distinguir mayúsculas.
+
+        El texto lo teclea el administrador y se busca tal cual: `%` y `_` son
+        signos del correo y no comodines del `ILIKE` (con `%` el filtro «Actor» de
+        la bitácora resolvía a todas las cuentas, y con `_` casaba cualquier letra).
+        Se escapan con `\\`, y el propio `\\` también (hallazgo 5 de la revisión de
+        código de `capas-y-transacciones`, 2026-11-03).
+        """
+        literal = texto.lower().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        result = await self.db.execute(select(User.id).where(User.email.ilike(f"%{literal}%", escape="\\")))
         return [row[0] for row in result.all()]
 
     async def get_emails_by_ids(self, user_ids: set[uuid.UUID]) -> dict[uuid.UUID, str]:

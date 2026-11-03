@@ -60,7 +60,9 @@ _SENTENCIAS_DE_ANTES = {
     ),
     "find_ids_by_email_fragment": (
         lambda r: r.find_ids_by_email_fragment("Ana"),
-        select(User.id).where(User.email.ilike("%ana%")),
+        # La de antes más `escape`: desde el hallazgo 5 de la revisión (2026-11-03) `%` y `_`
+        # del texto tecleado son literales (`test_el_fragmento_tecleado_no_hace_de_comodin`).
+        select(User.id).where(User.email.ilike("%ana%", escape="\\")),
     ),
     "get_emails_by_ids": (
         lambda r: r.get_emails_by_ids(set(IDS[:1])),
@@ -156,6 +158,35 @@ async def test_dos_cuentas_viejas_que_solo_difieren_en_mayusculas_no_revientan_l
 
     assert ocupada_por in (con_mayusculas, en_minusculas), "con dos cuentas que coinciden, el correo está ocupado"
     assert await repo.list_by_email_lower(CORREO) == [con_mayusculas, en_minusculas]
+
+
+@pytest.mark.parametrize(
+    ("tecleado", "patron"),
+    [
+        ("Ana", "%ana%"),
+        ("ana_perez", r"%ana\_perez%"),
+        ("100%", r"%100\%%"),
+        ("%", r"%\%%"),
+        ("_", r"%\_%"),
+        ("a\\b", r"%a\\b%"),
+        ("a_%\\", r"%a\_\%\\%"),
+    ],
+)
+async def test_el_fragmento_tecleado_no_hace_de_comodin(tecleado, patron):
+    """Hallazgo 5 de la revisión (2026-11-03): `%` y `_` del texto del administrador son literales.
+
+    El fragmento iba al `ILIKE` tal cual, así que `_` casaba con cualquier letra y
+    `%` con cualquier cosa: el filtro «Actor» de la bitácora con un `%` resolvía a
+    todas las cuentas. Se escapan con `\\` (también el propio `\\`) y la sentencia
+    declara ese carácter con `escape`.
+    """
+    sesion = _Captura()
+
+    await UserRepository(sesion).find_ids_by_email_fragment(tecleado)
+
+    compilada = sesion.statement.compile()
+    assert list(compilada.params.values()) == [patron]
+    assert "ESCAPE" in str(compilada), "sin `escape`, el PostgreSQL no sabría qué carácter protege los comodines"
 
 
 async def test_sin_ninguna_cuenta_el_correo_esta_libre():
