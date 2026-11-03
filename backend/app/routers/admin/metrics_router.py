@@ -37,6 +37,7 @@ from app.core.anonimizacion import exigir_clave
 from app.core.database import get_db
 from app.middleware.auth import require_admin
 from app.models.user import User
+from app.routers.client_ip import client_ip
 from app.schemas.metricas import (
     MetricasDeBienestar,
     MetricasDeSeguridad,
@@ -48,12 +49,6 @@ from app.services.admin.metrics_service import AdminMetricsService
 from app.services.audit_service import audit_log_action
 
 router = APIRouter(tags=["admin"])
-
-
-def _client_ip(request: Request) -> str | None:
-    if request.client is None:
-        return None
-    return request.client.host
 
 
 # R2-1 (auditoría del 2026-09-24; decisión del PO del 2026-09-25). El grupo es
@@ -205,7 +200,7 @@ async def export_metrics_csv(
             "to": to_date.isoformat() if to_date else None,
             "cohort": cohort,
         },
-        ip=_client_ip(request),
+        ip=client_ip(request),
     )
     await db.commit()
 

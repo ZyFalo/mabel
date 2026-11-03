@@ -1178,7 +1178,7 @@ Todo el stack es async desde el router hasta la DB. (La única excepción histó
 
 - Wrapper único: `await audit_log_action(db, actor_id=..., actor_role=..., action=..., target_type=..., target_id=..., details=..., ip=...)`.
 - Whitelist `ALLOWED_ACTIONS` en `audit_service.py` documenta vocabulario (no es enforcement — el CHECK constraint Postgres es).
-- IP se captura en el router via `request.client.host` y se pasa down.
+- La IP se captura en el router con `client_ip(request)` (`backend/app/routers/client_ip.py`, desde el 2026-11-03; hasta entonces ocho routers definían la misma `_client_ip` y otros tres escribían la lectura en línea, dieciséis copias) y se pasa hacia abajo. Es la de la **conexión**, no la de `X-Forwarded-For` ni `CF-Connecting-IP`, que escribe el cliente: detrás de Cloudflare y Railway es la del proxy (100.64.0.0/10), así que `audit_logs.ip_address` no es la del estudiante, y los límites van por cuenta y no por IP (decisión del PO del 2026-09-23). Leer las cabeceras del proxy sería una decisión nueva, con su lista de proxies de confianza. `tests/test_ip_del_cliente.py` fija la regla y falla si algún archivo de `app/` vuelve a leer `.client.host` o a definir su propia `client_ip`.
 
 ---
 

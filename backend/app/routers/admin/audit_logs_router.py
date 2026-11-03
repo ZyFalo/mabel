@@ -50,6 +50,7 @@ from app.middleware.auth import require_admin
 from app.models.user import User
 from app.repositories.audit_log_repository import LOTE_DE_EXPORTACION, AuditLogRepository
 from app.repositories.user_repository import UserRepository
+from app.routers.client_ip import client_ip
 from app.schemas.admin import AuditLogItem, PaginatedResponse
 from app.schemas.vocabularios import RolDeActor
 from app.services.admin.bitacora_para_el_administrador import (
@@ -70,12 +71,6 @@ _CUENTAS_EN_EL_REGISTRO = 10
 # accepts but this filter rejects is a role whose rows exist and cannot be
 # queried from the panel.
 ActorRole = RolDeActor
-
-
-def _client_ip(request: Request) -> str | None:
-    if request.client is None:
-        return None
-    return request.client.host
 
 
 def _mask_email(email: str | None) -> str | None:
@@ -230,7 +225,7 @@ async def export_admin_logs_csv(
                 "to": to.isoformat() if to else None,
             },
         },
-        ip=_client_ip(request),
+        ip=client_ip(request),
     )
     await db.commit()
 

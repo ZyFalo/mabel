@@ -16,6 +16,7 @@ from app.repositories.preference_repository import PreferenceRepository
 from app.repositories.safety_event_repository import SafetyEventRepository
 from app.repositories.session_repository import SessionRepository
 from app.repositories.system_config_repository import SystemConfigRepository
+from app.routers.client_ip import client_ip
 from app.schemas.chat import (
     ChatEvent,
     CreateSessionRequest,
@@ -571,7 +572,7 @@ async def upsert_session_rating(
             session_id,
             current_user.id,
             body.rating,
-            ip=(request.client.host if request.client else None),
+            ip=client_ip(request),
         )
     except ValueError as e:
         _traducir_error_de_valoracion(e)

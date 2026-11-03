@@ -35,6 +35,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
 from app.middleware.auth import require_role
 from app.models.user import User
+from app.routers.client_ip import client_ip
 from app.schemas.preferences import (
     DeleteHistoryRequest,
     DeleteHistoryResponse,
@@ -45,12 +46,6 @@ from app.schemas.preferences import (
 from app.services.history_service import HistoryService
 
 router = APIRouter(tags=["data-control"])
-
-
-def _client_ip(request: Request) -> str | None:
-    if request.client is None:
-        return None
-    return request.client.host
 
 
 def _traducir_error_de_sesion(error: ValueError) -> None:
@@ -86,7 +81,7 @@ async def history_toggle_off(
     """
     # Lo hace `HistoryService.turn_history_off`, que confirma. Los docstrings de
     # estas rutas son su descripción en OpenAPI y no cambian (`test_red_de_contratos.py`).
-    return await HistoryService(db).turn_history_off(current_user.id, ip=_client_ip(request))
+    return await HistoryService(db).turn_history_off(current_user.id, ip=client_ip(request))
 
 
 @router.post("/users/me/history/toggle-on", response_model=HistoryToggleOnResponse)
@@ -100,7 +95,7 @@ async def history_toggle_on(
     politica documentada). Solo las sesiones nuevas a partir de
     ahora nacen visibles.
     """
-    return await HistoryService(db).turn_history_on(current_user.id, ip=_client_ip(request))
+    return await HistoryService(db).turn_history_on(current_user.id, ip=client_ip(request))
 
 
 # -----------------------------------------------------------------------
@@ -123,7 +118,7 @@ async def hide_session(
     audit log con eventos fantasma sin cambio de estado.
     """
     try:
-        return await HistoryService(db).hide(session_id, current_user.id, ip=_client_ip(request))
+        return await HistoryService(db).hide(session_id, current_user.id, ip=client_ip(request))
     except ValueError as e:
         _traducir_error_de_sesion(e)
         raise
@@ -139,7 +134,7 @@ async def hard_delete_session(
     """Hard DELETE de una sesion + CASCADE de sus messages. Ejercicio
     individual del derecho de supresion (Ley 1581 art. 8 lit. e)."""
     try:
-        await HistoryService(db).delete_session(session_id, current_user.id, ip=_client_ip(request))
+        await HistoryService(db).delete_session(session_id, current_user.id, ip=client_ip(request))
     except ValueError as e:
         _traducir_error_de_sesion(e)
         raise
@@ -174,4 +169,4 @@ async def hard_delete_all_messages(
     La respuesta lleva `affected_sessions` y `deleted_messages`, y la fila
     `user_messages_hard_delete` de la bitacora, los mismos recuentos en la
     misma transaccion."""
-    return await HistoryService(db).delete_all_sessions(current_user.id, ip=_client_ip(request))
+    return await HistoryService(db).delete_all_sessions(current_user.id, ip=client_ip(request))

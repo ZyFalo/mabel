@@ -8,6 +8,7 @@ from app.middleware.auth import CurrentSession, get_current_session
 from app.middleware.limites_http import demasiadas_recuperaciones, demasiados_cambios_de_contrasena, demasiados_inicios
 from app.repositories.password_reset_repository import PasswordResetRepository
 from app.repositories.user_repository import UserRepository
+from app.routers.client_ip import client_ip
 from app.schemas.auth import (
     ChangePasswordRequest,
     ChangePasswordResponse,
@@ -53,7 +54,7 @@ async def register(
             request.email,
             request.password,
             request.display_name,
-            ip=http_request.client.host if http_request.client else None,
+            ip=client_ip(http_request),
         )
     except ValueError as e:
         if str(e) == "DUPLICATE_EMAIL":
@@ -69,7 +70,7 @@ async def login(
     service: AuthService = Depends(_get_auth_service),
     db: AsyncSession = Depends(get_db),
 ):
-    ip = request.client.host if request.client else None
+    ip = client_ip(request)
     # R-4: 10 fallos por cuenta cada 15 minutos (`app/core/limites.py`). Se
     # comprueba ANTES de mirar la contraseña: con la cuenta frenada no se
     # prueba ninguna más. La clave es el correo ya normalizado, exista la
@@ -167,7 +168,7 @@ async def forgot_password(
     if (segundos := RECUPERACIONES.admitir(request.email)) is not None:
         raise demasiadas_recuperaciones(segundos)
     response, cuenta = await service.forgot_password(request.email)
-    ip = http_request.client.host if http_request.client else None
+    ip = client_ip(http_request)
     if cuenta is not None:
         # Con el rol de la cuenta, que el servicio ya tenía cargada (desde el
         # 2026-10-17). Hasta entonces la fila decía `student` para todos, y la
@@ -222,7 +223,7 @@ async def reset_password(
         action="password_reset_completed",
         target_type="user",
         target_id=cuenta.id,
-        ip=http_request.client.host if http_request.client else None,
+        ip=client_ip(http_request),
     )
     await db.commit()
     # R-4: el aviso de «demasiados intentos» manda a recuperar la contraseña;
@@ -261,7 +262,7 @@ async def change_password(
             action="password_changed",
             target_type="user",
             target_id=current_user.id,
-            ip=http_request.client.host if http_request.client else None,
+            ip=client_ip(http_request),
         )
         await db.commit()
         # El cambio cerró todas las sesiones de la cuenta, también la del token

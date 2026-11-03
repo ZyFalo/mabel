@@ -6,6 +6,7 @@ from app.core.database import get_db
 from app.middleware.auth import get_current_user, require_role
 from app.models.user import User
 from app.repositories.user_repository import UserRepository
+from app.routers.client_ip import client_ip
 from app.schemas.auth import UpdateProfileRequest, UserResponse
 from app.schemas.preferences import DeleteAccountRequest, DeleteAccountResponse, ExportFormatEnum
 from app.services.account_service import AccountService
@@ -36,7 +37,7 @@ async def update_me(
     cohorte y estado los gobierna el panel. Da soporte al derecho de
     rectificación (Ley 1581 art. 8.c), y por eso queda en la bitácora.
     """
-    ip = http_request.client.host if http_request.client else None
+    ip = client_ip(http_request)
     try:
         user = await service.update_profile(current_user.id, body.display_name, ip=ip)
     except ValueError as e:
@@ -92,7 +93,7 @@ async def export_data(
         target_type="user",
         target_id=current_user.id,
         details={"resource": "self", "format": format.value},
-        ip=http_request.client.host if http_request.client else None,
+        ip=client_ip(http_request),
     )
     await db.commit()
     if format == ExportFormatEnum.csv:

@@ -34,6 +34,7 @@ from app.core.database import get_db
 from app.middleware.auth import require_admin, require_admin_or_reviewer
 from app.models.user import User
 from app.repositories.user_repository import UserRepository
+from app.routers.client_ip import client_ip
 from app.schemas.admin import (
     BulkCohortRequest,
     BulkCohortResponse,
@@ -76,12 +77,6 @@ async def _avisar(para: str, correo: tuple[str, str, str], que: str) -> bool:
     enviado = await EmailService().send(to=para, subject=asunto, html=html, text=texto)
     log.info("%s: %s", que, "enviado" if enviado else "no enviado")
     return bool(enviado)
-
-
-def _client_ip(request: Request) -> str | None:
-    if request.client is None:
-        return None
-    return request.client.host
 
 
 @router.get("", response_model=PaginatedResponse[UserAdminListItem])
@@ -154,7 +149,7 @@ async def bulk_user_action(
         action=body.action,
         reason=body.reason,
         admin_id=current_user.id,
-        ip=_client_ip(request),
+        ip=client_ip(request),
     )
     return BulkUserActionResponse(**result)
 
@@ -180,7 +175,7 @@ async def get_admin_user_detail(
         user_id=user_id,
         admin_id=current_user.id,
         actor_role=current_user.role,
-        ip=_client_ip(request),
+        ip=client_ip(request),
     )
     if detail is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Usuario no encontrado")
@@ -205,7 +200,7 @@ async def delete_admin_user(
         await service.delete_user(
             user_id=user_id,
             admin_id=current_user.id,
-            ip=_client_ip(request),
+            ip=client_ip(request),
         )
     except ValueError as e:
         msg = str(e)
@@ -245,7 +240,7 @@ async def disable_admin_user(
             user_id=user_id,
             reason=body.reason,
             admin_id=current_user.id,
-            ip=_client_ip(request),
+            ip=client_ip(request),
         )
     except ValueError as e:
         msg = str(e)
@@ -280,7 +275,7 @@ async def enable_admin_user(
         await service.enable_user(
             user_id=user_id,
             admin_id=current_user.id,
-            ip=_client_ip(request),
+            ip=client_ip(request),
         )
     except ValueError as e:
         msg = str(e)
@@ -324,7 +319,7 @@ async def change_admin_user_role(
             new_role=body.role,
             reason=body.reason,
             admin_id=current_user.id,
-            ip=_client_ip(request),
+            ip=client_ip(request),
         )
     except ValueError as e:
         msg = str(e)
@@ -369,7 +364,7 @@ async def change_admin_user_role(
         user_id=user_id,
         admin_id=current_user.id,
         actor_role=current_user.role,
-        ip=_client_ip(request),
+        ip=client_ip(request),
     )
     if detail is None:
         # Inalcanzable en la práctica: `change_user_role` ya validó que
@@ -408,7 +403,7 @@ async def create_clinical_reviewer(
             display_name=body.display_name,
             reason=body.reason,
             admin_id=current_user.id,
-            ip=_client_ip(request),
+            ip=client_ip(request),
         )
     except ValueError as e:
         if str(e) == "EMAIL_ALREADY_EXISTS":
@@ -456,7 +451,7 @@ async def change_admin_user_email(
             nuevo_email=body.email,
             reason=body.reason,
             admin_id=current_user.id,
-            ip=_client_ip(request),
+            ip=client_ip(request),
         )
     except ValueError as e:
         msg = str(e)
@@ -499,7 +494,7 @@ async def change_admin_user_email(
         user_id=user_id,
         admin_id=current_user.id,
         actor_role=current_user.role,
-        ip=_client_ip(request),
+        ip=client_ip(request),
     )
     if detail is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Usuario no encontrado")
@@ -524,7 +519,7 @@ async def bulk_set_cohort(
         user_ids=body.user_ids,
         cohort=body.cohort,
         admin_id=current_user.id,
-        ip=_client_ip(request),
+        ip=client_ip(request),
     )
     return BulkCohortResponse(**result)
 
@@ -544,7 +539,7 @@ async def set_user_cohort(
             user_id=user_id,
             cohort=body.cohort,
             admin_id=current_user.id,
-            ip=_client_ip(request),
+            ip=client_ip(request),
         )
     except ValueError as e:
         if str(e) == "USER_NOT_FOUND":

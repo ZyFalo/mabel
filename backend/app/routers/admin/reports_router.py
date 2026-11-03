@@ -23,17 +23,12 @@ from app.core.anonimizacion import exigir_clave
 from app.core.database import get_db
 from app.middleware.auth import require_admin
 from app.models.user import User
+from app.routers.client_ip import client_ip
 from app.schemas.admin import PaginatedResponse, ReportAdminItem, ReportStatusUpdate
 from app.schemas.vocabularios import EstadoDeReporte, MotivoDeReporte
 from app.services.admin.reports_service import AdminReportsService
 
 router = APIRouter(prefix="/admin/reports", tags=["admin"])
-
-
-def _client_ip(request: Request) -> str | None:
-    if request.client is None:
-        return None
-    return request.client.host
 
 
 @router.get("", response_model=PaginatedResponse[ReportAdminItem])
@@ -91,7 +86,7 @@ async def export_reports_csv(
             from_date=from_,
             to_date=to,
             admin_id=current_user.id,
-            ip=_client_ip(request),
+            ip=client_ip(request),
         ):
             buf = io.StringIO()
             csv.writer(buf).writerow(row)
@@ -119,7 +114,7 @@ async def patch_admin_report(
             new_status=body.status,
             notes=body.notes,
             admin_id=current_user.id,
-            ip=_client_ip(request),
+            ip=client_ip(request),
         )
     except ValueError as e:
         msg = str(e)
