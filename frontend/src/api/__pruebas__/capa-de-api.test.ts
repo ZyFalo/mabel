@@ -4,7 +4,6 @@ import { describe, it, expect } from 'vitest'
 // cómo están escritos, no lo que exportan.
 import esquema from '../generado/esquema.d.ts?raw'
 import tipos from '../tipos.ts?raw'
-import tiposDelPanel from '../../types/admin.ts?raw'
 import roles from '../../constants/roles.ts?raw'
 import motivos from '../../constants/reportReasons.ts?raw'
 import estados from '../../constants/estadosDeEventos.ts?raw'
@@ -34,9 +33,17 @@ describe('La capa de tipos de la API', () => {
     expect(codigo(tipos)).toMatch(/^import type \{ components \} from '\.\/generado\/esquema'/m)
   })
 
-  it('no quedan tipos de respuesta escritos a mano en types/admin.ts', () => {
-    expect(codigo(tiposDelPanel)).not.toMatch(/\binterface\b/)
-    expect(codigo(tiposDelPanel)).toMatch(/from '\.\.\/api\/tipos'/)
+  it('no quedan tipos de respuesta escritos a mano', () => {
+    // Estos nombres eran copias del contrato (la ficha de la cuenta con dos formas, las
+    // respuestas de un modal…). Si vuelve alguno, vuelve una copia que puede divergir.
+    const declaradas = Object.entries(FUERA_DE_LA_CAPA).flatMap(([ruta, fuente]) =>
+      TIPOS_RETIRADOS.filter((nombre) =>
+        new RegExp(`\\b(?:interface|type)\\s+${nombre}\\b`).test(codigo(fuente)),
+      ).map((nombre) => `${ruta.replace('../../', 'src/')}: ${nombre}`),
+    )
+    expect(declaradas).toEqual([])
+    // `types/admin.ts` se retiró: sus dos tipos son ahora alias de `api/tipos.ts`.
+    expect(Object.keys(FUERA_DE_LA_CAPA)).not.toContain('../../types/admin.ts')
   })
 
   it('los mapas de vocabularios cerrados usan el alias generado', () => {
@@ -75,34 +82,33 @@ const FUERA_DE_LA_CAPA = import.meta.glob(
   { query: '?raw', import: 'default', eager: true },
 ) as Record<string, string>
 
+/** Tipos escritos a mano que se retiraron por duplicar el contrato: no pueden volver a declararse. */
+const TIPOS_RETIRADOS = [
+  'RawUserDetail',
+  'StudentFileDetail',
+  'BulkActionResponse',
+  'RespuestaDelAlta',
+  'ExportData',
+  'ConsentStatusValue',
+]
+
 /** Lo que `api/client` exporta además del cliente: se puede importar desde cualquier sitio. */
 const DE_SESION = new Set(['atenderErrorDeSesion', 'setOnSessionExpired'])
 
 /** Los archivos que todavía importan el cliente. Solo baja; el cambio lo deja vacío. */
 const PENDIENTES: string[] = [
-  'src/components/admin/BulkActionModal.tsx',
-  'src/components/admin/ChangeEmailModal.tsx',
-  'src/components/admin/ChangeRoleModal.tsx',
-  'src/components/admin/CreateReviewerModal.tsx',
-  'src/components/admin/DisableUserModal.tsx',
-  'src/components/admin/EnableUserModal.tsx',
   'src/components/admin/ExportCsvButton.tsx',
   'src/components/admin/SeccionDelModelo.tsx',
-  'src/components/admin/StudentFilePanel.tsx',
-  'src/components/admin/UserDetailDrawer.tsx',
   'src/components/admin/config/ConsentSection.tsx',
   'src/components/admin/config/GuardrailsSection.tsx',
   'src/components/admin/config/HotlinesSection.tsx',
   'src/components/admin/config/SystemStatusSection.tsx',
   'src/components/admin/eventos/ActionsForm.tsx',
   'src/components/admin/metricas/useTabFetch.ts',
-  'src/components/admin/usuario/CohortField.tsx',
-  'src/hooks/useListadoAdmin.ts',
   'src/pages/admin/Config.tsx',
   'src/pages/admin/Dashboard.tsx',
   'src/pages/admin/Metrics.tsx',
   'src/pages/admin/Reports.tsx',
-  'src/pages/admin/Users.tsx',
   'src/stores/adminStore.ts',
 ]
 

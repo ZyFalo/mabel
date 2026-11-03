@@ -80,6 +80,17 @@ export type MensajesBorrados = Esquemas['DeleteHistoryResponse']
 export type ConfiguracionDelSos = Esquemas['SosConfigResponse']
 export type InstitucionPublica = Esquemas['InstitucionPublicaResponse']
 
+// --- El panel: cuentas ---
+
+export type DatosDeAccionEnLote = Esquemas['BulkUserActionRequest']
+export type AccionEnLote = Esquemas['BulkUserActionRequest']['action']
+export type ResultadoDeAccionEnLote = Esquemas['BulkUserActionResponse']
+export type ResultadoDeGrupoEnLote = Esquemas['BulkCohortResponse']
+export type DatosDeAltaDeRevision = Esquemas['CreateClinicalReviewerRequest']
+export type AltaDeRevision = Esquemas['CreateClinicalReviewerResponse']
+/** Los roles que el panel puede dar: el estudiante y la revisión clínica. */
+export type RolAsignable = Esquemas['ChangeUserRoleRequest']['role']
+
 // --- Los eventos del stream del chat (`backend/app/schemas/chat.py`) ---
 
 export type EventoDeFirma = Esquemas['FirmaEvent']

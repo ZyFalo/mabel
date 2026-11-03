@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { UserPlus } from 'lucide-react'
-import apiClient from '../../api/client'
+import { asignarGrupoEnLote, leerGrupos } from '../../api/admin/usuarios'
+import type { ListadoDeUsuarios } from '../../api/tipos'
 import DataTable, { DataTableColumn } from '../../components/admin/DataTable'
 import Pagination from '../../components/admin/Pagination'
 import BannerDeError from '../../components/admin/BannerDeError'
@@ -17,7 +18,6 @@ import { useToastStore } from '../../stores/toastStore'
 import { formatApiError } from '../../utils/apiError'
 import { plural } from '../../utils/plural'
 import { useListadoAdmin, useValorRetrasado } from '../../hooks/useListadoAdmin'
-import type { ListadoDeUsuarios } from '../../types/admin'
 import {
   DEFAULT_FILTERS,
   FiltersState,
@@ -80,8 +80,8 @@ export default function Users() {
   const [cohortsLoaded, setCohortsLoaded] = useState(false)
   const fetchCohorts = useCallback(async () => {
     try {
-      const res = await apiClient.get<string[]>('/admin/users/cohorts')
-      setCohorts(Array.isArray(res.data) ? res.data : [])
+      const grupos = await leerGrupos()
+      setCohorts(Array.isArray(grupos) ? grupos : [])
     } catch {
       setCohorts([])
     } finally {
@@ -194,16 +194,7 @@ export default function Users() {
     if (selectedIds.size === 0 || bulkSubmitting) return
     setBulkSubmitting(true)
     try {
-      const res = await apiClient.patch<{
-        updated: number
-        unchanged: number
-        not_found: string[]
-        skipped_admin: string[]
-      }>('/admin/users/cohort/bulk', {
-        user_ids: Array.from(selectedIds),
-        cohort,
-      })
-      const r = res.data
+      const r = await asignarGrupoEnLote(Array.from(selectedIds), cohort)
       const summary: string[] = []
       if (r.updated > 0)
         summary.push(plural(r.updated, 'cuenta actualizada', 'cuentas actualizadas'))

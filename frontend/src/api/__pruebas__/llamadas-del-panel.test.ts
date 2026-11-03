@@ -1,0 +1,193 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import apiClient from '../client'
+import { leerListado } from '../admin/listados'
+import {
+  aplicarAccionEnLote,
+  asignarGrupoAUsuario,
+  asignarGrupoEnLote,
+  cambiarCorreoDeUsuario,
+  cambiarRolDeUsuario,
+  darDeAltaRevisionClinica,
+  deshabilitarUsuario,
+  habilitarUsuario,
+  leerFichaDeUsuario,
+  leerGrupos,
+} from '../admin/usuarios'
+
+vi.mock('../client', () => ({
+  default: { get: vi.fn(), post: vi.fn(), put: vi.fn(), patch: vi.fn(), delete: vi.fn() },
+}))
+
+/**
+ * Cada función del panel hace exactamente la llamada que hacía la pantalla que ahora la
+ * usa (cambio `contratos-en-las-fronteras`, tareas 9.1 a 9.5): método, ruta, cuerpo y
+ * opciones, con su número de argumentos, y lo que devuelve (los datos de la respuesta, o
+ * nada si nadie los leía). Una ruta que cambia sin querer cae aquí, con el nombre de la
+ * función, y no en la pantalla del panel que la usaba.
+ */
+
+type Metodo = 'get' | 'post' | 'put' | 'patch' | 'delete'
+
+interface Caso {
+  funcion: string
+  llamar: () => Promise<unknown>
+  metodo: Metodo
+  /** Los argumentos de `apiClient[metodo]`, tal cual y en orden. */
+  args: unknown[]
+  /** `true` si la función devuelve `res.data`; `false` si no devuelve nada. */
+  devuelveDatos: boolean
+}
+
+const ID = '11111111-1111-4111-8111-111111111111'
+
+const CASOS: Caso[] = [
+  // admin/listados.ts
+  {
+    funcion: 'leerListado',
+    llamar: () => leerListado('/admin/users', { page: 2, q: 'ana' }),
+    metodo: 'get',
+    args: ['/admin/users', { params: { page: 2, q: 'ana' } }],
+    devuelveDatos: true,
+  },
+  // admin/usuarios.ts
+  {
+    funcion: 'leerGrupos',
+    llamar: () => leerGrupos(),
+    metodo: 'get',
+    args: ['/admin/users/cohorts'],
+    devuelveDatos: true,
+  },
+  {
+    funcion: 'leerFichaDeUsuario',
+    llamar: () => leerFichaDeUsuario(ID),
+    metodo: 'get',
+    args: [`/admin/users/${ID}`],
+    devuelveDatos: true,
+  },
+  {
+    funcion: 'leerFichaDeUsuario (el id de la URL va codificado)',
+    llamar: () => leerFichaDeUsuario('../config'),
+    metodo: 'get',
+    args: ['/admin/users/..%2Fconfig'],
+    devuelveDatos: true,
+  },
+  {
+    funcion: 'deshabilitarUsuario',
+    llamar: () => deshabilitarUsuario(ID, 'Pidió la baja por escrito'),
+    metodo: 'patch',
+    args: [`/admin/users/${ID}/disable`, { reason: 'Pidió la baja por escrito' }],
+    devuelveDatos: false,
+  },
+  {
+    funcion: 'habilitarUsuario',
+    llamar: () => habilitarUsuario(ID),
+    metodo: 'patch',
+    args: [`/admin/users/${ID}/enable`],
+    devuelveDatos: false,
+  },
+  {
+    funcion: 'cambiarRolDeUsuario',
+    llamar: () => cambiarRolDeUsuario(ID, 'clinical_reviewer', 'Entra a bienestar'),
+    metodo: 'patch',
+    args: [`/admin/users/${ID}/role`, { role: 'clinical_reviewer', reason: 'Entra a bienestar' }],
+    devuelveDatos: true,
+  },
+  {
+    funcion: 'cambiarCorreoDeUsuario',
+    llamar: () => cambiarCorreoDeUsuario(ID, 'ana@academia.umb.edu.co', 'Cambió de correo'),
+    metodo: 'patch',
+    args: [
+      `/admin/users/${ID}/email`,
+      { email: 'ana@academia.umb.edu.co', reason: 'Cambió de correo' },
+    ],
+    devuelveDatos: true,
+  },
+  {
+    funcion: 'asignarGrupoAUsuario',
+    llamar: () => asignarGrupoAUsuario(ID, 'piloto-1'),
+    metodo: 'patch',
+    args: [`/admin/users/${ID}/cohort`, { cohort: 'piloto-1' }],
+    devuelveDatos: false,
+  },
+  {
+    funcion: 'asignarGrupoAUsuario sin grupo',
+    llamar: () => asignarGrupoAUsuario(ID, null),
+    metodo: 'patch',
+    args: [`/admin/users/${ID}/cohort`, { cohort: null }],
+    devuelveDatos: false,
+  },
+  {
+    funcion: 'asignarGrupoEnLote',
+    llamar: () => asignarGrupoEnLote([ID, 'otro'], 'piloto-1'),
+    metodo: 'patch',
+    args: ['/admin/users/cohort/bulk', { user_ids: [ID, 'otro'], cohort: 'piloto-1' }],
+    devuelveDatos: true,
+  },
+  {
+    funcion: 'aplicarAccionEnLote al deshabilitar lleva el motivo',
+    llamar: () => aplicarAccionEnLote([ID], 'disable', 'Baja solicitada por la persona'),
+    metodo: 'post',
+    args: [
+      '/admin/users/bulk-action',
+      { user_ids: [ID], action: 'disable', reason: 'Baja solicitada por la persona' },
+    ],
+    devuelveDatos: true,
+  },
+  {
+    funcion: 'aplicarAccionEnLote al reactivar no lleva motivo',
+    llamar: () => aplicarAccionEnLote([ID], 'enable', 'se ignora'),
+    metodo: 'post',
+    args: ['/admin/users/bulk-action', { user_ids: [ID], action: 'enable' }],
+    devuelveDatos: true,
+  },
+  {
+    funcion: 'aplicarAccionEnLote al eliminar no lleva motivo',
+    llamar: () => aplicarAccionEnLote([ID], 'delete', 'se ignora'),
+    metodo: 'post',
+    args: ['/admin/users/bulk-action', { user_ids: [ID], action: 'delete' }],
+    devuelveDatos: true,
+  },
+  {
+    funcion: 'darDeAltaRevisionClinica',
+    llamar: () =>
+      darDeAltaRevisionClinica({
+        email: 'revisora@umb.edu.co',
+        display_name: 'Marta Ríos',
+        reason: 'Nueva revisora de bienestar',
+      }),
+    metodo: 'post',
+    args: [
+      '/admin/users/clinical-reviewers',
+      {
+        email: 'revisora@umb.edu.co',
+        display_name: 'Marta Ríos',
+        reason: 'Nueva revisora de bienestar',
+      },
+    ],
+    devuelveDatos: true,
+  },
+]
+
+describe('Las llamadas del panel, una por función', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it.each(CASOS)('$funcion hace la llamada de siempre', async (caso) => {
+    const datos = { marca: caso.funcion }
+    vi.mocked(apiClient[caso.metodo]).mockResolvedValue({ data: datos })
+
+    const devuelto = await caso.llamar()
+
+    expect(apiClient[caso.metodo]).toHaveBeenCalledTimes(1)
+    expect(apiClient[caso.metodo]).toHaveBeenCalledWith(...caso.args)
+    // Los datos de la respuesta, o nada: una función cuya respuesta nadie lee no la toca.
+    expect(devuelto).toEqual(caso.devuelveDatos ? datos : undefined)
+  })
+
+  it('un error de la petición llega a quien llama, sin capturar', async () => {
+    const fallo = Object.assign(new Error('409'), { response: { status: 409 } })
+    vi.mocked(apiClient.patch).mockRejectedValue(fallo)
+    await expect(deshabilitarUsuario(ID, 'Motivo de al menos diez')).rejects.toBe(fallo)
+  })
+})

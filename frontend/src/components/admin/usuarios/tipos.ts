@@ -1,13 +1,12 @@
-import type { UsuarioEnListado } from '../../../types/admin'
+import type { EstadoDeConsentimiento, UsuarioEnListado } from '../../../api/tipos'
 
 export type StatusFilter = 'todos' | 'active' | 'disabled'
 
-export type ConsentFilter = 'todos' | 'ok' | 'no_consent' | 'revoked' | 'new_version_required'
+export type ConsentFilter = 'todos' | EstadoDeConsentimiento
 
-// El tipo de la fila vive en `types/admin.ts`, copiado del backend una sola
-// vez. La versión que había aquí declaraba `display_name` anulable cuando el
-// backend lo emite NO anulable, y eso obligaba a comprobaciones que nunca se
-// cumplen.
+// El tipo de la fila es el del contrato (`api/tipos.ts`). Antes se copiaba a mano,
+// y una copia declaraba `display_name` anulable cuando el backend lo emite NO
+// anulable, lo que obligaba a comprobaciones que nunca se cumplen.
 export type UserAdminListItem = UsuarioEnListado
 
 export interface FiltersState {

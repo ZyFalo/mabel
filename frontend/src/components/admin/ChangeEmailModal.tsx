@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { Mail, X } from 'lucide-react'
-import apiClient from '../../api/client'
+import { cambiarCorreoDeUsuario } from '../../api/admin/usuarios'
 import { useToastStore } from '../../stores/toastStore'
 import { useDialogoModal } from '../../hooks/useDialogoModal'
 // Tipo, no valor: `import type` se borra al compilar, así que este módulo
 // no arrastra en tiempo de ejecución al panel que lo renderiza.
-import type { RawUserDetail } from './UserDetailDrawer'
+import type { FichaDeUsuario } from '../../api/tipos'
 import { formatApiError } from '../../utils/apiError'
 import { useCorreoInstitucional } from '../../hooks/useCorreoInstitucional'
 
@@ -53,7 +53,7 @@ interface ChangeEmailModalProps {
   currentEmailMasked: string
   onClose: () => void
   /** Recibe la ficha ya actualizada que devuelve el endpoint. */
-  onChanged: (detail: RawUserDetail) => void
+  onChanged: (detail: FichaDeUsuario) => void
 }
 
 const MIN_REASON_LENGTH = 10
@@ -103,15 +103,12 @@ export default function ChangeEmailModal({
     setSubmitting(true)
     setError(null)
     try {
-      const res = await apiClient.patch<RawUserDetail>(`/admin/users/${userId}/email`, {
-        email: email.trim(),
-        reason: reason.trim(),
-      })
+      const ficha = await cambiarCorreoDeUsuario(userId, email.trim(), reason.trim())
       addToast({
         type: 'success',
         message: 'Correo actualizado. Se avisó a las dos direcciones.',
       })
-      onChanged(res.data)
+      onChanged(ficha)
       onClose()
     } catch (err: unknown) {
       // `formatApiError`: el `detail` de un 422 es un array de objetos y

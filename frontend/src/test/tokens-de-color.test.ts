@@ -141,6 +141,7 @@ const FUENTES = import.meta.glob(
     '../**/*.{ts,tsx,js,jsx,css}',
     '!../pages/admin/**',
     '!../components/admin/**',
+    '!../api/admin/**',
     '!../**/__pruebas__/**',
     '!../**/*.test.{ts,tsx}',
     '!../test/**',

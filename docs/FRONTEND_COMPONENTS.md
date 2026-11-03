@@ -451,8 +451,8 @@ El hueco donde iría una gráfica sin datos. Diez usos en Métricas. `altura` no
 ##### `components/admin/AvisoDeDesplazamiento.tsx`
 «Hay más columnas a la derecha», dentro de `DataTable`. A 768 px Usuarios esconde 349 px y Bitácora 113: se alcanzan desplazando, pero nada lo decía. **Sin `aria-live`**: quien usa un lector navega la tabla por celdas y el `<caption>` y los `scope` ya le dicen qué columnas hay.
 
-##### `utils/formatoDeFechas.ts` · `utils/plural.ts` · `types/admin.ts`
-Formateo de fechas (`fechaYHora`, `fechaYHoraConSegundos`, `fechaCorta`, `soloFecha`, desde el 2026-09-26 `fechaDelEstudiante`, y desde el 2026-10-13 `diaSinHora` y `fechaConLoQueHaya`), concordancia de número, y los tipos compartidos. `diaSinHora` pinta un día que ya llega sin hora («2026-10-13» → «13/10/2026») **sin pasar por `Date`**: `new Date('2026-10-13')` es la medianoche de UTC, y en Bogotá eso es todavía el día 12. Lo usan la cola de eventos y el Resumen para el administrador, que recibe el día de un evento y no su hora. Los tres declaran en su cabecera qué copias siguen vivas. `fechaDelEstudiante` es la única que usa el lado del estudiante: día, mes abreviado, año y hora, el formato de siempre de la ficha de una conversación terminada (`SessionDetail`), que tenía su propia copia sin guarda y pintaba «Sesión del Invalid Date» ante una fecha que no se pudiera interpretar (C-3a). Ahora pinta «—», y la duración también, en vez de «NaN h NaN min». Test: `src/pages/__pruebas__/vistas-de-sesion.test.tsx`.
+##### `utils/formatoDeFechas.ts` · `utils/plural.ts`
+Formateo de fechas (`fechaYHora`, `fechaYHoraConSegundos`, `fechaCorta`, `soloFecha`, desde el 2026-09-26 `fechaDelEstudiante`, y desde el 2026-10-13 `diaSinHora` y `fechaConLoQueHaya`), concordancia de número. Los tipos de las respuestas del panel ya no viven en `types/admin.ts` (se retiró el 2026-11-03): son los alias de `api/tipos.ts`. `diaSinHora` pinta un día que ya llega sin hora («2026-10-13» → «13/10/2026») **sin pasar por `Date`**: `new Date('2026-10-13')` es la medianoche de UTC, y en Bogotá eso es todavía el día 12. Lo usan la cola de eventos y el Resumen para el administrador, que recibe el día de un evento y no su hora. Los tres declaran en su cabecera qué copias siguen vivas. `fechaDelEstudiante` es la única que usa el lado del estudiante: día, mes abreviado, año y hora, el formato de siempre de la ficha de una conversación terminada (`SessionDetail`), que tenía su propia copia sin guarda y pintaba «Sesión del Invalid Date» ante una fecha que no se pudiera interpretar (C-3a). Ahora pinta «—», y la duración también, en vez de «NaN h NaN min». Test: `src/pages/__pruebas__/vistas-de-sesion.test.tsx`.
 
 ##### `utils/versionDeLaApp.ts`
 La versión de la app como la enseña el panel —la fila «Versión de la app» de Configuración y el pie del menú—: «1.0.0 · d0beb8f». La versión sale de `package.json`, que `vite.config.js` (y `vitest.config.ts`, para las pruebas) inyecta como `__APP_VERSION__` (decisión 26, 2026-10-17); el hash corto, del commit que el `Dockerfile` pasa al build como `VITE_APP_VERSION` (`hashDeLaCompilacion`), o «compilación local» sin hash (tarea 7.4 de `limpieza-previa`, 2026-09-27; antes, siempre «0.1.0»). Pruebas: `utils/__pruebas__/version-de-la-app.test.ts` (también que `__APP_VERSION__` es la de `package.json`), `pages/admin/__pruebas__/version-en-configuracion.test.tsx` y `components/admin/__pruebas__/barra-lateral.test.tsx`; en el backend, `tests/test_version_de_la_app.py` ata `package.json` a `APP_VERSION`.
@@ -629,21 +629,12 @@ interface BulkActionUser {
   disabled_at: string | null
 }
 
-interface BulkActionResponse {
-  action: 'disable' | 'enable' | 'delete'
-  applied: number
-  skipped_admin: string[]
-  skipped_already_state: string[]
-  skipped_must_disable_first: string[]
-  not_found: string[]
-}
-
 interface BulkActionModalProps {
   open: boolean
-  action: 'disable' | 'enable' | 'delete'
+  action: AccionEnLote                       // 'disable' | 'enable' | 'delete', del contrato
   selected: BulkActionUser[]
   onClose: () => void
-  onApplied: (response: BulkActionResponse) => void
+  onApplied: (response: ResultadoDeAccionEnLote) => void   // BulkUserActionResponse, del contrato
 }
 ```
 
@@ -715,11 +706,11 @@ interface ChangeRoleModalProps {
   userLabel: string        // nombre o email enmascarado
   currentRole: string      // decide si concede o retira
   onClose: () => void
-  onChanged: (detail: RawUserDetail) => void
+  onChanged: (detail: FichaDeUsuario) => void
 }
 ```
 
-Importa `RawUserDetail` de `UserDetailDrawer` con `import type` — se borra al compilar, así que no arrastra en tiempo de ejecución al panel que lo renderiza. Convertirlo en un import normal **sí** crearía un ciclo.
+`FichaDeUsuario` es el alias de `api/tipos.ts` de la ficha del contrato (`UserAdminDetail`). Hasta el 2026-11-03 se llamaba `RawUserDetail`, se escribía a mano en `UserDetailDrawer` y el modal la importaba de allí con `import type` para no crear un ciclo; con el tipo en `api/`, ya no hay nada que esquivar, y la ficha de solo lectura de revisión clínica (`StudentFilePanel`) usa el mismo tipo en vez de su propia copia.
 
 Al conceder, un recuadro avisa de que el rol solo se le da a una cuenta que ya existe, y remite a «Dar de alta a revisión clínica» para quien no la tiene (2026-10-17). Antes decía que había que pedir que se abriera el dominio del correo antes de que la persona se registrara. Desde ese día el servidor le avisa por correo a la cuenta de cada cambio.
 
@@ -1616,7 +1607,7 @@ El cliente ya no escribe a mano la forma de lo que responde el servidor: la toma
 
 **Qué rompe `tsc` desde ahora.** Un campo que el servidor renombra o quita, donde se use con su tipo generado. Un rol nuevo sin etiqueta (`ROLE_LABEL` y `ROLE_LABEL_COMPACT` llevan `satisfies Record<RolDeActor, string>`), sin casa (`ROLE_HOME`) o sin reconocer al hidratar la sesión (`ROLES_RECONOCIDOS` en `authStore`). Un motivo de reporte nuevo sin etiqueta (`satisfies Record<MotivoDeReporte, string>`). Un estado de evento nuevo sin nombre ni tono (`EstadoDeEvento` es el alias generado). Los mapas siguen indexándose con cualquier texto, porque lo que llega de una fila antigua o de un servidor más nuevo cae en su función de respaldo (`formatRole`, `nombreDelEstado`…).
 
-Pruebas: `api/__pruebas__/eventos-del-chat.test.ts` (lee el casete del servidor, `backend/tests/datos/sobre_del_chat.json`, y cada evento sale con la forma que le da el discriminador del servidor; más los cierres con riesgo, los parciales y lo que se ignora) y `api/__pruebas__/capa-de-api.test.ts` (lo generado son solo tipos; `types/admin.ts` ya no declara interfaces; los mapas usan los alias generados).
+Pruebas: `api/__pruebas__/eventos-del-chat.test.ts` (lee el casete del servidor, `backend/tests/datos/sobre_del_chat.json`, y cada evento sale con la forma que le da el discriminador del servidor; más los cierres con riesgo, los parciales y lo que se ignora) y `api/__pruebas__/capa-de-api.test.ts` (lo generado son solo tipos; no vuelve a declararse ningún tipo de respuesta de los retirados; los mapas usan los alias generados; nadie fuera de `api/` importa el cliente) y `api/__pruebas__/llamadas-del-estudiante.test.ts` y `llamadas-del-panel.test.ts` (método, ruta, cuerpo, opciones y retorno de cada función).
 
 ## Las llamadas a la API, por dominio (`api/*.ts`; cambio `contratos-en-las-fronteras`, 2026-11-03)
 
@@ -1634,10 +1625,12 @@ Una página, un componente, un almacén o un hook **no escriben rutas ni importa
 | `sos.ts` | las líneas de ayuda y el registro de que se mostró el panel |
 | `salud.ts` | `/llm/health`, para el chip del chat |
 | `institucion.ts` | `GET /system-config/institution`, pública |
+| `admin/listados.ts` | `leerListado<T>(ruta, parámetros)`: el `GET` paginado de los cuatro listados del panel, que lee `useListadoAdmin` (conserva su firma: cada página le pasa su ruta y el tipo generado de su listado) |
+| `admin/usuarios.ts` | los grupos, la ficha de una cuenta, deshabilitar, reactivar, cambiar el rol, el correo y el grupo, el grupo en lote, las acciones en lote y el alta de revisión clínica |
 
 Lo único que se importa de `api/client` fuera de `api/` son sus dos funciones de sesión, `atenderErrorDeSesion` (la usa `chatStore`, cuyo `fetch` del stream no pasa por axios) y `setOnSessionExpired` (la usa `App`). `api/__pruebas__/capa-de-api.test.ts` recorre el código y falla, nombrando el archivo, si otro importa el cliente; la lista de los que todavía lo hacen solo puede bajar.
 
-**Qué falta, a propósito.** El lado del panel (`api/admin/*.ts`) y la regla `no-restricted-imports` de ESLint; mientras tanto, `PENDIENTES` en esa prueba nombra los archivos del panel que aún llaman con `apiClient` (tareas 9.1 a 10.1 de `openspec/changes/contratos-en-las-fronteras/tasks.md`).
+**Qué falta, a propósito.** Del panel, los reportes, los eventos de seguridad, las métricas, la configuración y la bitácora (`api/admin/*.ts`), y la regla `no-restricted-imports` de ESLint; mientras tanto, `PENDIENTES` en esa prueba nombra los archivos que aún llaman con `apiClient` (tareas 9.3 a 10.1 de `openspec/changes/contratos-en-las-fronteras/tasks.md`).
 
 ## Diagrama de dependencias (alto nivel)
 

@@ -5,7 +5,7 @@ import CohortField from './CohortField'
 import { siNo } from './siNo'
 import Section from './Section'
 import Row from './Row'
-import type { RawUserDetail } from '../UserDetailDrawer'
+import type { FichaDeUsuario } from '../../../api/tipos'
 
 // Viven en `utils/formatoDeFechas` desde el 2026-10-17 (⑬): eran copias.
 const formatDateTime = fechaYHora
@@ -24,7 +24,7 @@ export default function FichaDeLaCuenta({
   isStaffAccount,
   handleChanged,
 }: {
-  detail: RawUserDetail
+  detail: FichaDeUsuario
   isDisabled: boolean
   isStaffAccount: boolean
   handleChanged: () => void

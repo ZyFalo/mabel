@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { AlertTriangle, X } from 'lucide-react'
-import apiClient from '../../api/client'
+import { deshabilitarUsuario } from '../../api/admin/usuarios'
 import { useToastStore } from '../../stores/toastStore'
 import { useDialogoModal } from '../../hooks/useDialogoModal'
 import { formatApiError } from '../../utils/apiError'
@@ -59,7 +59,7 @@ export default function DisableUserModal({
     setSubmitting(true)
     setError(null)
     try {
-      await apiClient.patch(`/admin/users/${userId}/disable`, { reason: trimmed })
+      await deshabilitarUsuario(userId, trimmed)
       addToast({
         type: 'success',
         message: 'Cuenta deshabilitada correctamente.',

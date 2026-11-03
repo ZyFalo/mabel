@@ -3,7 +3,7 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import UserDetailDrawer from '../UserDetailDrawer'
-import type { RawUserDetail } from '../UserDetailDrawer'
+import type { FichaDeUsuario } from '../../../api/tipos'
 
 /**
  * Cada botón del cajón abre SU modal.
@@ -26,16 +26,17 @@ import type { RawUserDetail } from '../UserDetailDrawer'
  * del de rol.
  */
 
-const FICHA: RawUserDetail = {
+const FICHA: FichaDeUsuario = {
   id: '11111111-1111-4111-8111-111111111111',
   email_masked: 'w***@academia.umb.edu.co',
+  email: null,
   display_name: 'William Peña',
   role: 'student',
   cohort: null,
   created_at: '2026-05-23T10:00:00Z',
   disabled_at: null,
   disabled_reason: null,
-  consent_status: 'active',
+  consent_status: 'ok',
   consent_version: '3.1',
   consent_scope: 'investigacion',
   consent_accepted_at: '2026-05-23T10:05:00Z',
@@ -45,6 +46,10 @@ const FICHA: RawUserDetail = {
   last_session_at: '2026-09-18T15:00:00Z',
   total_reports_filed: 0,
   total_safety_events: 0,
+  save_history: null,
+  tts_enabled: null,
+  asr_enabled: null,
+  notifications_email: null,
 }
 
 vi.mock('../../../api/client', () => ({

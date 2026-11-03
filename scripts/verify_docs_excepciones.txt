@@ -16,6 +16,8 @@
 # Cambio `ci-completo`, decisión 13 de su diseño.
 
 # --- Archivos retirados, citados a propósito para decir que se retiraron -------
+docs/AUDITORIA_CODIGO_2026-09-24.md | types/admin.ts | Archivo retirado el 2026-11-03 (cambio `contratos-en-las-fronteras`); la auditoría es el registro de lo que se halló el 2026-09-24 y lo cita como era.
+docs/FRONTEND_COMPONENTS.md | types/admin.ts | Archivo retirado el 2026-11-03; la sección de utilidades dice que sus tipos son ahora alias de `api/tipos.ts`.
 docs/ADMIN_PANEL.md | frontend/src/pages/admin/EmpathyRatings.tsx | Página retirada el 2026-09-13; la sección 7 de este documento dice qué se retiró.
 docs/ADMIN_PANEL.md | backend/app/routers/admin/empathy_ratings_router.py | Router retirado el 2026-09-13; la sección 7 de este documento dice qué se retiró.
 docs/ADMIN_PANEL.md | frontend/src/pages/admin/StudyImports.tsx | Página retirada el 2026-10-18 (decisión 63); la sección 8.bis de este documento dice qué se retiró.

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import apiClient from '../../../api/client'
+import { asignarGrupoAUsuario } from '../../../api/admin/usuarios'
 import { useToastStore } from '../../../stores/toastStore'
 import { formatApiError } from '../../../utils/apiError'
 import ActionButton from './ActionButton'
@@ -31,7 +31,7 @@ export default function CohortField({
   async function submit(cohort: string | null, okMessage: string, errorMessage: string) {
     setSaving(true)
     try {
-      await apiClient.patch(`/admin/users/${userId}/cohort`, { cohort })
+      await asignarGrupoAUsuario(userId, cohort)
       addToast({ type: 'success', message: okMessage })
       onSaved()
     } catch (err: unknown) {

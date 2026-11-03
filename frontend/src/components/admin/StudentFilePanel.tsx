@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import apiClient from '../../api/client'
+import { leerFichaDeUsuario } from '../../api/admin/usuarios'
+import type { FichaDeUsuario } from '../../api/tipos'
 import { useDialogoModal } from '../../hooks/useDialogoModal'
 import { useToastStore } from '../../stores/toastStore'
 import Scrollable from '../ui/Scrollable'
@@ -28,27 +29,6 @@ import { fechaYHora, soloFecha } from '../../utils/formatoDeFechas'
  * el panel quedaría cortado por el borde de la fila.
  */
 
-interface StudentFileDetail {
-  id: string
-  email_masked: string
-  /**
-   * Correo real. El backend solo lo rellena para el rol de revisión
-   * clínica; para cualquier otro llega en `null` y se cae al enmascarado.
-   */
-  email?: string | null
-  display_name: string | null
-  cohort: string | null
-  created_at: string
-  disabled_at: string | null
-  disabled_reason: string | null
-  total_sessions: number
-  last_session_at: string | null
-  // `null` para quien no ve la identidad (R-2, 2026-09-21): el servidor ni
-  // siquiera emite la consulta. No es `number` con cero por defecto — un
-  // cero afirmaría «no tiene ninguno», que es justo lo que no se sabe.
-  total_safety_events: number | null
-}
-
 interface StudentFilePanelProps {
   /** `null` cierra el panel; un id lo abre y dispara la consulta. */
   userId: string | null
@@ -62,7 +42,7 @@ const formatDate = soloFecha
 
 export default function StudentFilePanel({ userId, onClose }: StudentFilePanelProps) {
   const addToast = useToastStore((s) => s.addToast)
-  const [data, setData] = useState<StudentFileDetail | null>(null)
+  const [data, setData] = useState<FichaDeUsuario | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -88,11 +68,10 @@ export default function StudentFilePanel({ userId, onClose }: StudentFilePanelPr
     let cancelled = false
     setLoading(true)
     setError(null)
-    apiClient
-      .get<StudentFileDetail>(`/admin/users/${encodeURIComponent(userId)}`)
-      .then((res) => {
+    leerFichaDeUsuario(userId)
+      .then((ficha) => {
         if (cancelled) return
-        setData(res.data ?? null)
+        setData(ficha ?? null)
       })
       .catch((err) => {
         if (cancelled) return

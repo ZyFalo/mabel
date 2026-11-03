@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { X } from 'lucide-react'
-import apiClient from '../../api/client'
+import { leerFichaDeUsuario } from '../../api/admin/usuarios'
+import type { FichaDeUsuario } from '../../api/tipos'
 import { useDialogoModal } from '../../hooks/useDialogoModal'
 import { useToastStore } from '../../stores/toastStore'
 import Scrollable from '../ui/Scrollable'
@@ -40,48 +41,6 @@ import ActionButton from './usuario/ActionButton'
  * «Deshabilitar cuenta» entre «Cambiar correo» y «Cerrar».
  */
 
-/**
- * Ficha que devuelve `GET /admin/users/:id` — y también la respuesta de
- * `PATCH /admin/users/:id/role`, que la reutiliza. Se exporta para que
- * `ChangeRoleModal` tipe lo que entrega sin una segunda definición de lo
- * que es la ficha de un usuario.
- */
-export interface RawUserDetail {
-  id: string
-  email_masked: string
-  display_name: string | null
-  role: string
-  cohort: string | null
-  created_at: string
-  disabled_at: string | null
-  disabled_reason: string | null
-  consent_status?: string | null
-  consent_version?: string | null
-  consent_scope?: string | null
-  consent_accepted_at?: string | null
-  consent_revoked_at?: string | null
-  total_sessions: number
-  total_messages: number
-  last_session_at: string | null
-  total_reports_filed: number
-  /**
-   * `null` para todo rol que no sea `clinical_reviewer`: el recuento de
-   * eventos de riesgo no viaja junto al nombre completo (D-29). Cuando
-   * llega nulo la fila NO se pinta —ni como «0» ni como «—»—, porque las
-   * dos cosas se leen como un dato medido y aquí no hay ninguno.
-   */
-  total_safety_events: number | null
-  save_history?: boolean | null
-  /**
-   * Lo que el chat lee de `accessibility` (DEF-03, 2026-10-17): con la voz
-   * general encendida, la lectura en voz alta y el micrófono. `null` cuando
-   * la persona no tiene preferencias guardadas: la fila dice «Sin datos», no
-   * «No». Hasta entonces se deducía de una voz elegida que ya no se elige.
-   */
-  tts_enabled?: boolean | null
-  asr_enabled?: boolean | null
-}
-
 interface UserDetailDrawerProps {
   userId: string | null
   onClose: () => void
@@ -98,7 +57,7 @@ export default function UserDetailDrawer({
   onUserChanged,
 }: UserDetailDrawerProps) {
   const addToast = useToastStore((s) => s.addToast)
-  const [data, setData] = useState<RawUserDetail | null>(null)
+  const [data, setData] = useState<FichaDeUsuario | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   // Se incrementa para volver a pedir el detalle tras una acción, sin
@@ -142,14 +101,13 @@ export default function UserDetailDrawer({
     let cancelled = false
     setLoading(true)
     setError(null)
-    apiClient
-      // `userId` llega del parámetro `?user=` de la URL, que cualquiera
-      // puede teclear: se codifica para que no pueda salirse del segmento
-      // de ruta y apuntar la petición a otro endpoint.
-      .get<RawUserDetail>(`/admin/users/${encodeURIComponent(userId)}`)
-      .then((res) => {
+    // `userId` llega del parámetro `?user=` de la URL, que cualquiera puede teclear:
+    // `leerFichaDeUsuario` lo codifica para que no pueda salirse del segmento de ruta y
+    // apuntar la petición a otro endpoint.
+    leerFichaDeUsuario(userId)
+      .then((ficha) => {
         if (cancelled) return
-        setData(res.data ?? null)
+        setData(ficha ?? null)
       })
       .catch((err) => {
         if (cancelled) return
@@ -206,7 +164,7 @@ export default function UserDetailDrawer({
   // El endpoint de rol devuelve la ficha ya actualizada: se pinta tal cual
   // en vez de volver a pedirla. Un GET extra escribiría otra fila
   // `view_user` en la bitácora por una consulta que nadie hizo.
-  function handleRoleChanged(updated: RawUserDetail) {
+  function handleRoleChanged(updated: FichaDeUsuario) {
     setData(updated)
     onUserChanged?.()
   }

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, CheckCircle2, Trash2, X } from 'lucide-react'
-import apiClient from '../../api/client'
+import { aplicarAccionEnLote } from '../../api/admin/usuarios'
+import type { AccionEnLote, ResultadoDeAccionEnLote } from '../../api/tipos'
 import Scrollable from '../ui/Scrollable'
 import { useDialogoModal } from '../../hooks/useDialogoModal'
 import { formatRole, isStaffRole } from '../../constants/roles'
@@ -37,21 +38,12 @@ export interface BulkActionUser {
   disabled_at: string | null
 }
 
-interface BulkActionResponse {
-  action: 'disable' | 'enable' | 'delete'
-  applied: number
-  skipped_admin: string[]
-  skipped_already_state: string[]
-  skipped_must_disable_first: string[]
-  not_found: string[]
-}
-
 interface BulkActionModalProps {
   open: boolean
-  action: 'disable' | 'enable' | 'delete'
+  action: AccionEnLote
   selected: BulkActionUser[]
   onClose: () => void
-  onApplied: (response: BulkActionResponse) => void
+  onApplied: (response: ResultadoDeAccionEnLote) => void
 }
 
 const CONFIRM_WORD = 'CONFIRMAR'
@@ -202,18 +194,12 @@ export default function BulkActionModal({
       // authoritatively. Sending only `eligible` would hide server-side
       // discrepancies (e.g. a row that flipped state between fetch and
       // submit).
-      const payload: {
-        user_ids: string[]
-        action: BulkActionModalProps['action']
-        reason?: string
-      } = {
-        user_ids: selected.map((u) => u.id),
+      const respuesta = await aplicarAccionEnLote(
+        selected.map((u) => u.id),
         action,
-      }
-      if (action === 'disable') payload.reason = trimmedReason
-
-      const res = await apiClient.post<BulkActionResponse>('/admin/users/bulk-action', payload)
-      onApplied(res.data)
+        trimmedReason,
+      )
+      onApplied(respuesta)
       onClose()
     } catch (err: unknown) {
       // `formatApiError` en lugar de `detail` en crudo: este texto se pinta

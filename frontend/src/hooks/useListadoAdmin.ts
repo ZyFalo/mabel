@@ -32,7 +32,7 @@
  *    esto debe mirar `error` ANTES que `datos`.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import apiClient from '../api/client'
+import { leerListado } from '../api/admin/listados'
 import { formatApiError } from '../utils/apiError'
 
 export interface ListadoAdmin<T> {
@@ -122,9 +122,9 @@ export function useListadoAdmin<T>({
       if (!silencioso) setCargando(true)
       setError(null)
       try {
-        const res = await apiClient.get<T>(ruta, { params: construirParametros() })
+        const listado = await leerListado<T>(ruta, construirParametros())
         if (miGeneracion !== generacionRef.current || !montadoRef.current) return
-        setDatos(res.data)
+        setDatos(listado)
       } catch (err: unknown) {
         if (miGeneracion !== generacionRef.current || !montadoRef.current) return
         // `formatApiError` y no el `detail` en crudo. Las cuatro páginas
