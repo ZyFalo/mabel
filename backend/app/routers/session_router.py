@@ -49,6 +49,7 @@ from app.services.chat_service import ChatService, SaludoFallido
 from app.services.guardrails_service import GuardrailsService
 from app.services.llm import get_llm_provider
 from app.services.session_rating_service import SessionRatingService
+from app.services.session_service import SessionService
 
 router = APIRouter(prefix="/sessions", tags=["sessions"])
 
@@ -219,11 +220,25 @@ async def _get_chat_service(db=Depends(get_db)) -> ChatService:
     )
 
 
+async def _get_session_service(db=Depends(get_db)) -> SessionService:
+    """El ciclo de vida de la conversación, sin el proveedor del modelo (ARQ2-03b, cambio `archivos-grandes`).
+
+    Crear, listar, leer, cambiar y listar los mensajes nunca llaman al modelo. Hasta
+    el 2026-11-03 usaban `_get_chat_service`, que lee `system_config` y construye el
+    cliente del adaptador en cada petición.
+    """
+    return SessionService(
+        session_repo=SessionRepository(db),
+        message_repo=MessageRepository(db),
+        preference_repo=PreferenceRepository(db),
+    )
+
+
 @router.post("", status_code=status.HTTP_201_CREATED, response_model=CreateSessionResponse)
 async def create_session(
     body: CreateSessionRequest | None = None,
     current_user: User = Depends(require_consent),
-    service: ChatService = Depends(_get_chat_service),
+    service: SessionService = Depends(_get_session_service),
 ):
     # Lazy session creation (2026-05-23): el body puede traer
     # `checkin_payload`. Si viene, la sesión nace con el check-in
@@ -255,7 +270,7 @@ async def create_session(
 @router.get("", response_model=list[SessionResponse])
 async def list_sessions(
     current_user: User = Depends(require_consent),
-    service: ChatService = Depends(_get_chat_service),
+    service: SessionService = Depends(_get_session_service),
 ):
     return await service.list_sessions(current_user.id)
 
@@ -264,7 +279,7 @@ async def list_sessions(
 async def get_session(
     session_id: uuid.UUID,
     current_user: User = Depends(require_consent),
-    service: ChatService = Depends(_get_chat_service),
+    service: SessionService = Depends(_get_session_service),
 ):
     try:
         session = await service.get_session(session_id, current_user.id)
@@ -279,7 +294,7 @@ async def update_session(
     session_id: uuid.UUID,
     body: UpdateSessionCheckin | UpdateSessionEnd | UpdateSessionTitle,
     current_user: User = Depends(require_consent),
-    service: ChatService = Depends(_get_chat_service),
+    service: SessionService = Depends(_get_session_service),
 ):
     # La unión discrimina por los campos de cada forma, que no se solapan:
     # `action` literal para terminar, `topic_hint` para renombrar y
@@ -479,7 +494,7 @@ async def send_message(
 async def list_messages(
     session_id: uuid.UUID,
     current_user: User = Depends(require_consent),
-    service: ChatService = Depends(_get_chat_service),
+    service: SessionService = Depends(_get_session_service),
 ):
     try:
         return await service.list_messages(session_id, current_user.id)

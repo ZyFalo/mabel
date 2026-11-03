@@ -44,7 +44,7 @@ def _sesion(checkin: dict | None) -> SimpleNamespace:
 
 
 class ServicioQueAnota:
-    """Doble de `ChatService`: anota los check-in que le llegan a guardar."""
+    """Doble de `SessionService` (el ciclo de vida, desde ARQ2-03b): anota los check-in que le llegan a guardar."""
 
     def __init__(self) -> None:
         self.creadas: list[dict | None] = []
@@ -63,7 +63,7 @@ def cliente(servicio: ServicioQueAnota) -> httpx.AsyncClient:
     app = FastAPI()
     app.include_router(session_router.router, prefix="/api/v1")
     app.dependency_overrides[require_consent] = lambda: make_user()
-    app.dependency_overrides[session_router._get_chat_service] = lambda: servicio
+    app.dependency_overrides[session_router._get_session_service] = lambda: servicio
     return httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
 
 

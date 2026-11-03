@@ -329,3 +329,41 @@ async def test_las_operaciones_propias_pasan(llamadas):
     assert abierta.checkin_payload["mood"] == 7
     assert abierta.meta["checkin_original"] == {"mood": 3}
     assert abierta.ended_at is not None
+
+
+# Las rutas del ciclo de vida, que nunca llaman al modelo (ARQ2-03b). Hasta el 2026-11-03
+# `session_router._get_chat_service` construía el proveedor también para ellas: una
+# consulta a `system_config` y un cliente del adaptador por petición, para nada.
+RUTAS_SIN_MODELO = [
+    ("crear", "POST", "/api/v1/sessions", None),
+    ("listar", "GET", "/api/v1/sessions", None),
+    ("leer", "GET", "/api/v1/sessions/{id}", None),
+    ("cambiar", "PATCH", "/api/v1/sessions/{id}", {"topic_hint": "Mía"}),
+    ("listar mensajes", "GET", "/api/v1/sessions/{id}/messages", None),
+]
+
+
+@pytest.mark.parametrize(("nombre", "metodo", "ruta", "cuerpo"), RUTAS_SIN_MODELO, ids=[r[0] for r in RUTAS_SIN_MODELO])
+async def test_las_rutas_sin_modelo_no_construyen_el_proveedor(llamadas, nombre, metodo, ruta, cuerpo):
+    propia = conversacion(ESTUDIANTE)
+    base = BaseDeConversaciones([propia])
+    async with cliente(base) as c:
+        respuesta = await _pedir(c, metodo, ruta.format(id=propia.id), cuerpo)
+
+    assert respuesta.status_code in (200, 201), f"{nombre}: {respuesta.status_code} {respuesta.text}"
+    assert llamadas.motores == 0, f"{nombre}: la ruta construyó el proveedor del modelo ({llamadas.motores} veces)"
+
+
+async def test_el_saludo_y_el_envio_construyen_el_proveedor(llamadas):
+    """El control de la de arriba: las dos rutas que sí llaman al modelo lo construyen, una vez por petición."""
+    propia = conversacion(ESTUDIANTE, checkin={"mood": 4})
+    base = BaseDeConversaciones([propia])
+    async with cliente(base) as c:
+        saludo = await c.post(f"/api/v1/sessions/{propia.id}/greeting")
+        tras_el_saludo = llamadas.motores
+        envio = await c.post(f"/api/v1/sessions/{propia.id}/messages", json={"content": "hola"})
+
+    assert saludo.status_code == 200, saludo.text
+    assert envio.status_code == 200, envio.text
+    assert (tras_el_saludo, llamadas.motores) == (1, 2)
+    assert len(llamadas.llm.calls) == 2, "el saludo y el envío llaman al modelo una vez cada uno"

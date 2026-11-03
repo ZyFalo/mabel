@@ -112,6 +112,9 @@ def _cliente(texto: str) -> httpx.AsyncClient:
         app.include_router(router, prefix="/api/v1")
     app.dependency_overrides[require_consent] = lambda: make_user("student")
     app.dependency_overrides[session_router._get_chat_service] = lambda: servicio
+    # Leer, cambiar y listar los mensajes de una conversación no llaman al modelo: dependen del
+    # `SessionService`, sin proveedor (ARQ2-03b, cambio `archivos-grandes`).
+    app.dependency_overrides[session_router._get_session_service] = lambda: servicio
     app.dependency_overrides[session_router._get_rating_service] = lambda: servicio
     app.dependency_overrides[report_router._get_report_service] = lambda: servicio
     # Sin `raise_app_exceptions=False` el cliente re-lanzaría el error que revienta dentro de la app
