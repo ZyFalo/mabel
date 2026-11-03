@@ -67,9 +67,7 @@ class TestListaDeRolesProtegidos:
         `admin`. Aquí la fuente es el CHECK de la propia tabla, así que un
         rol nuevo rompe esta prueba el día que se declare.
         """
-        check = next(
-            c for c in User.__table__.constraints if getattr(c, "name", None) == "chk_users_role"
-        )
+        check = next(c for c in User.__table__.constraints if getattr(c, "name", None) == "chk_users_role")
         roles_en_bd = set(re.findall(r"'([a-z_]+)'", str(check.sqltext)))
 
         assert roles_en_bd == {"student"} | set(_STAFF_ROLES)
@@ -392,9 +390,7 @@ class TestCambioDeRol:
         servicio, db = _servicio([otro_admin])
 
         with pytest.raises(ValueError, match="CANNOT_CHANGE_ADMIN_ROLE"):
-            await servicio.change_user_role(
-                otro_admin.id, "student", MOTIVO, ID_DEL_ADMIN_QUE_ACTUA
-            )
+            await servicio.change_user_role(otro_admin.id, "student", MOTIVO, ID_DEL_ADMIN_QUE_ACTUA)
 
         assert otro_admin.role == "admin"
         assert db.commit_count == 0
@@ -408,20 +404,14 @@ class TestCambioDeRol:
         servicio, _ = _servicio([yo_mismo])
 
         with pytest.raises(ValueError, match="CANNOT_CHANGE_OWN_ROLE"):
-            await servicio.change_user_role(
-                yo_mismo.id, "clinical_reviewer", MOTIVO, admin_id=yo_mismo.id
-            )
+            await servicio.change_user_role(yo_mismo.id, "clinical_reviewer", MOTIVO, admin_id=yo_mismo.id)
 
     async def test_una_cuenta_deshabilitada_no_se_promueve(self):
-        estudiante = make_user(
-            role="student", disabled_at=datetime.now(UTC), disabled_reason="pendiente de revisión"
-        )
+        estudiante = make_user(role="student", disabled_at=datetime.now(UTC), disabled_reason="pendiente de revisión")
         servicio, _ = _servicio([estudiante])
 
         with pytest.raises(ValueError, match="USER_DISABLED"):
-            await servicio.change_user_role(
-                estudiante.id, "clinical_reviewer", MOTIVO, ID_DEL_ADMIN_QUE_ACTUA
-            )
+            await servicio.change_user_role(estudiante.id, "clinical_reviewer", MOTIVO, ID_DEL_ADMIN_QUE_ACTUA)
 
         assert estudiante.role == "student"
 
@@ -430,9 +420,7 @@ class TestCambioDeRol:
         servicio, db = _servicio([revisor])
 
         with pytest.raises(ValueError, match="ROLE_UNCHANGED"):
-            await servicio.change_user_role(
-                revisor.id, "clinical_reviewer", MOTIVO, ID_DEL_ADMIN_QUE_ACTUA
-            )
+            await servicio.change_user_role(revisor.id, "clinical_reviewer", MOTIVO, ID_DEL_ADMIN_QUE_ACTUA)
 
         assert db.audit_rows == []
 
@@ -443,9 +431,7 @@ class TestCambioDeRol:
         estudiante = make_user(role="student")
         servicio, db = _servicio([estudiante])
 
-        await servicio.change_user_role(
-            estudiante.id, "clinical_reviewer", MOTIVO, ID_DEL_ADMIN_QUE_ACTUA
-        )
+        await servicio.change_user_role(estudiante.id, "clinical_reviewer", MOTIVO, ID_DEL_ADMIN_QUE_ACTUA)
         assert db.audit_actions == ["grant_clinical_reviewer"]
         assert estudiante.role == "clinical_reviewer"
 

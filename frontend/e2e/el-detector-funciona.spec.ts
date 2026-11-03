@@ -63,7 +63,9 @@ test('NO marca lo que está entero fuera de pantalla (un cajón cerrado)', async
  * porque una cabecera con el chip de estado tapando el botón SOS pasó en
  * verde.
  */
-test('encuentra el solapamiento aunque haya un cajón cerrado fuera de pantalla', async ({ page }) => {
+test('encuentra el solapamiento aunque haya un cajón cerrado fuera de pantalla', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 375, height: 600 })
   await page.setContent(`
     <body style="margin:0">
@@ -87,7 +89,10 @@ test('encuentra el solapamiento aunque haya un diálogo oculto en el árbol', as
       <button style="position:absolute;left:60px;top:30px;width:120px;height:44px">Dos</button>
     </body>
   `)
-  expect((await buscarSolapamientos(page)).length, 'un diálogo oculto dejó ciego al detector').toBeGreaterThan(0)
+  expect(
+    (await buscarSolapamientos(page)).length,
+    'un diálogo oculto dejó ciego al detector',
+  ).toBeGreaterThan(0)
 })
 
 test('con un diálogo abierto de verdad, lo que queda detrás no cuenta', async ({ page }) => {

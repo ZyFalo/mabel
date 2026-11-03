@@ -160,9 +160,7 @@ class AuthService:
             raise ValueError("DUPLICATE_EMAIL")
 
         hashed = await asyncio.to_thread(self.hash_password, password)
-        user = await self.user_repo.create(
-            email=email, hashed_password=hashed, display_name=display_name
-        )
+        user = await self.user_repo.create(email=email, hashed_password=hashed, display_name=display_name)
         await audit_log_action(
             self.user_repo.db,
             actor_id=user.id,
@@ -179,9 +177,7 @@ class AuthService:
         await self.user_repo.db.refresh(user)
         return UserResponse.model_validate(user)
 
-    async def login(
-        self, email: str, password: str, remember_me: bool = False
-    ) -> LoginResponse:
+    async def login(self, email: str, password: str, remember_me: bool = False) -> LoginResponse:
         user = await self.user_repo.get_by_email(email)
 
         if not user or user.deleted_at is not None:
@@ -199,9 +195,7 @@ class AuthService:
             user=UserResponse.model_validate(user),
         )
 
-    async def forgot_password(
-        self, email: str
-    ) -> tuple[ForgotPasswordResponse, User | None]:
+    async def forgot_password(self, email: str) -> tuple[ForgotPasswordResponse, User | None]:
         """Return (anti-enumeration response, the account or None).
 
         The account is returned ONLY so the caller can write an audit log
@@ -220,18 +214,14 @@ class AuthService:
         # present learns the email belongs to a real (disabled) account.
         if user is None or user.deleted_at is not None or user.disabled_at is not None:
             return (
-                ForgotPasswordResponse(
-                    message="Si el email está registrado, recibirás instrucciones"
-                ),
+                ForgotPasswordResponse(message="Si el email está registrado, recibirás instrucciones"),
                 None,
             )
 
         raw_token, token_hash = nuevo_token_de_contrasena()
         expires_at = datetime.now(UTC) + timedelta(hours=RESET_TOKEN_EXPIRY_HOURS)
 
-        await self.password_reset_repo.create(
-            user_id=user.id, token_hash=token_hash, expires_at=expires_at
-        )
+        await self.password_reset_repo.create(user_id=user.id, token_hash=token_hash, expires_at=expires_at)
 
         # SEGURIDAD: el enlace NO viaja en la response. Antes sí, para
         # acelerar el dev local, pero en producción eso significa que

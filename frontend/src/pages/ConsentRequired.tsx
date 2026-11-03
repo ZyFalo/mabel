@@ -68,8 +68,7 @@ export default function ConsentRequired() {
         'Hemos actualizado el consentimiento informado. Revísalo para continuar usando Mabel.',
     },
   }
-  const hero =
-    heroByStatus[data?.status || 'no_consent'] || heroByStatus.no_consent
+  const hero = heroByStatus[data?.status || 'no_consent'] || heroByStatus.no_consent
 
   return (
     <AuthShell
@@ -317,7 +316,9 @@ export default function ConsentRequired() {
                 }}
               >
                 Nueva versión:{' '}
-                <span style={{ fontWeight: 600, color: 'var(--mabel-600)' }}>{data.new_version}</span>
+                <span style={{ fontWeight: 600, color: 'var(--mabel-600)' }}>
+                  {data.new_version}
+                </span>
               </p>
             )}
             <div

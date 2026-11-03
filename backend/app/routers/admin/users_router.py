@@ -85,8 +85,7 @@ def _client_ip(request: Request) -> str | None:
 async def list_admin_users(
     q: str | None = Query(default=None),
     status_filter: Literal["active", "disabled"] | None = Query(default=None, alias="status"),
-    consent_status: Literal["ok", "no_consent", "revoked", "new_version_required"]
-    | None = Query(default=None),
+    consent_status: Literal["ok", "no_consent", "revoked", "new_version_required"] | None = Query(default=None),
     created_from: date | None = Query(default=None),
     created_to: date | None = Query(default=None),
     cohort: str | None = Query(default=None),
@@ -126,12 +125,7 @@ async def list_distinct_cohorts(
     path-resolution order matches the literal segment first instead of
     treating "cohorts" as a uuid (which would 422).
     """
-    stmt = (
-        select(User.cohort)
-        .where(User.cohort.is_not(None))
-        .distinct()
-        .order_by(User.cohort)
-    )
+    stmt = select(User.cohort).where(User.cohort.is_not(None)).distinct().order_by(User.cohort)
     result = await db.execute(stmt)
     return [c for (c,) in result.all() if c]
 
@@ -187,9 +181,7 @@ async def get_admin_user_detail(
         ip=_client_ip(request),
     )
     if detail is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Usuario no encontrado"
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Usuario no encontrado")
     return detail
 
 
@@ -216,9 +208,7 @@ async def delete_admin_user(
     except ValueError as e:
         msg = str(e)
         if msg == "USER_NOT_FOUND":
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND, detail="Usuario no encontrado"
-            )
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Usuario no encontrado")
         if msg == "CANNOT_DELETE_ADMIN":
             # El código conserva el nombre por compatibilidad, pero desde
             # fase 3 cubre también al revisor clínico (ver `_STAFF_ROLES`).
@@ -258,9 +248,7 @@ async def disable_admin_user(
     except ValueError as e:
         msg = str(e)
         if msg == "USER_NOT_FOUND":
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND, detail="Usuario no encontrado"
-            )
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Usuario no encontrado")
         if msg == "CANNOT_DISABLE_ADMIN":
             # Ver la nota equivalente en el endpoint de eliminación.
             raise HTTPException(
@@ -295,9 +283,7 @@ async def enable_admin_user(
     except ValueError as e:
         msg = str(e)
         if msg == "USER_NOT_FOUND":
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND, detail="Usuario no encontrado"
-            )
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Usuario no encontrado")
         if msg == "ALREADY_ENABLED":
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
@@ -341,9 +327,7 @@ async def change_admin_user_role(
     except ValueError as e:
         msg = str(e)
         if msg == "USER_NOT_FOUND":
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND, detail="Usuario no encontrado"
-            )
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Usuario no encontrado")
         if msg == "CANNOT_CHANGE_OWN_ROLE":
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
@@ -389,9 +373,7 @@ async def change_admin_user_role(
         # Inalcanzable en la práctica: `change_user_role` ya validó que
         # existe y acaba de hacer commit. Se trata igual que un 404 en vez
         # de devolver `null` contra un `response_model` que no lo admite.
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Usuario no encontrado"
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Usuario no encontrado")
     return detail
 
 
@@ -477,9 +459,7 @@ async def change_admin_user_email(
     except ValueError as e:
         msg = str(e)
         if msg == "USER_NOT_FOUND":
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND, detail="Usuario no encontrado"
-            )
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Usuario no encontrado")
         if msg == "CANNOT_CHANGE_EMAIL_ON_STAFF":
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
@@ -520,9 +500,7 @@ async def change_admin_user_email(
         ip=_client_ip(request),
     )
     if detail is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Usuario no encontrado"
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Usuario no encontrado")
     return detail
 
 
@@ -568,9 +546,7 @@ async def set_user_cohort(
         )
     except ValueError as e:
         if str(e) == "USER_NOT_FOUND":
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND, detail="Usuario no encontrado"
-            )
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Usuario no encontrado")
         if str(e) == "CANNOT_SET_COHORT_ON_STAFF":
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,

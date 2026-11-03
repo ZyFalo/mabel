@@ -33,7 +33,9 @@ test.describe('Cajón de navegación en móvil', () => {
     await page.setViewportSize({ width: 375, height: 812 })
     await entrarComoEstudiante(page, CORREO, CLAVE)
     await page.goto('/home')
-    await expect(page.getByRole('button', { name: /crisis sos/i }).first()).toBeVisible({ timeout: 15000 })
+    await expect(page.getByRole('button', { name: /crisis sos/i }).first()).toBeVisible({
+      timeout: 15000,
+    })
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
   })
 
@@ -47,6 +49,9 @@ test.describe('Cajón de navegación en móvil', () => {
     // Nombre exacto: «Abrir menú de cuenta» también empieza igual.
     await page.getByRole('button', { name: 'Abrir menú', exact: true }).click()
     await expect(page.locator(CAJON)).toBeVisible()
-    expect(await tabularYContarDentro(page, 5), 'el cajón abierto no recibe el foco').toBeGreaterThan(0)
+    expect(
+      await tabularYContarDentro(page, 5),
+      'el cajón abierto no recibe el foco',
+    ).toBeGreaterThan(0)
   })
 })

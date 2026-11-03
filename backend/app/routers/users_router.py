@@ -41,9 +41,7 @@ async def update_me(
         user = await service.update_profile(current_user.id, body.display_name, ip=ip)
     except ValueError as e:
         if str(e) == "USER_NOT_FOUND":
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND, detail="Usuario no encontrado"
-            )
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Usuario no encontrado")
         raise
     return UserResponse.model_validate(user)
 

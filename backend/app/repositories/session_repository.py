@@ -19,9 +19,7 @@ class SessionRepository:
         await self.db.refresh(session)
         return session
 
-    async def get_by_id(
-        self, session_id: uuid.UUID, include_hidden: bool = False
-    ) -> Session | None:
+    async def get_by_id(self, session_id: uuid.UUID, include_hidden: bool = False) -> Session | None:
         """Carga una sesion por id.
 
         Por defecto (include_hidden=False) excluye sesiones ocultas:

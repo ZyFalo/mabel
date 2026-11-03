@@ -192,9 +192,7 @@ async def hard_delete_session(
     individual del derecho de supresion (Ley 1581 art. 8 lit. e)."""
     history = HistoryService(db)
     try:
-        deleted_messages = await history.hard_delete_session(
-            session_id, current_user.id
-        )
+        deleted_messages = await history.hard_delete_session(session_id, current_user.id)
     except ValueError as e:
         msg = str(e)
         if msg == "SESSION_NOT_FOUND":

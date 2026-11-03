@@ -87,9 +87,7 @@ class HistoryService:
     # Acciones individuales por sesion (menu 3-puntos del sidebar)
     # --------------------------------------------------------------
 
-    async def hide_session(
-        self, session_id: uuid.UUID, user_id: uuid.UUID
-    ) -> tuple[SessionModel, bool]:
+    async def hide_session(self, session_id: uuid.UUID, user_id: uuid.UUID) -> tuple[SessionModel, bool]:
         """Marca una sesion como oculta (soft-hide). El contenido
         permanece intacto. Una sesion ya oculta retorna sin cambios
         (idempotente para no fallar en doble-click).
@@ -108,9 +106,7 @@ class HistoryService:
         await self.db.refresh(session)
         return session, True
 
-    async def hard_delete_session(
-        self, session_id: uuid.UUID, user_id: uuid.UUID
-    ) -> int:
+    async def hard_delete_session(self, session_id: uuid.UUID, user_id: uuid.UUID) -> int:
         """Hard DELETE de una sesion individual. CASCADE elimina sus
         messages. Devuelve el numero de messages eliminados (para
         audit log details).
@@ -119,9 +115,7 @@ class HistoryService:
         # Contamos messages antes del DELETE para incluirlos en audit.
         from app.models.message import Message
 
-        count_result = await self.db.execute(
-            select(Message.id).where(Message.session_id == session.id)
-        )
+        count_result = await self.db.execute(select(Message.id).where(Message.session_id == session.id))
         messages_count = len(count_result.scalars().all())
         await self.db.delete(session)
         await self.db.flush()
@@ -152,9 +146,7 @@ class HistoryService:
             # Hard delete real: cuenta primero para audit, luego DELETE.
             from app.models.message import Message
 
-            sessions_q = select(SessionModel.id).where(
-                SessionModel.user_id == user_id
-            )
+            sessions_q = select(SessionModel.id).where(SessionModel.user_id == user_id)
             session_ids = (await self.db.execute(sessions_q)).scalars().all()
             if not session_ids:
                 return {
@@ -166,14 +158,10 @@ class HistoryService:
             from sqlalchemy import func
 
             msg_count_result = await self.db.execute(
-                select(func.count(Message.id)).where(
-                    Message.session_id.in_(session_ids)
-                )
+                select(func.count(Message.id)).where(Message.session_id.in_(session_ids))
             )
             msg_count = int(msg_count_result.scalar() or 0)
-            await self.db.execute(
-                delete(SessionModel).where(SessionModel.user_id == user_id)
-            )
+            await self.db.execute(delete(SessionModel).where(SessionModel.user_id == user_id))
             await self.db.flush()
             return {
                 "behavior": "hard_delete",
@@ -217,9 +205,7 @@ class HistoryService:
 
         from app.models.message import Message
 
-        sessions_q = select(SessionModel.id).where(
-            SessionModel.user_id == user_id
-        )
+        sessions_q = select(SessionModel.id).where(SessionModel.user_id == user_id)
         session_ids = (await self.db.execute(sessions_q)).scalars().all()
         if not session_ids:
             return {"affected_sessions": 0, "deleted_messages": 0}
@@ -228,9 +214,7 @@ class HistoryService:
             select(func.count(Message.id)).where(Message.session_id.in_(session_ids))
         )
         msg_count = int(msg_count_result.scalar() or 0)
-        await self.db.execute(
-            delete(SessionModel).where(SessionModel.user_id == user_id)
-        )
+        await self.db.execute(delete(SessionModel).where(SessionModel.user_id == user_id))
         await self.db.flush()
         return {
             "affected_sessions": len(session_ids),
@@ -241,9 +225,7 @@ class HistoryService:
     # Internos
     # --------------------------------------------------------------
 
-    async def _get_owned_session(
-        self, session_id: uuid.UUID, user_id: uuid.UUID
-    ) -> SessionModel:
+    async def _get_owned_session(self, session_id: uuid.UUID, user_id: uuid.UUID) -> SessionModel:
         """Carga la sesion (incluyendo ocultas) y valida propiedad.
 
         `include_hidden=True` aqui es CRITICO: para hide/delete una
@@ -254,9 +236,7 @@ class HistoryService:
         """
         # NOTA: usamos query directa para no acoplarnos al
         # SessionRepository que filtra por hidden por defecto.
-        result = await self.db.execute(
-            select(SessionModel).where(SessionModel.id == session_id)
-        )
+        result = await self.db.execute(select(SessionModel).where(SessionModel.id == session_id))
         session = result.scalar_one_or_none()
         if session is None:
             raise ValueError("SESSION_NOT_FOUND")

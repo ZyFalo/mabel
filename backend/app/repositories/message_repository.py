@@ -37,9 +37,7 @@ class MessageRepository:
         el hilo entero para medirlo crecería con cada mensaje.
         """
         result = await self.db.execute(
-            select(func.count())
-            .select_from(Message)
-            .where(Message.session_id == session_id, Message.role == "user")
+            select(func.count()).select_from(Message).where(Message.session_id == session_id, Message.role == "user")
         )
         return int(result.scalar_one() or 0)
 
@@ -49,10 +47,7 @@ class MessageRepository:
 
     async def get_recent_context(self, session_id: uuid.UUID, limit: int) -> list[Message]:
         result = await self.db.execute(
-            select(Message)
-            .where(Message.session_id == session_id)
-            .order_by(Message.created_at.desc())
-            .limit(limit)
+            select(Message).where(Message.session_id == session_id).order_by(Message.created_at.desc()).limit(limit)
         )
         messages = list(result.scalars().all())
         messages.reverse()  # chronological order

@@ -262,7 +262,8 @@ def recuperacion_de_contrasena(
   <strong class="t-fuerte" style="color:{TINTA_600};">&iquest;No fuiste t&uacute;?</strong> No tienes que hacer nada. Tu contrase&ntilde;a actual sigue funcionando y nadie puede cambiarla sin abrir este enlace.
 </p>"""
 
-    texto = f"""{saludo}:
+    texto = (
+        f"""{saludo}:
 
 Recibimos una solicitud para cambiar la contraseña de tu cuenta en Mabel.
 
@@ -273,7 +274,9 @@ El enlace caduca en {caduca_en_horas} hora. Después tendrás que pedir uno
 nuevo desde la pantalla de inicio de sesión.
 
 ¿No fuiste tú? No tienes que hacer nada. Tu contraseña actual sigue
-funcionando y nadie puede cambiarla sin abrir ese enlace.""" + _PIE_EN_TEXTO
+funcionando y nadie puede cambiarla sin abrir ese enlace."""
+        + _PIE_EN_TEXTO
+    )
 
     return asunto, _envoltorio(preheader=preheader, titulo=asunto, cuerpo=cuerpo), texto
 
@@ -515,9 +518,12 @@ def alta_de_revision_clinica(*, nombre: str | None, enlace: str, caduca_en_horas
 
 <p class="t-tenue" style="margin:0; font-family:{_SANS}; font-size:13px; line-height:1.6; color:{TINTA_500};">{_html(si_no)}</p>"""
 
-    texto = "\n\n".join(
-        [entrada, f"Abre esta dirección para elegirla:\n{enlace}", _LO_QUE_VE_REVISION_CLINICA, caducidad, si_no]
-    ) + _PIE_EN_TEXTO
+    texto = (
+        "\n\n".join(
+            [entrada, f"Abre esta dirección para elegirla:\n{enlace}", _LO_QUE_VE_REVISION_CLINICA, caducidad, si_no]
+        )
+        + _PIE_EN_TEXTO
+    )
     return asunto, _envoltorio(preheader=preheader, titulo=asunto, cuerpo=cuerpo), texto
 
 

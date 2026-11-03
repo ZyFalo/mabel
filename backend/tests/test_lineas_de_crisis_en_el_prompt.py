@@ -262,8 +262,7 @@ class TestMotorGenerico:
 
         turno = primer_turno_del_usuario(h)
         assert "Check-in que el estudiante reportó" in turno, (
-            "el check-in no llegó al modelo con el motor genérico: "
-            f"{turno!r}"
+            f"el check-in no llegó al modelo con el motor genérico: {turno!r}"
         )
         assert "Estado de animo: 3/10" in turno
         # Y el mensaje del estudiante sigue al final, intacto.

@@ -1,5 +1,14 @@
 import { test, expect } from './fixtures'
-import { TAMANOS, entrarComoEstudiante, crearSesion, buscarSolapamientos, buscarDesbordes, respuestaDelSaludo, CLAVE, CORREO } from './apoyo'
+import {
+  TAMANOS,
+  entrarComoEstudiante,
+  crearSesion,
+  buscarSolapamientos,
+  buscarDesbordes,
+  respuestaDelSaludo,
+  CLAVE,
+  CORREO,
+} from './apoyo'
 
 /**
  * Que nada tape a nada, en los anchos en los que se va a usar.
@@ -23,10 +32,15 @@ test.describe('Sin solapamientos en móvil', () => {
       await page.waitForTimeout(600)
 
       const solapes = await buscarSolapamientos(page)
-      expect(solapes, `se pisan:\n${solapes.map((s) => `  «${s.a}» × «${s.b}» (${s.area}px²)`).join('\n')}`).toEqual([])
+      expect(
+        solapes,
+        `se pisan:\n${solapes.map((s) => `  «${s.a}» × «${s.b}» (${s.area}px²)`).join('\n')}`,
+      ).toEqual([])
 
       const desbordes = await buscarDesbordes(page)
-      expect(desbordes, `se salen de la pantalla:\n${JSON.stringify(desbordes, null, 2)}`).toEqual([])
+      expect(desbordes, `se salen de la pantalla:\n${JSON.stringify(desbordes, null, 2)}`).toEqual(
+        [],
+      )
     })
   }
 })
@@ -54,12 +68,16 @@ test.describe('Chat y voz sin solapamientos', () => {
       await page.waitForTimeout(1200)
       // Si la vista desvía a otra ruta, lo que sigue mediría otra pantalla y
       // pasaría en verde sin haber mirado esta.
-      expect(page.url(), 'la vista desvió a otra ruta: no se está midiendo la pantalla indicada').toContain(
-        `/session/${sesionId}/chat`,
-      )
+      expect(
+        page.url(),
+        'la vista desvió a otra ruta: no se está midiendo la pantalla indicada',
+      ).toContain(`/session/${sesionId}/chat`)
 
       const solapes = await buscarSolapamientos(page)
-      expect(solapes, `se pisan:\n${solapes.map((s) => `  «${s.a}» × «${s.b}» (${s.area}px²)`).join('\n')}`).toEqual([])
+      expect(
+        solapes,
+        `se pisan:\n${solapes.map((s) => `  «${s.a}» × «${s.b}» (${s.area}px²)`).join('\n')}`,
+      ).toEqual([])
 
       const desbordes = await buscarDesbordes(page)
       expect(desbordes, `se salen:\n${JSON.stringify(desbordes, null, 2)}`).toEqual([])
@@ -79,12 +97,16 @@ test.describe('Chat y voz sin solapamientos', () => {
       await page.waitForTimeout(1200)
       // Si la vista desvía a otra ruta, lo que sigue mediría otra pantalla y
       // pasaría en verde sin haber mirado esta.
-      expect(page.url(), 'la vista desvió a otra ruta: no se está midiendo la pantalla indicada').toContain(
-        `/session/${sesionId}/voice`,
-      )
+      expect(
+        page.url(),
+        'la vista desvió a otra ruta: no se está midiendo la pantalla indicada',
+      ).toContain(`/session/${sesionId}/voice`)
 
       const solapes = await buscarSolapamientos(page)
-      expect(solapes, `se pisan:\n${solapes.map((s) => `  «${s.a}» × «${s.b}» (${s.area}px²)`).join('\n')}`).toEqual([])
+      expect(
+        solapes,
+        `se pisan:\n${solapes.map((s) => `  «${s.a}» × «${s.b}» (${s.area}px²)`).join('\n')}`,
+      ).toEqual([])
 
       const desbordes = await buscarDesbordes(page)
       expect(desbordes, `se salen:\n${JSON.stringify(desbordes, null, 2)}`).toEqual([])

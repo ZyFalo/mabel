@@ -55,9 +55,7 @@ class ConsentService:
         if existing:
             raise ValueError("DUPLICATE_CONSENT")
 
-        consent = await self.consent_repo.create(
-            user_id=user_id, consent_version_id=consent_version_id, scope=scope
-        )
+        consent = await self.consent_repo.create(user_id=user_id, consent_version_id=consent_version_id, scope=scope)
         await audit_log_action(
             self.db,
             actor_id=user_id,
@@ -86,9 +84,7 @@ class ConsentService:
         if not active_version:
             raise ValueError("NO_ACTIVE_VERSION")
 
-        existing = await self.consent_repo.get_by_user_and_version(
-            user_id, active_version.id
-        )
+        existing = await self.consent_repo.get_by_user_and_version(user_id, active_version.id)
         if not existing:
             raise ValueError("NO_CONSENT_FOR_VERSION")
 
@@ -139,9 +135,7 @@ class ConsentService:
         if action == "revoke":
             if existing.revoked_at is not None:
                 raise ValueError("ALREADY_REVOKED")
-            consent = await self.consent_repo.update(
-                existing, revoked_at=datetime.now(UTC)
-            )
+            consent = await self.consent_repo.update(existing, revoked_at=datetime.now(UTC))
             await self._audit_consent_change(
                 user_id=user_id,
                 consent_id=consent.id,

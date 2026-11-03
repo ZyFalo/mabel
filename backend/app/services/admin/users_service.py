@@ -116,9 +116,7 @@ class AdminUsersService:
     # ----- internal helpers -------------------------------------------------
 
     async def _get_active_version(self) -> ConsentVersion | None:
-        result = await self.db.execute(
-            select(ConsentVersion).where(ConsentVersion.status == "active")
-        )
+        result = await self.db.execute(select(ConsentVersion).where(ConsentVersion.status == "active"))
         return result.scalar_one_or_none()
 
     def _derive_consent_status(
@@ -163,9 +161,7 @@ class AdminUsersService:
         )
         return {c.user_id: c for c in result.scalars().all()}
 
-    async def _get_session_stats(
-        self, user_id: uuid.UUID
-    ) -> tuple[int, datetime | None]:
+    async def _get_session_stats(self, user_id: uuid.UUID) -> tuple[int, datetime | None]:
         result = await self.db.execute(
             select(
                 func.count(SessionModel.id),
@@ -175,9 +171,7 @@ class AdminUsersService:
         row = result.one()
         return int(row[0] or 0), row[1]
 
-    async def _get_sessions_stats(
-        self, user_ids: Sequence[uuid.UUID]
-    ) -> dict[uuid.UUID, tuple[int, datetime | None]]:
+    async def _get_sessions_stats(self, user_ids: Sequence[uuid.UUID]) -> dict[uuid.UUID, tuple[int, datetime | None]]:
         """Cuántas conversaciones tiene cada usuario y cuándo empezó la última, en UNA consulta.
 
         La ficha de un usuario sigue con `_get_session_stats`; esta es la del
@@ -264,9 +258,7 @@ class AdminUsersService:
             users: Sequence[User] = users_result.scalars().all()
             # Solo los de la página; sin nadie no hay a quién preguntarle.
             latest_by_user = (
-                await self._get_latest_consents(Consent.user_id.in_([u.id for u in users]))
-                if users
-                else {}
+                await self._get_latest_consents(Consent.user_id.in_([u.id for u in users])) if users else {}
             )
         else:
             # Fetch all matching users, derive status, then paginate in Python.
@@ -281,16 +273,11 @@ class AdminUsersService:
 
             # El último consentimiento de todos ellos, en una consulta, con los
             # mismos filtros como subconsulta.
-            latest_by_user = (
-                await self._get_latest_consents(Consent.user_id.in_(users_filter))
-                if all_users
-                else {}
-            )
+            latest_by_user = await self._get_latest_consents(Consent.user_id.in_(users_filter)) if all_users else {}
             filtered: list[User] = [
                 u
                 for u in all_users
-                if self._derive_consent_status(latest_by_user.get(u.id), active_version_id)
-                == consent_status
+                if self._derive_consent_status(latest_by_user.get(u.id), active_version_id) == consent_status
             ]
 
             total = len(filtered)
@@ -299,9 +286,7 @@ class AdminUsersService:
             users = filtered[start:end]
 
         # Las conversaciones de la página, en una consulta.
-        stats_by_user = (
-            await self._get_sessions_stats([u.id for u in users]) if users else {}
-        )
+        stats_by_user = await self._get_sessions_stats([u.id for u in users]) if users else {}
 
         items: list[UserAdminListItem] = []
         for u in users:
@@ -357,18 +342,14 @@ class AdminUsersService:
         consent_version_label: str | None = None
         if latest_consent is not None:
             version_result = await self.db.execute(
-                select(ConsentVersion).where(
-                    ConsentVersion.id == latest_consent.consent_version_id
-                )
+                select(ConsentVersion).where(ConsentVersion.id == latest_consent.consent_version_id)
             )
             version = version_result.scalar_one_or_none()
             if version is not None:
                 consent_version_label = version.version
 
         # Preferences
-        pref_result = await self.db.execute(
-            select(Preference).where(Preference.user_id == user.id)
-        )
+        pref_result = await self.db.execute(select(Preference).where(Preference.user_id == user.id))
         pref = pref_result.scalar_one_or_none()
 
         save_history: bool | None = None
@@ -392,9 +373,7 @@ class AdminUsersService:
 
         # Reports filed by this user.
         reports_count_result = await self.db.execute(
-            select(func.count(MessageReport.id)).where(
-                MessageReport.reporter_id == user.id
-            )
+            select(func.count(MessageReport.id)).where(MessageReport.reporter_id == user.id)
         )
         total_reports_filed = int(reports_count_result.scalar_one() or 0)
 
@@ -524,9 +503,7 @@ class AdminUsersService:
         if (user.email or "").lower() == nuevo:
             raise ValueError("EMAIL_UNCHANGED")
 
-        ocupado = await self.db.execute(
-            select(User).where(func.lower(User.email) == nuevo, User.id != user_id)
-        )
+        ocupado = await self.db.execute(select(User).where(func.lower(User.email) == nuevo, User.id != user_id))
         if ocupado.scalar_one_or_none() is not None:
             raise ValueError("EMAIL_ALREADY_EXISTS")
 
@@ -692,11 +669,7 @@ class AdminUsersService:
         # lo que hay que poder buscar es "quién recibió acceso a identidades
         # y por qué", y un filtro por acción debe responderlo sin leer el
         # `details` de cada fila.
-        action = (
-            "grant_clinical_reviewer"
-            if new_role == "clinical_reviewer"
-            else "revoke_clinical_reviewer"
-        )
+        action = "grant_clinical_reviewer" if new_role == "clinical_reviewer" else "revoke_clinical_reviewer"
         await audit_log_action(
             self.db,
             actor_id=admin_id,
@@ -851,9 +824,7 @@ class AdminUsersService:
             target_id=user.id,
             details={
                 "email_masked": email_masked,
-                "was_disabled_at": was_disabled_at.isoformat()
-                if was_disabled_at
-                else None,
+                "was_disabled_at": was_disabled_at.isoformat() if was_disabled_at else None,
                 "disabled_reason": disabled_reason,
             },
             ip=ip,
@@ -990,9 +961,7 @@ class AdminUsersService:
                     target_id=user.id,
                     details={
                         "email_masked": email_masked,
-                        "was_disabled_at": was_disabled_at.isoformat()
-                        if was_disabled_at
-                        else None,
+                        "was_disabled_at": was_disabled_at.isoformat() if was_disabled_at else None,
                         "disabled_reason": disabled_reason,
                         "bulk": True,
                     },

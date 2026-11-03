@@ -42,9 +42,7 @@ class PreferenceService:
     async def get_preferences(self, user_id: uuid.UUID) -> Preference | None:
         return await self.repo.get_by_user_id(user_id)
 
-    async def upsert_preferences(
-        self, user_id: uuid.UUID, data: UpdatePreferencesRequest
-    ) -> Preference:
+    async def upsert_preferences(self, user_id: uuid.UUID, data: UpdatePreferencesRequest) -> Preference:
         fields = {k: v for k, v in data.model_dump().items() if v is not None}
 
         existing = await self.repo.get_by_user_id(user_id)

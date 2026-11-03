@@ -519,6 +519,7 @@ class TestUnTurnoUnEvento:
 
         assert guardrails.events == []
 
+
 class TestLosDos429NoSonLoMismo:
     """Un tope de gasto no se pasa esperando, y el mensaje no puede decir que sí.
 

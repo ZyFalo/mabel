@@ -28,9 +28,7 @@ class ConsentRepository:
     def __init__(self, db: AsyncSession):
         self.db = db
 
-    async def get_by_user_and_version(
-        self, user_id: uuid.UUID, consent_version_id: uuid.UUID
-    ) -> Consent | None:
+    async def get_by_user_and_version(self, user_id: uuid.UUID, consent_version_id: uuid.UUID) -> Consent | None:
         result = await self.db.execute(
             select(Consent).where(
                 Consent.user_id == user_id,
@@ -42,16 +40,11 @@ class ConsentRepository:
     async def get_latest_by_user(self, user_id: uuid.UUID) -> Consent | None:
         """El último consentimiento de la persona, revocado o no (`LATEST_CONSENT_ORDER`)."""
         result = await self.db.execute(
-            select(Consent)
-            .where(Consent.user_id == user_id)
-            .order_by(*LATEST_CONSENT_ORDER)
-            .limit(1)
+            select(Consent).where(Consent.user_id == user_id).order_by(*LATEST_CONSENT_ORDER).limit(1)
         )
         return result.scalar_one_or_none()
 
-    async def create(
-        self, user_id: uuid.UUID, consent_version_id: uuid.UUID, scope: str
-    ) -> Consent:
+    async def create(self, user_id: uuid.UUID, consent_version_id: uuid.UUID, scope: str) -> Consent:
         """Insert a new consent row. Does NOT commit (per D-12).
 
         The caller (`ConsentService`) bundles this with the matching
@@ -59,9 +52,7 @@ class ConsentRepository:
         write fails, the consent never persists either, and we preserve the
         invariant that every consent change has its audit trail.
         """
-        consent = Consent(
-            user_id=user_id, consent_version_id=consent_version_id, scope=scope
-        )
+        consent = Consent(user_id=user_id, consent_version_id=consent_version_id, scope=scope)
         self.db.add(consent)
         await self.db.flush()
         await self.db.refresh(consent)

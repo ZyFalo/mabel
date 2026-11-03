@@ -31,9 +31,7 @@ class Message(Base):
             "uq_messages_session_greeting",
             "session_id",
             unique=True,
-            postgresql_where=text(
-                "role = 'assistant' AND meta->>'greeting' = 'true'"
-            ),
+            postgresql_where=text("role = 'assistant' AND meta->>'greeting' = 'true'"),
         ),
     )
 

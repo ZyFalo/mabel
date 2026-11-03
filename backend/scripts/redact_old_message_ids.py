@@ -173,9 +173,9 @@ NOTE_CANDIDATES_SQL = text(
     """
 )
 
-UPDATE_PAYLOAD_SQL = text(
-    "UPDATE safety_events SET payload = :payload WHERE id = :id"
-).bindparams(bindparam("payload", type_=JSONB))
+UPDATE_PAYLOAD_SQL = text("UPDATE safety_events SET payload = :payload WHERE id = :id").bindparams(
+    bindparam("payload", type_=JSONB)
+)
 
 # La copia de la bitácora, vencida por su `created_at`. Se reescribe en
 # Python con las mismas funciones que la del evento, para que «una nota
@@ -192,9 +192,9 @@ AUDIT_CANDIDATES_SQL = text(
     """
 )
 
-UPDATE_DETAIL_SQL = text(
-    "UPDATE audit_logs SET detail = :detail WHERE id = :id"
-).bindparams(bindparam("detail", type_=JSONB))
+UPDATE_DETAIL_SQL = text("UPDATE audit_logs SET detail = :detail WHERE id = :id").bindparams(
+    bindparam("detail", type_=JSONB)
+)
 
 # Connect timeout corto: si la BD está en restart/maintenance, asyncpg
 # por defecto puede colgar ~60s antes de fallar. En un cron que corre
@@ -223,9 +223,7 @@ async def _redact_review_notes(conn, now: datetime) -> None:
     stamp = sello(now)
 
     notes = events = unreadable = 0
-    for event_id, payload in (
-        await conn.execute(NOTE_CANDIDATES_SQL, {"limite": limit})
-    ).all():
+    for event_id, payload in (await conn.execute(NOTE_CANDIDATES_SQL, {"limite": limit})).all():
         entries = []
         for entry in payload["admin_notes"]:
             if entrada_con_texto(entry):
@@ -252,9 +250,7 @@ async def _redact_review_notes(conn, now: datetime) -> None:
     )
 
     rows = 0
-    for row_id, detail in (
-        await conn.execute(AUDIT_CANDIDATES_SQL, {"limite": limit})
-    ).all():
+    for row_id, detail in (await conn.execute(AUDIT_CANDIDATES_SQL, {"limite": limit})).all():
         if tiene_texto(detail.get("notes")):
             await conn.execute(
                 UPDATE_DETAIL_SQL,
@@ -274,9 +270,7 @@ async def redact_old_message_ids() -> int:
     # mapper registry de SQLAlchemy (~200ms × N runs) y reduce la
     # superficie de fallo si la BD aún no tiene una tabla referenciada
     # por un mapper (escenario día-0 race).
-    engine = create_async_engine(
-        settings.DATABASE_URL, future=True, connect_args=_CONNECT_ARGS
-    )
+    engine = create_async_engine(settings.DATABASE_URL, future=True, connect_args=_CONNECT_ARGS)
     try:
         async with engine.begin() as conn:
             result = await conn.execute(REDACT_SQL, {"days": RETENTION_DAYS})

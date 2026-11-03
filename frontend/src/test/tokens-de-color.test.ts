@@ -34,7 +34,11 @@ function leerTokens(): Record<string, string> {
 
 function aRgb(hex: string): [number, number, number] {
   let h = hex.replace('#', '')
-  if (h.length === 3) h = h.split('').map((c) => c + c).join('')
+  if (h.length === 3)
+    h = h
+      .split('')
+      .map((c) => c + c)
+      .join('')
   return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)) as [number, number, number]
 }
 
@@ -70,7 +74,10 @@ describe('Contraste de los tokens', () => {
       '%s sirve para texto normal (≥ 4.5:1)',
       (token) => {
         const c = contraste(T[token], fondo)
-        expect(c, `${token} (${T[token]}) sobre ${fondo} da ${c.toFixed(2)}:1`).toBeGreaterThanOrEqual(4.5)
+        expect(
+          c,
+          `${token} (${T[token]}) sobre ${fondo} da ${c.toFixed(2)}:1`,
+        ).toBeGreaterThanOrEqual(4.5)
       },
     )
   })
@@ -601,7 +608,10 @@ describe('Los avisos (toasts) se leen', () => {
   for (const [tipo, { fondo, texto }] of Object.entries(ESTILOS_DE_AVISO)) {
     it(`el aviso de tipo ${tipo}`, () => {
       const [f, t] = [resolver(fondo), resolver(texto)]
-      expect(f && t, `no se encontraron los tokens de ${fondo} o ${texto} en index.css`).toBeTruthy()
+      expect(
+        f && t,
+        `no se encontraron los tokens de ${fondo} o ${texto} en index.css`,
+      ).toBeTruthy()
       const c = contraste(t, f)
       expect(c, `${texto} sobre ${fondo} da ${c.toFixed(2)}:1`).toBeGreaterThanOrEqual(4.5)
     })

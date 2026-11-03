@@ -17,7 +17,10 @@ describe('el verificador de accesibilidad realmente detecta defectos', () => {
   it('encuentra un botón sin nombre accesible', async () => {
     const { container } = render(<button type="button" />)
     const v = await violacionesDeAccesibilidad(container)
-    expect(v.length, `debería haber encontrado algo, devolvió: ${JSON.stringify(v)}`).toBeGreaterThan(0)
+    expect(
+      v.length,
+      `debería haber encontrado algo, devolvió: ${JSON.stringify(v)}`,
+    ).toBeGreaterThan(0)
     expect(v.join(' ')).toContain('button-name')
   })
 

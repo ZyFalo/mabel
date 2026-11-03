@@ -30,8 +30,7 @@ class Session(Base):
         # Mig 012: solo valores controlados para hidden_reason. NULL
         # admitido (sesion no oculta).
         CheckConstraint(
-            "hidden_reason IS NULL OR hidden_reason IN "
-            "('user_toggle_off', 'user_per_session', 'admin_action')",
+            "hidden_reason IS NULL OR hidden_reason IN ('user_toggle_off', 'user_per_session', 'admin_action')",
             name="ck_sessions_hidden_reason",
         ),
     )

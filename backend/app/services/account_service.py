@@ -133,9 +133,7 @@ class AccountService:
         await self.db.refresh(user)
         return user
 
-    async def change_password(
-        self, user: User, current_password: str, new_password: str
-    ) -> int:
+    async def change_password(self, user: User, current_password: str, new_password: str) -> int:
         """Cambia la contraseña y devuelve la versión de sesión nueva. Sin commit (D-12).
 
         Cierra las demás sesiones (SEG-07): `update_password` sube la versión
@@ -194,9 +192,7 @@ class AccountService:
 
         # Preferences data
         prefs_data = None
-        pref_result = await self.db.execute(
-            select(Preference).where(Preference.user_id == user_id)
-        )
+        pref_result = await self.db.execute(select(Preference).where(Preference.user_id == user_id))
         pref = pref_result.scalar_one_or_none()
         if pref:
             prefs_data = {
@@ -223,9 +219,7 @@ class AccountService:
         total_messages = messages_count.scalar() or 0
 
         reports_count = await self.db.execute(
-            select(func.count())
-            .select_from(MessageReport)
-            .where(MessageReport.reporter_id == user_id)
+            select(func.count()).select_from(MessageReport).where(MessageReport.reporter_id == user_id)
         )
         total_reports = reports_count.scalar() or 0
 

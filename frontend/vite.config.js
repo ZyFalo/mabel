@@ -134,8 +134,7 @@ export default defineConfig({
             // url.pathname NUNCA contiene query string (eso vive en
             // url.search). Simplificado a `/` | end-of-string.
             urlPattern: ({ url, request }) =>
-              request.method === 'GET' &&
-              /^\/api\/v1\/sessions(\/|$)/.test(url.pathname),
+              request.method === 'GET' && /^\/api\/v1\/sessions(\/|$)/.test(url.pathname),
             handler: 'NetworkFirst',
             options: {
               cacheName: 'mabel-sessions-history',

@@ -111,98 +111,101 @@ export default function useSpeechRecognition({ lang = 'es-CO', onFinalTranscript
     cleanup()
   }, [cleanup])
   //función principal para iniciar el reconocimiento de voz, manejar los resultados y errores
-  const startListening = useCallback((opciones: { silenciosoSiNoHayVoz?: boolean } = {}) => {
-    setError(null)
-    silenciosoRef.current = opciones.silenciosoSiNoHayVoz === true
+  const startListening = useCallback(
+    (opciones: { silenciosoSiNoHayVoz?: boolean } = {}) => {
+      setError(null)
+      silenciosoRef.current = opciones.silenciosoSiNoHayVoz === true
 
-    if (!RecognitionClass) {
-      setError('Este navegador no admite reconocimiento de voz. Usa Chrome o Edge.')
-      return false
-    }
-
-    window.speechSynthesis?.cancel()
-
-    if (recognitionRef.current) {
-      try {
-        recognitionRef.current.abort()
-      } catch {
-        // Ya había terminado.
+      if (!RecognitionClass) {
+        setError('Este navegador no admite reconocimiento de voz. Usa Chrome o Edge.')
+        return false
       }
 
-      cleanup()
-    }
-    //se crea y configura el reconocimiento de voz
-    const recognition = new RecognitionClass()
+      window.speechSynthesis?.cancel()
 
-    recognition.lang = lang
-    recognition.continuous = false
-    recognition.interimResults = true //voz reconocida se envía al mismo sistema
-    recognition.maxAlternatives = 1
-
-    finalTextRef.current = ''
-    currentTextRef.current = ''
-    cancelledRef.current = false
-    deliveredRef.current = false
-
-    setTranscript('')
-
-    recognition.onstart = () => {
-      setIsListening(true)
-    }
-    //Obtiene la voz del usuario y la convierte en texto.
-    recognition.onresult = (event) => {
-      let interimText = ''
-      let finalText = finalTextRef.current
-
-      for (let index = event.resultIndex; index < event.results.length; index += 1) {
-        const result = event.results[index]
-        const text = result[0]?.transcript?.trim() || ''
-
-        if (!text) continue
-
-        if (result.isFinal) {
-          finalText = `${finalText} ${text}`.trim()
-        } else {
-          interimText = `${interimText} ${text}`.trim()
+      if (recognitionRef.current) {
+        try {
+          recognitionRef.current.abort()
+        } catch {
+          // Ya había terminado.
         }
+
+        cleanup()
+      }
+      //se crea y configura el reconocimiento de voz
+      const recognition = new RecognitionClass()
+
+      recognition.lang = lang
+      recognition.continuous = false
+      recognition.interimResults = true //voz reconocida se envía al mismo sistema
+      recognition.maxAlternatives = 1
+
+      finalTextRef.current = ''
+      currentTextRef.current = ''
+      cancelledRef.current = false
+      deliveredRef.current = false
+
+      setTranscript('')
+
+      recognition.onstart = () => {
+        setIsListening(true)
+      }
+      //Obtiene la voz del usuario y la convierte en texto.
+      recognition.onresult = (event) => {
+        let interimText = ''
+        let finalText = finalTextRef.current
+
+        for (let index = event.resultIndex; index < event.results.length; index += 1) {
+          const result = event.results[index]
+          const text = result[0]?.transcript?.trim() || ''
+
+          if (!text) continue
+
+          if (result.isFinal) {
+            finalText = `${finalText} ${text}`.trim()
+          } else {
+            interimText = `${interimText} ${text}`.trim()
+          }
+        }
+
+        finalTextRef.current = finalText
+
+        const combined = `${finalText} ${interimText}`.trim()
+
+        currentTextRef.current = combined
+        setTranscript(combined)
       }
 
-      finalTextRef.current = finalText
+      recognition.onerror = (event) => {
+        if (event.error === 'aborted' && cancelledRef.current) return
+        if (event.error === 'no-speech' && silenciosoRef.current) return
 
-      const combined = `${finalText} ${interimText}`.trim()
+        setError(
+          ERROR_MESSAGES[event.error] || event.message || `Error de reconocimiento: ${event.error}`,
+        )
+      }
 
-      currentTextRef.current = combined
-      setTranscript(combined)
-    }
+      recognition.onend = finish
+      recognitionRef.current = recognition
 
-    recognition.onerror = (event) => {
-      if (event.error === 'aborted' && cancelledRef.current) return
-      if (event.error === 'no-speech' && silenciosoRef.current) return
+      try {
+        recognition.start()
+        return true
+      } catch (startError) {
+        cleanup()
+        setIsListening(false)
 
-      setError(
-        ERROR_MESSAGES[event.error] || event.message || `Error de reconocimiento: ${event.error}`,
-      )
-    }
+        setError(
+          startError instanceof Error
+            ? startError.message
+            : 'No fue posible iniciar el reconocimiento.',
+        )
 
-    recognition.onend = finish
-    recognitionRef.current = recognition
-
-    try {
-      recognition.start()
-      return true
-    } catch (startError) {
-      cleanup()
-      setIsListening(false)
-
-      setError(
-        startError instanceof Error
-          ? startError.message
-          : 'No fue posible iniciar el reconocimiento.',
-      )
-
-      return false
-    }
-  }, [RecognitionClass, cleanup, finish, lang])
+        return false
+      }
+    },
+    [RecognitionClass, cleanup, finish, lang],
+  )
   //Función para detener el reconocimiento de voz de manera controlada
   const stopListening = useCallback(() => {
     const recognition = recognitionRef.current

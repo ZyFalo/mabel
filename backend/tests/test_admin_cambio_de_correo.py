@@ -96,7 +96,6 @@ class TestElCambioOcurre:
         assert usuario.email == "nueva.persona@academia.umb.edu.co"
 
 
-
 class TestSoloElDominioInstitucional:
     """Decisión 17b del PO: el correo nuevo tiene que ser del dominio institucional."""
 
@@ -180,12 +179,8 @@ class TestLaBitacora:
         )
 
         escrito = str(db.audit_rows[0].detail)
-        assert "ana.perez@umb.edu.co" not in escrito, (
-            "el correo anterior quedó legible en la bitácora"
-        )
-        assert "ana.perez@academia.umb.edu.co" not in escrito, (
-            "el correo nuevo quedó legible en la bitácora"
-        )
+        assert "ana.perez@umb.edu.co" not in escrito, "el correo anterior quedó legible en la bitácora"
+        assert "ana.perez@academia.umb.edu.co" not in escrito, "el correo nuevo quedó legible en la bitácora"
 
 
 class TestLasGuardas:

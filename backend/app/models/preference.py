@@ -9,9 +9,7 @@ from app.models.base import Base
 
 class Preference(Base):
     __tablename__ = "preferences"
-    __table_args__ = (
-        CheckConstraint("preferred_chat_mode IN ('chat', 'avatar')", name="chk_preferences_chat_mode"),
-    )
+    __table_args__ = (CheckConstraint("preferred_chat_mode IN ('chat', 'avatar')", name="chk_preferences_chat_mode"),)
 
     # user_id IS the primary key (1:1 table, no separate id column)
     user_id: Mapped[uuid.UUID] = mapped_column(

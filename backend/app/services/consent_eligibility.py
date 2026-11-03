@@ -129,10 +129,14 @@ async def get_research_eligible_user_ids(db: AsyncSession) -> list[uuid.UUID]:
     "blank" the admin metrics dashboard. Existing users keep contributing
     under their previously chosen scope until they explicitly change it.
     """
-    row_number = func.row_number().over(
-        partition_by=Consent.user_id,
-        order_by=LATEST_CONSENT_ORDER,
-    ).label("rn")
+    row_number = (
+        func.row_number()
+        .over(
+            partition_by=Consent.user_id,
+            order_by=LATEST_CONSENT_ORDER,
+        )
+        .label("rn")
+    )
 
     latest_consent_sq = (
         select(

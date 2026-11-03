@@ -60,8 +60,6 @@ BOGOTA_TZ = BOGOTA
 BOGOTA_TZ_NAME = ZONA_DE_BOGOTA
 
 
-
-
 def _utc_now() -> datetime:
     return datetime.now(UTC)
 
@@ -269,24 +267,16 @@ class AdminMetricsService:
         # sin tener que entrar al tab Bienestar.
         from app.models.session_rating import SessionRating
 
-        eligible_rating_filter = await self.research_user_id_filter(
-            SessionRating.user_id
-        )
-        rating_avg_stmt = select(
-            func.avg(SessionRating.rating), func.count()
-        ).where(
+        eligible_rating_filter = await self.research_user_id_filter(SessionRating.user_id)
+        rating_avg_stmt = select(func.avg(SessionRating.rating), func.count()).where(
             SessionRating.created_at >= thirty_days_ago,
             SessionRating.created_at <= now,
             eligible_rating_filter,
         )
         if cohort is not None:
-            rating_avg_stmt = rating_avg_stmt.join(
-                User, SessionRating.user_id == User.id
-            ).where(User.cohort == cohort)
+            rating_avg_stmt = rating_avg_stmt.join(User, SessionRating.user_id == User.id).where(User.cohort == cohort)
         rating_row = (await self.db.execute(rating_avg_stmt)).one()
-        rating_avg_30d = (
-            float(rating_row[0]) if rating_row[0] is not None else None
-        )
+        rating_avg_30d = float(rating_row[0]) if rating_row[0] is not None else None
         rating_count_30d = int(rating_row[1] or 0)
 
         # Series: sessions per day (last 30d)
@@ -503,9 +493,7 @@ class AdminMetricsService:
             # Rating de corazones post-sesion (mig 011) — agregación
             # cohorte-wide. Devuelve None si nadie ha calificado en el
             # rango; el frontend debe mostrar empty-state apropiado.
-            "session_rating_summary": await self._session_rating_summary(
-                from_dt, to_dt, cohort
-            ),
+            "session_rating_summary": await self._session_rating_summary(from_dt, to_dt, cohort),
         }
 
     async def _session_rating_summary(
@@ -525,9 +513,7 @@ class AdminMetricsService:
         """
         from app.models.session_rating import SessionRating
 
-        eligible_user_filter = await self.research_user_id_filter(
-            SessionRating.user_id
-        )
+        eligible_user_filter = await self.research_user_id_filter(SessionRating.user_id)
         base_filters = (
             SessionRating.created_at >= from_dt,
             SessionRating.created_at <= to_dt,
@@ -537,9 +523,7 @@ class AdminMetricsService:
         def _apply_cohort_rating(stmt):
             if cohort is None:
                 return stmt
-            return stmt.join(User, SessionRating.user_id == User.id).where(
-                User.cohort == cohort
-            )
+            return stmt.join(User, SessionRating.user_id == User.id).where(User.cohort == cohort)
 
         # Promedio + count global
         agg_stmt = select(
@@ -588,10 +572,7 @@ class AdminMetricsService:
             # ALWAYS join through SessionModel (required for the
             # eligibility filter) + apply the research scope. Adds the
             # optional cohort filter on top.
-            stmt = (
-                stmt.join(SessionModel, Message.session_id == SessionModel.id)
-                .where(eligible_user_filter)
-            )
+            stmt = stmt.join(SessionModel, Message.session_id == SessionModel.id).where(eligible_user_filter)
             if cohort is not None:
                 stmt = stmt.join(User, SessionModel.user_id == User.id).where(User.cohort == cohort)
             return stmt

@@ -169,9 +169,7 @@ class TestElTituladoAutomatico:
         s = hacer_sesion()
         servicio, _ = montar(s)
 
-        resultado = await servicio._maybe_title_session(
-            s, save_history=False, user_text="hola", assistant_text="hola"
-        )
+        resultado = await servicio._maybe_title_session(s, save_history=False, user_text="hola", assistant_text="hola")
 
         assert resultado is None
         assert s.topic_hint is None

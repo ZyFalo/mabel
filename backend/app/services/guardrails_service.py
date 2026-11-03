@@ -20,7 +20,6 @@ from app.services.telefonos import canonico
 SEVERIDAD_DE_LA_DERIVACION = 5
 
 
-
 def _pattern_for(keyword: str) -> str:
     r"""Patrón de una palabra clave: ancla al principio, libre al final.
 
