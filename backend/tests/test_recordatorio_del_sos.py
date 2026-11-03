@@ -134,7 +134,7 @@ async def test_una_respuesta_que_llego_no_lleva_el_recordatorio():
 
 
 def test_el_limite_de_mensajes_usa_el_mismo_texto():
-    ruta = Path(__file__).resolve().parents[1] / "app" / "core" / "limites.py"
+    ruta = Path(__file__).resolve().parents[1] / "app" / "middleware" / "limites_http.py"
     codigo = ruta.read_text(encoding="utf-8")
 
     assert codigo.count("{RECORDATORIO_DEL_SOS}") == 2, "los avisos del límite dejaron de usar el texto común"

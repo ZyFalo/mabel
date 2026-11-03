@@ -3,8 +3,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.enmascarado import mask_email
-from app.core.limites import FALLOS_DE_INICIO, RECUPERACIONES, cuanto, demasiados
+from app.core.limites import FALLOS_DE_INICIO, RECUPERACIONES
 from app.middleware.auth import CurrentSession, get_current_session
+from app.middleware.limites_http import demasiadas_recuperaciones, demasiados_cambios_de_contrasena, demasiados_inicios
 from app.repositories.password_reset_repository import PasswordResetRepository
 from app.repositories.user_repository import UserRepository
 from app.schemas.auth import (
@@ -73,17 +74,11 @@ async def login(
     # comprueba ANTES de mirar la contraseña: con la cuenta frenada no se
     # prueba ninguna más. La clave es el correo ya normalizado, exista la
     # cuenta o no, así que la respuesta no dice qué correos están registrados.
-    if (segundos := FALLOS_DE_INICIO.espera(body.email)) is not None:
-        raise demasiados(
-            f"Demasiados intentos fallidos con este correo. Espera {cuanto(segundos)} "
-            "o usa «¿Olvidaste tu contraseña?».",
-            segundos,
-        )
-    # El intento se anota ANTES de esperar al servicio, sin un `await` de por
-    # medio: si se anotara al volver el fallo, cien peticiones en paralelo
-    # pasarían todas la comprobación con el contador aún a cero. Entrar bien
-    # lo borra más abajo.
-    FALLOS_DE_INICIO.anotar(body.email)
+    # `admitir` comprueba y anota a la vez, ANTES de esperar al servicio: si se
+    # anotara al volver el fallo, cien peticiones en paralelo pasarían todas la
+    # comprobación con el contador aún a cero. Entrar bien lo borra más abajo.
+    if (segundos := FALLOS_DE_INICIO.admitir(body.email)) is not None:
+        raise demasiados_inicios(segundos)
     try:
         response = await service.login(body.email, body.password, body.remember_me)
     except CredencialesInvalidas as e:
@@ -169,13 +164,8 @@ async def forgot_password(
     #
     # R-4: 5 por cuenta cada hora (`app/core/limites.py`); cada una envía un
     # correo real. Cuenta igual exista la cuenta o no: el 429 no revela nada.
-    if (segundos := RECUPERACIONES.espera(request.email)) is not None:
-        raise demasiados(
-            f"Ya pediste varios enlaces para este correo. Espera {cuanto(segundos)} antes de pedir "
-            "otro; revisa también la carpeta de spam.",
-            segundos,
-        )
-    RECUPERACIONES.anotar(request.email)
+    if (segundos := RECUPERACIONES.admitir(request.email)) is not None:
+        raise demasiadas_recuperaciones(segundos)
     response, cuenta = await service.forgot_password(request.email)
     ip = http_request.client.host if http_request.client else None
     if cuenta is not None:
@@ -254,14 +244,10 @@ async def change_password(
     service = AccountService(UserRepository(db), db)
     # R-4: la contraseña actual se adivina aquí igual que en el inicio de
     # sesión (un rechazo por cada intento), así que comparte su límite. Mismo
-    # patrón: comprobar, anotar sin `await` de por medio, borrar si acierta.
+    # patrón: admitir antes de esperar al servicio, borrar si acierta.
     clave = normalizar_correo(current_user.email)
-    if (segundos := FALLOS_DE_INICIO.espera(clave)) is not None:
-        raise demasiados(
-            f"Demasiados intentos con tu contraseña actual. Espera {cuanto(segundos)} o pulsa «¿No la recuerdas?».",
-            segundos,
-        )
-    FALLOS_DE_INICIO.anotar(clave)
+    if (segundos := FALLOS_DE_INICIO.admitir(clave)) is not None:
+        raise demasiados_cambios_de_contrasena(segundos)
     try:
         version = await service.change_password(current_user, request.current_password, request.new_password)
         FALLOS_DE_INICIO.olvidar(clave)

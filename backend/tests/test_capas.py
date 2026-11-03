@@ -95,10 +95,9 @@ TECHO_DE_COMMITS_EN_REPOSITORIOS: dict[str, int] = {
     "repositories/user_repository.py": 1,
 }
 
-# Temporal: el grupo 3 del cambio lo deja vacío, y entonces la prueba exige cero.
-TECHO_DE_IMPORTS_HTTP_EN_EL_NUCLEO: dict[str, int] = {
-    "core/limites.py": 1,
-}
+# Vacío desde el grupo 3 (ARQ2-04b): el núcleo no depende de la capa HTTP. La
+# respuesta 429 de los límites se construye en `middleware/limites_http.py`.
+TECHO_DE_IMPORTS_HTTP_EN_EL_NUCLEO: dict[str, int] = {}
 
 # ---------------------------------------------------------------------------
 # El detector

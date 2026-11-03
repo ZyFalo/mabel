@@ -44,17 +44,19 @@
 
 ## 3. El limitador detrás de un puerto (ARQ2-04b)
 
-- [ ] 3.1 Primero las pruebas:
+- [x] 3.1 Primero las pruebas:
   - **Caen hoy**: `test_limites_de_intentos.py::TestUnaSolaOperacion::test_un_intento_frenado_no_cuenta`, porque `admitir` no existe; y `test_capas.py::test_el_nucleo_no_importa_la_capa_http`, que pasa a estricta (mapa vacío) y cae con el import de `core/limites.py:62`. Anotar los mensajes de fallo.
   - **Fijan comportamiento, y pasan hoy**, en `test_limites_de_intentos.py`: `TestRecuperacion::test_en_paralelo_no_se_salta_el_limite`, `TestCambioDeContrasena::test_en_paralelo_no_se_salta_el_limite`, `TestLlamadasAlModelo::test_en_paralelo_no_se_salta_el_limite`, `TestLlamadasAlModelo::test_frenar_por_el_dia_no_gasta_el_minuto` y `TestElContratoDelFreno::test_los_textos_no_cambian`, que copia los cinco textos de hoy.
-- [ ] 3.2 Implementar, siguiendo la decisión 10 del diseño:
+  - **2026-11-03**: caen sobre el código de hoy `TestUnaSolaOperacion` (sus dos pruebas, `'Limite' object has no attribute 'admitir'`) y `test_el_nucleo_no_importa_la_capa_http` («core/limites.py: 1 imports de fastapi o starlette, techo 0»); las otras nueve pasan sobre el código de hoy. Entran por las rutas y con un reloj quieto, así que valen igual después del traslado.
+- [x] 3.2 Implementar, siguiendo la decisión 10 del diseño (`RECORDATORIO_DEL_SOS` se queda en `core/`, porque lo usa `chat_service`; `espera` y `anotar` pasan a privados, `_espera` y `_anotar`, para que nadie vuelva al par):
   - `AlmacenDeLimites(Protocol)`, `Limite.admitir` y `admitir_llamada_al_modelo` en `core/limites.py`, sin FastAPI;
   - `app/middleware/limites_http.py`, con `demasiados()`, `cuanto()`, los cinco mensajes, el SOS y `comprobar_llamada_al_modelo`;
   - `auth_router.py` y `session_router.py` llaman a `admitir` donde hoy llaman a `espera` y `anotar`;
   - `TestLaVentana` se reescribe con `admitir` sin quitar ninguna aserción;
   - `conftest.py` sigue vaciando los cuatro límites.
-- [ ] 3.3 Suite completa de pytest y ruff. Mutaciones M5, M6, M7, M8, M9 y M9b, y las de R-4 cuyo código se movió: anotar al volver del servicio en el inicio de sesión, no olvidar al acertar, la clave sin normalizar y el mensaje sin el SOS. Restaurar y comprobar con `cmp`.
-- [ ] 3.4 En el mismo commit, la documentación:
+- [x] 3.3 Suite completa de pytest y ruff. Mutaciones M5, M6, M7, M8, M9 y M9b, y las de R-4 cuyo código se movió: anotar al volver del servicio en el inicio de sesión, no olvidar al acertar, la clave sin normalizar y el mensaje sin el SOS. Restaurar y comprobar con `cmp`.
+  **2026-11-03**: M5, M6, M7, M8, M9, M9b (sin `Retry-After`, sin el SOS y un texto cambiado) y las de R-4 movidas (anotar al volver del inicio de sesión, no olvidar al acertar) caen con su mensaje y se restauran idénticas. La de la clave sin normalizar no aplica: la normalización está en el esquema (`normalizar_correo`) y en `change_password`, que no se movieron. Pytest 6781 pasan.
+- [x] 3.4 En el mismo commit, la documentación:
   - `docs/BACKEND_SERVICES.md` §7: el puerto, `admitir`, y por qué es síncrono;
   - la nueva `middleware/limites_http.py`;
   - `CLAUDE.md`, en «Rate limits»: dónde vive cada pieza;

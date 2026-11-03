@@ -24,8 +24,9 @@ import pytest
 from fastapi import HTTPException
 
 from app.core import limites
-from app.core.limites import Limite, comprobar_llamada_al_modelo, cuanto
+from app.core.limites import Limite
 from app.middleware.auth import CurrentSession
+from app.middleware.limites_http import comprobar_llamada_al_modelo, cuanto
 from app.routers import auth_router, session_router
 from app.schemas.auth import ForgotPasswordRequest, LoginRequest
 from app.schemas.chat import DoneEvent, SendMessageRequest
@@ -50,35 +51,34 @@ class TestLaVentana:
         reloj = Reloj()
         limite = Limite(3, timedelta(seconds=60), reloj=reloj)
         for _ in range(3):
-            assert limite.espera("a") is None
-            limite.anotar("a")
+            assert limite.admitir("a") is None
             reloj.ahora += 10
 
         # Eventos en 1000, 1010 y 1020; ahora es 1030. El primero sale a los 1060.
-        assert limite.espera("a") == 30
+        assert limite.admitir("a") == 30
 
     def test_la_ventana_se_desliza(self):
         reloj = Reloj()
         limite = Limite(2, timedelta(seconds=60), reloj=reloj)
-        limite.anotar("a")
-        limite.anotar("a")
-        assert limite.espera("a") is not None
+        limite.admitir("a")
+        limite.admitir("a")
+        assert limite.admitir("a") is not None
 
         reloj.ahora += 60  # el primero ya salió de la ventana
 
-        assert limite.espera("a") is None
+        assert limite.admitir("a") is None
 
     def test_cada_clave_cuenta_por_su_lado(self):
         limite = Limite(1, timedelta(minutes=1), reloj=Reloj())
-        limite.anotar("a")
-        assert limite.espera("a") is not None
-        assert limite.espera("b") is None
+        limite.admitir("a")
+        assert limite.admitir("a") is not None
+        assert limite.admitir("b") is None
 
     def test_olvidar_limpia_la_clave(self):
         limite = Limite(1, timedelta(minutes=1), reloj=Reloj())
-        limite.anotar("a")
+        limite.admitir("a")
         limite.olvidar("a")
-        assert limite.espera("a") is None
+        assert limite.admitir("a") is None
 
     def test_lo_caducado_se_barre_y_la_memoria_no_crece_sin_fin(self, monkeypatch):
         # Quien prueba correos al azar crea una clave por correo.
@@ -86,10 +86,10 @@ class TestLaVentana:
         reloj = Reloj()
         limite = Limite(3, timedelta(seconds=60), reloj=reloj)
         for i in range(5):
-            limite.anotar(f"correo{i}")
+            limite.admitir(f"correo{i}")
         reloj.ahora += 61
 
-        limite.anotar("otro")
+        limite.admitir("otro")
 
         assert list(limite._eventos) == ["otro"]
 
@@ -99,23 +99,23 @@ class TestLaVentana:
         monkeypatch.setattr(limites, "_BARRIDO", 2)
         reloj = Reloj()
         limite = Limite(3, timedelta(seconds=10), reloj=reloj)
-        limite.anotar("a")
-        limite.anotar("b")
-        limite.anotar("c")  # ya hay dos claves vivas: primer barrido, nada caducado
+        limite.admitir("a")
+        limite.admitir("b")
+        limite.admitir("c")  # ya hay dos claves vivas: primer barrido, nada caducado
         reloj.ahora += 11  # a, b y c ya caducaron
 
-        limite.anotar("d")  # hace 11 segundos del último barrido: no barre
+        limite.admitir("d")  # hace 11 segundos del último barrido: no barre
 
         assert "a" in limite._eventos, "barrió otra vez antes de un minuto"
         reloj.ahora += 60
-        limite.anotar("e")  # ya pasó un minuto: barre
+        limite.admitir("e")  # ya pasó un minuto: barre
         assert "a" not in limite._eventos
 
     def test_por_encima_del_tope_olvida_la_mas_antigua(self, monkeypatch):
         monkeypatch.setattr(limites, "_MAXIMO_DE_CLAVES", 3)
         limite = Limite(3, timedelta(minutes=15), reloj=Reloj())
         for clave in ("a", "b", "c", "d"):
-            limite.anotar(clave)
+            limite.admitir(clave)
 
         assert list(limite._eventos) == ["b", "c", "d"]
 
@@ -298,6 +298,21 @@ class TestRecuperacion:
             db=BaseFalsa(),
         )
 
+    async def test_en_paralelo_no_se_salta_el_limite(self, sin_bitacora):
+        # Cada recuperación envía un correo real: doce a la vez contra el mismo
+        # correo no pueden pasar la comprobación con el contador a cero.
+        class Lento(ServicioDeRecuperacion):
+            async def forgot_password(self, email):
+                await asyncio.sleep(0)
+                return await super().forgot_password(email)
+
+        servicio = Lento()
+        resultados = await asyncio.gather(*[self.pedir(servicio) for _ in range(12)], return_exceptions=True)
+
+        frenadas = [r for r in resultados if isinstance(r, HTTPException)]
+        assert servicio.llamadas == 5, f"{servicio.llamadas} recuperaciones atendidas en paralelo"
+        assert [r.status_code for r in frenadas] == [429] * 7
+
     async def test_a_la_sexta_en_una_hora_frena_sin_enviar_nada(self, sin_bitacora):
         servicio = ServicioDeRecuperacion()
         for _ in range(5):
@@ -357,6 +372,159 @@ class TestLlamadasAlModelo:
             comprobar_llamada_al_modelo(una)
 
         comprobar_llamada_al_modelo(uuid.uuid4())  # no lanza
+
+    async def test_en_paralelo_no_se_salta_el_limite(self):
+        # Treinta mensajes a la vez, sin señales de riesgo: el servicio cede el
+        # bucle al validar y al mirar el riesgo, y aun así pasan veinte.
+        class Lento(ServicioDeChat):
+            def __init__(self) -> None:
+                super().__init__()
+                self.al_modelo = 0
+
+            async def validate_send(self, session_id, user_id):
+                await asyncio.sleep(0)
+
+            async def es_de_riesgo(self, content):
+                await asyncio.sleep(0)
+                return False
+
+            def send_message(self, *args, **kwargs):
+                self.al_modelo += 1
+                return super().send_message(*args, **kwargs)
+
+        servicio, usuario = Lento(), SimpleNamespace(id=uuid.uuid4())
+        envios = [
+            session_router.send_message(
+                session_id=uuid.uuid4(), body=SendMessageRequest(content="hola"), current_user=usuario, service=servicio
+            )
+            for _ in range(30)
+        ]
+        resultados = await asyncio.gather(*envios, return_exceptions=True)
+
+        frenados = [r for r in resultados if isinstance(r, HTTPException)]
+        assert servicio.al_modelo == 20, f"{servicio.al_modelo} mensajes llegaron al modelo en paralelo"
+        assert [r.status_code for r in frenados] == [429] * 10
+
+    async def test_frenar_por_el_dia_no_gasta_el_minuto(self, monkeypatch):
+        # El día se comprueba antes que el minuto, y si frena no se anota nada:
+        # un intento rechazado no puede gastar el cupo del minuto.
+        reloj = Reloj()
+        monkeypatch.setattr(limites, "LLAMADAS_POR_MINUTO", Limite(20, timedelta(minutes=1), reloj=reloj))
+        monkeypatch.setattr(limites, "LLAMADAS_POR_DIA", Limite(2, timedelta(days=1), reloj=reloj))
+        usuario = SimpleNamespace(id=uuid.uuid4())
+        enviar = TestEnElChat().enviar
+        await enviar(ServicioDeChat(), usuario)
+        await enviar(ServicioDeChat(), usuario)
+
+        with pytest.raises(HTTPException) as frenado:
+            await enviar(ServicioDeChat(), usuario)
+
+        assert "límite de mensajes de hoy" in frenado.value.detail
+        anotadas = len(limites.LLAMADAS_POR_MINUTO._eventos[str(usuario.id)])
+        assert anotadas == 2, f"el minuto anotó {anotadas} llamadas: el intento frenado por el día gastó una"
+
+
+class TestUnaSolaOperacion:
+    """`admitir` comprueba y anota a la vez (ARQ2-04b): nadie puede meter un `await` en medio."""
+
+    def test_un_intento_frenado_no_cuenta(self):
+        reloj = Reloj()
+        limite = Limite(3, timedelta(seconds=30), reloj=reloj)
+        for _ in range(3):
+            assert limite.admitir("a") is None
+
+        assert limite.admitir("a") == 30
+        assert len(limite._eventos["a"]) == 3, "el intento frenado se anotó y alarga el bloqueo"
+
+    def test_lo_que_cabe_se_anota(self):
+        limite = Limite(2, timedelta(minutes=1), reloj=Reloj())
+
+        assert limite.admitir("a") is None
+        assert len(limite._eventos["a"]) == 1
+
+
+# Los cinco textos del freno, tal como los lee la persona (decisión del PO del
+# 2026-09-23). Son el contrato: cambiar uno es cambiar lo que se le dice a quien
+# está bloqueado, y en el del modelo, quitarle el botón SOS.
+_TEXTOS_DEL_FRENO = {
+    "inicio de sesión": (
+        "Demasiados intentos fallidos con este correo. Espera 15 minutos o usa «¿Olvidaste tu contraseña?».",
+        "900",
+    ),
+    "recuperación": (
+        "Ya pediste varios enlaces para este correo. Espera 1 hora antes de pedir otro; "
+        "revisa también la carpeta de spam.",
+        "3600",
+    ),
+    "cambio de contraseña": (
+        "Demasiados intentos con tu contraseña actual. Espera 15 minutos o pulsa «¿No la recuerdas?».",
+        "900",
+    ),
+    "minuto del modelo": (
+        "Estás escribiendo muy seguido. Espera 1 minuto y vuelve a intentarlo. "
+        "Si necesitas ayuda ahora mismo, pulsa el botón SOS.",
+        "60",
+    ),
+    "día del modelo": (
+        "Llegaste al límite de mensajes de hoy. Podrás seguir en 19 horas. "
+        "Si necesitas ayuda ahora mismo, pulsa el botón SOS.",
+        "68100",
+    ),
+}
+
+
+class TestElContratoDelFreno:
+    @pytest.fixture
+    def reloj(self, monkeypatch) -> Reloj:
+        """Un reloj quieto para los cuatro límites, para que la espera sea exacta."""
+        reloj = Reloj()
+        monkeypatch.setattr(limites.FALLOS_DE_INICIO, "_reloj", reloj)
+        monkeypatch.setattr(limites.RECUPERACIONES, "_reloj", reloj)
+        monkeypatch.setattr(limites, "LLAMADAS_POR_MINUTO", Limite(20, timedelta(minutes=1), reloj=reloj))
+        monkeypatch.setattr(limites, "LLAMADAS_POR_DIA", Limite(300, timedelta(days=1), reloj=reloj))
+        return reloj
+
+    async def frenar(self, camino: str, reloj: Reloj, monkeypatch) -> HTTPException:
+        if camino == "inicio de sesión":
+            intentos = [lambda: entrar(ServicioDeLogin())] * 11
+        elif camino == "recuperación":
+            intentos = [lambda: TestRecuperacion().pedir(ServicioDeRecuperacion())] * 6
+        elif camino == "cambio de contraseña":
+            monkeypatch.setattr(auth_router, "AccountService", CuentaFalsa)
+            monkeypatch.setattr(auth_router, "UserRepository", lambda db: None)
+            CuentaFalsa.error = "WRONG_PASSWORD"
+            intentos = [TestCambioDeContrasena().cambiar] * 11
+        else:
+            usuario = SimpleNamespace(id=uuid.uuid4())
+            enviar = TestEnElChat().enviar
+            if camino == "minuto del modelo":
+                intentos = [lambda: enviar(ServicioDeChat(), usuario)] * 21
+            else:
+                # Una por minuto, para que solo pueda frenar el día: 300 en 300 × 61 s.
+                async def al_minuto_siguiente():
+                    await enviar(ServicioDeChat(), usuario)
+                    reloj.ahora += 61
+
+                intentos = [al_minuto_siguiente] * 300 + [lambda: enviar(ServicioDeChat(), usuario)]
+        *antes, ultimo = intentos
+        for intento in antes:
+            try:
+                await intento()
+            except HTTPException as fallo:
+                assert fallo.status_code != 429, f"frenó antes de tiempo: {fallo.detail}"
+        with pytest.raises(HTTPException) as frenado:
+            await ultimo()
+        return frenado.value
+
+    @pytest.mark.parametrize("camino", list(_TEXTOS_DEL_FRENO))
+    async def test_los_textos_no_cambian(self, camino, reloj, monkeypatch, sin_bitacora):
+        texto, espera = _TEXTOS_DEL_FRENO[camino]
+
+        frenado = await self.frenar(camino, reloj, monkeypatch)
+
+        assert frenado.status_code == 429
+        assert frenado.detail == texto
+        assert frenado.headers == {"Retry-After": espera}
 
 
 class ServicioDeChat:
@@ -568,6 +736,22 @@ class TestCambioDeContrasena:
         assert frenado.value.status_code == 429
         assert CuentaFalsa.llamadas == 10
         assert "¿No la recuerdas?" in frenado.value.detail
+
+    async def test_en_paralelo_no_se_salta_el_limite(self, monkeypatch):
+        # Si se anotara al volver el rechazo, treinta cambios a la vez probarían
+        # treinta contraseñas actuales.
+        class Lenta(CuentaFalsa):
+            async def change_password(self, user, current_password, new_password):
+                await asyncio.sleep(0)
+                return await super().change_password(user, current_password, new_password)
+
+        monkeypatch.setattr(auth_router, "AccountService", Lenta)
+
+        resultados = await asyncio.gather(*[self.cambiar() for _ in range(30)], return_exceptions=True)
+
+        codigos = sorted(r.status_code for r in resultados)
+        assert CuentaFalsa.llamadas == 10, f"{CuentaFalsa.llamadas} contraseñas actuales probadas en paralelo"
+        assert codigos == [403] * 10 + [429] * 20
 
     async def test_comparte_el_limite_con_el_inicio_de_sesion(self):
         for _ in range(10):

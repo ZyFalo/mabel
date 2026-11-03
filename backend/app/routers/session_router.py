@@ -8,8 +8,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import StreamingResponse
 
 from app.core.database import get_db
-from app.core.limites import comprobar_llamada_al_modelo
 from app.middleware.auth import require_consent
+from app.middleware.limites_http import comprobar_llamada_al_modelo
 from app.models.user import User
 from app.repositories.message_repository import MessageRepository
 from app.repositories.preference_repository import PreferenceRepository
