@@ -221,8 +221,8 @@ async def publish_admin_consent_version(
                     "terminas: solo se bloquea la publicación."
                 ),
             )
-        if msg.startswith("HAS_PLACEHOLDERS"):
-            encontrados = msg.split(":", 1)[1].strip() if ":" in msg else ""
+        if msg.startswith("HAS_PLACEHOLDERS:"):
+            encontrados = msg.partition(":")[2].strip()
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail=(

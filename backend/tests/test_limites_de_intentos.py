@@ -582,7 +582,7 @@ class TestEnElChat:
         usuario = SimpleNamespace(id=uuid.uuid4())
         for _ in range(25):
             with pytest.raises(HTTPException) as fallo:
-                await self.enviar(ServicioDeChat(error="NOT_FOUND"), usuario)
+                await self.enviar(ServicioDeChat(error="SESSION_NOT_FOUND"), usuario)
             assert fallo.value.status_code == 404
 
         await self.enviar(ServicioDeChat(), usuario)  # no lanza
@@ -618,7 +618,7 @@ class TestEnElChat:
                     session_id=uuid.uuid4(),
                     voice_mode=False,
                     current_user=usuario,
-                    service=ServicioDeChat(error="NOT_FOUND"),
+                    service=ServicioDeChat(error="SESSION_NOT_FOUND"),
                 )
 
         await self.enviar(ServicioDeChat(), usuario)  # no lanza

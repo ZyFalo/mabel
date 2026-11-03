@@ -16,15 +16,12 @@ import uuid
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.centinelas import ACCESS_DENIED, SESSION_NOT_FOUND
 from app.models.session import Session
 from app.models.session_rating import SessionRating
 from app.repositories.session_rating_repository import SessionRatingRepository
 from app.repositories.session_repository import SessionRepository
 from app.services.audit_service import audit_log_action
-
-# Los centinelas que el router traduce, por igualdad, a 404 y 403.
-SESSION_NOT_FOUND = "SESSION_NOT_FOUND"
-ACCESS_DENIED = "ACCESS_DENIED"
 
 
 class SessionRatingService:

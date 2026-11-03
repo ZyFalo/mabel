@@ -4,7 +4,7 @@ import logging
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, Request, status
 from fastapi.responses import StreamingResponse
 
 from app.core.database import get_db
@@ -16,6 +16,13 @@ from app.repositories.preference_repository import PreferenceRepository
 from app.repositories.safety_event_repository import SafetyEventRepository
 from app.repositories.session_repository import SessionRepository
 from app.repositories.system_config_repository import SystemConfigRepository
+from app.routers.centinelas_http import (
+    SESIONES,
+    SESIONES_ABIERTAS,
+    SESIONES_EDITABLES,
+    respuesta_del_centinela,
+    traducir_centinela,
+)
 from app.routers.client_ip import client_ip
 from app.schemas.chat import (
     ChatEvent,
@@ -41,7 +48,7 @@ from app.schemas.chat import (
 from app.services.chat_service import ChatService, SaludoFallido
 from app.services.guardrails_service import GuardrailsService
 from app.services.llm import get_llm_provider
-from app.services.session_rating_service import ACCESS_DENIED, SESSION_NOT_FOUND, SessionRatingService
+from app.services.session_rating_service import SessionRatingService
 
 router = APIRouter(prefix="/sessions", tags=["sessions"])
 
@@ -179,13 +186,9 @@ def _evento_error(e: ValueError) -> ErrorEvent:
     Los textos coinciden con los `detail` de las HTTPException de arriba
     para que el estudiante lea lo mismo venga por donde venga el fallo.
     """
-    msg = str(e)
-    if "NOT_FOUND" in msg:
-        texto = "Sesión no encontrada"
-    elif "ACCESS_DENIED" in msg:
-        texto = "Acceso denegado"
-    elif "SESSION_ENDED" in msg:
-        texto = "Sesión finalizada"
+    respuesta = respuesta_del_centinela(e, SESIONES_ABIERTAS)
+    if respuesta is not None:
+        texto = respuesta[1]
     else:
         texto = "No pude enviar tu mensaje. Intenta de nuevo o avisa al administrador si persiste."
     return ErrorEvent(error=texto)
@@ -266,9 +269,8 @@ async def get_session(
     try:
         session = await service.get_session(session_id, current_user.id)
     except ValueError as e:
-        if "NOT_FOUND" in str(e):
-            raise HTTPException(status_code=404, detail="Sesión no encontrada")
-        raise HTTPException(status_code=403, detail="Acceso denegado")
+        traducir_centinela(e, SESIONES)
+        raise
     return SessionDetailResponse.model_validate(session)
 
 
@@ -291,15 +293,7 @@ async def update_session(
         else:
             session = await service.update_checkin(session_id, current_user.id, body.checkin_payload.model_dump())
     except ValueError as e:
-        msg = str(e)
-        if "NOT_FOUND" in msg:
-            raise HTTPException(status_code=404, detail="Sesión no encontrada")
-        if "ACCESS_DENIED" in msg:
-            raise HTTPException(status_code=403, detail="Acceso denegado")
-        if "SESSION_ENDED" in msg:
-            raise HTTPException(status_code=409, detail="Sesión finalizada")
-        if "TITLE_EMPTY" in msg:
-            raise HTTPException(status_code=422, detail="El nombre no puede quedar vacío")
+        traducir_centinela(e, SESIONES_EDITABLES)
         # El 409 «Check-in ya completado» se retiró el 2026-09-20: ajustar
         # un check-in respondido dejó de ser un error y pasó a ser el caso
         # normal, con el valor anterior guardado en `sessions.meta`.
@@ -360,10 +354,8 @@ async def generate_greeting(
             antes_del_modelo=lambda: comprobar_llamada_al_modelo(current_user.id),
         )
     except ValueError as e:
-        msg = str(e)
-        if "NOT_FOUND" in msg:
-            raise HTTPException(status_code=404, detail="Sesión no encontrada")
-        raise HTTPException(status_code=403, detail="Acceso denegado")
+        traducir_centinela(e, SESIONES)
+        raise
 
     async def el_saludo() -> AsyncIterator[GreetingResponse | FalloDelSaludo]:
         """El único evento: el saludo, `null` si no hay saludo que dar, o el fallo si no llegó."""
@@ -473,13 +465,7 @@ async def send_message(
             ultima_respuesta_conocida=body.ultima_respuesta_conocida,
         )
     except ValueError as e:
-        msg = str(e)
-        if "NOT_FOUND" in msg:
-            raise HTTPException(status_code=404, detail="Sesión no encontrada")
-        if "ACCESS_DENIED" in msg:
-            raise HTTPException(status_code=403, detail="Acceso denegado")
-        if "SESSION_ENDED" in msg:
-            raise HTTPException(status_code=409, detail="Sesión finalizada")
+        traducir_centinela(e, SESIONES_ABIERTAS)
         raise
 
     # Con latido mientras el modelo no dice nada, y sin generar para nadie si
@@ -498,10 +484,8 @@ async def list_messages(
     try:
         return await service.list_messages(session_id, current_user.id)
     except ValueError as e:
-        msg = str(e)
-        if "NOT_FOUND" in msg:
-            raise HTTPException(status_code=404, detail="Sesión no encontrada")
-        raise HTTPException(status_code=403, detail="Acceso denegado")
+        traducir_centinela(e, SESIONES)
+        raise
 
 
 # --- Session rating (corazones, 1-5) ---
@@ -509,14 +493,6 @@ async def list_messages(
 
 def _get_rating_service(db=Depends(get_db)) -> SessionRatingService:
     return SessionRatingService(db)
-
-
-def _traducir_error_de_valoracion(error: ValueError) -> None:
-    """Los centinelas del servicio, por igualdad, a los mismos 404 y 403 de siempre. Lo demás sigue su camino."""
-    if str(error) == SESSION_NOT_FOUND:
-        raise HTTPException(status_code=404, detail="Sesión no encontrada") from error
-    if str(error) == ACCESS_DENIED:
-        raise HTTPException(status_code=403, detail="Acceso denegado") from error
 
 
 @router.get("/{session_id}/rating", response_model=SessionRatingResponse | None)
@@ -535,7 +511,7 @@ async def get_session_rating(
     try:
         rating_row = await service.get_rating(session_id, current_user.id)
     except ValueError as e:
-        _traducir_error_de_valoracion(e)
+        traducir_centinela(e, SESIONES)
         raise
     if rating_row is None:
         return None
@@ -575,6 +551,6 @@ async def upsert_session_rating(
             ip=client_ip(request),
         )
     except ValueError as e:
-        _traducir_error_de_valoracion(e)
+        traducir_centinela(e, SESIONES)
         raise
     return SessionRatingResponse.model_validate(rating_row)

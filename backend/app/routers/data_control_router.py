@@ -29,12 +29,13 @@ Aqui solo se traducen los errores y se responde lo mismo de siempre.
 
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.middleware.auth import require_role
 from app.models.user import User
+from app.routers.centinelas_http import SESIONES, traducir_centinela
 from app.routers.client_ip import client_ip
 from app.schemas.preferences import (
     DeleteHistoryRequest,
@@ -46,14 +47,6 @@ from app.schemas.preferences import (
 from app.services.history_service import HistoryService
 
 router = APIRouter(tags=["data-control"])
-
-
-def _traducir_error_de_sesion(error: ValueError) -> None:
-    """Los centinelas de `HistoryService`, por igualdad, a los mismos 404 y 403. Lo demás sigue su camino."""
-    if str(error) == "SESSION_NOT_FOUND":
-        raise HTTPException(status_code=404, detail="Sesión no encontrada") from error
-    if str(error) == "ACCESS_DENIED":
-        raise HTTPException(status_code=403, detail="Acceso denegado") from error
 
 
 # -----------------------------------------------------------------------
@@ -120,7 +113,7 @@ async def hide_session(
     try:
         return await HistoryService(db).hide(session_id, current_user.id, ip=client_ip(request))
     except ValueError as e:
-        _traducir_error_de_sesion(e)
+        traducir_centinela(e, SESIONES)
         raise
 
 
@@ -136,7 +129,7 @@ async def hard_delete_session(
     try:
         await HistoryService(db).delete_session(session_id, current_user.id, ip=client_ip(request))
     except ValueError as e:
-        _traducir_error_de_sesion(e)
+        traducir_centinela(e, SESIONES)
         raise
     # 204 No Content — sin body
 

@@ -2,6 +2,7 @@ import uuid
 
 from sqlalchemy.exc import IntegrityError
 
+from app.core.centinelas import ACCESS_DENIED, CANNOT_REPORT_OWN_MESSAGE, DUPLICATE_REPORT, MESSAGE_NOT_FOUND
 from app.models.safety_event import TIPO_DE_REPORTE
 from app.repositories.message_report_repository import MessageReportRepository
 from app.repositories.message_repository import MessageRepository
@@ -32,14 +33,14 @@ class ReportService:
     ):
         message = await self.message_repo.get_by_id(message_id)
         if not message:
-            raise ValueError("MESSAGE_NOT_FOUND")
+            raise ValueError(MESSAGE_NOT_FOUND)
 
         session = await self.session_repo.get_by_id(message.session_id)
         if not session or session.user_id != reporter_id:
-            raise ValueError("ACCESS_DENIED")
+            raise ValueError(ACCESS_DENIED)
 
         if message.role != "assistant":
-            raise ValueError("CANNOT_REPORT_OWN_MESSAGE")
+            raise ValueError(CANNOT_REPORT_OWN_MESSAGE)
 
         try:
             report = await self.report_repo.create(
@@ -59,7 +60,7 @@ class ReportService:
             return report
         except IntegrityError:
             await self.report_repo.db.rollback()
-            raise ValueError("DUPLICATE_REPORT")
+            raise ValueError(DUPLICATE_REPORT)
 
     async def check_report(self, message_id: uuid.UUID, reporter_id: uuid.UUID) -> bool:
         return await self.report_repo.check_exists(message_id, reporter_id)

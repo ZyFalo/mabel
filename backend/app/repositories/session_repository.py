@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.centinelas import SESSION_NOT_FOUND
 from app.models.session import Session
 
 
@@ -85,7 +86,7 @@ class SessionRepository:
             )
         ).scalar_one_or_none()
         if fila is None:
-            raise ValueError("SESSION_NOT_FOUND")
+            raise ValueError(SESSION_NOT_FOUND)
         # `meta` es JSONB sin `MutableDict`: mutarlo en sitio no marca la fila
         # como sucia. Se entrega una copia y se reasigna lo que vuelve.
         fila.meta = aplicar(dict(fila.meta or {}), fila)

@@ -23,6 +23,7 @@ from datetime import UTC, datetime
 from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.centinelas import ACCESS_DENIED, SESSION_NOT_FOUND
 from app.models.consent import Consent
 from app.models.session import Session as SessionModel
 from app.repositories.consent_repository import LATEST_CONSENT_ORDER
@@ -360,7 +361,7 @@ class HistoryService:
         result = await self.db.execute(select(SessionModel).where(SessionModel.id == session_id))
         session = result.scalar_one_or_none()
         if session is None:
-            raise ValueError("SESSION_NOT_FOUND")
+            raise ValueError(SESSION_NOT_FOUND)
         if session.user_id != user_id:
-            raise ValueError("ACCESS_DENIED")
+            raise ValueError(ACCESS_DENIED)
         return session
