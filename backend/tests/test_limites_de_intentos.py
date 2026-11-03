@@ -284,9 +284,9 @@ class ServicioDeRecuperacion:
     def __init__(self) -> None:
         self.llamadas = 0
 
-    async def forgot_password(self, email):
+    async def forgot_password(self, email, *, ip=None):
         self.llamadas += 1
-        return SimpleNamespace(message="ok"), None
+        return SimpleNamespace(message="ok")
 
 
 class TestRecuperacion:
@@ -295,16 +295,15 @@ class TestRecuperacion:
             request=ForgotPasswordRequest(email=CORREO),
             http_request=peticion(),
             service=servicio,
-            db=BaseFalsa(),
         )
 
     async def test_en_paralelo_no_se_salta_el_limite(self, sin_bitacora):
         # Cada recuperación envía un correo real: doce a la vez contra el mismo
         # correo no pueden pasar la comprobación con el contador a cero.
         class Lento(ServicioDeRecuperacion):
-            async def forgot_password(self, email):
+            async def forgot_password(self, email, *, ip=None):
                 await asyncio.sleep(0)
-                return await super().forgot_password(email)
+                return await super().forgot_password(email, ip=ip)
 
         servicio = Lento()
         resultados = await asyncio.gather(*[self.pedir(servicio) for _ in range(12)], return_exceptions=True)

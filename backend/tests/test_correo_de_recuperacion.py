@@ -40,6 +40,7 @@ import httpx
 import pytest
 
 from app.core.config import settings
+from app.core.enmascarado import mask_email
 from app.services.auth_service import RESET_TOKEN_EXPIRY_HOURS, AuthService
 from app.services.email_service import EmailService
 from app.services.email_templates import recuperacion_de_contrasena
@@ -61,12 +62,30 @@ class FakeUserRepository:
 
 
 class SesionQueAnota:
-    """La sesión del repositorio de enlaces: anota en `orden` cuándo se confirma."""
+    """La sesión del repositorio de enlaces: anota en `orden` qué se escribe y cuándo se confirma.
+
+    Desde la revisión de código del 2026-11-03 (hallazgo 3 de `capas-y-transacciones`)
+    el servicio escribe también la fila `password_reset_requested`, así que la sesión
+    sirve `add` y `flush` y guarda las filas que recibe.
+    """
 
     def __init__(self, orden: list[str]) -> None:
         self.orden = orden
+        self.filas: list = []
+        self.commits = 0
+
+    def add(self, fila) -> None:
+        self.filas.append(fila)
+        self.orden.append("bitacora")
+
+    async def flush(self) -> None:
+        pass
+
+    async def refresh(self, fila) -> None:
+        pass
 
     async def commit(self) -> None:
+        self.commits += 1
         self.orden.append("commit")
 
 
@@ -76,8 +95,8 @@ class FakePasswordResetRepository:
 
     Como el repositorio de verdad desde el 2026-11-03 (A-4), `create` NO
     confirma: lo hace `AuthService.forgot_password`, sobre `self.db`, antes de
-    enviar el correo. `orden` lo comparten la sesión y el Resend falso, para
-    afirmar qué pasó antes.
+    enviar el correo, junto a la fila de bitácora. `orden` lo comparten la
+    sesión y el Resend falso, para afirmar qué pasó antes.
     """
 
     def __init__(self, orden: list[str] | None = None) -> None:
@@ -258,11 +277,11 @@ class TestElFalloDeCorreoNoCuestaNada:
     async def test_el_flujo_termina_bien_aunque_resend_falle(self, resend):
         h = make_harness(resend=resend)
 
-        respuesta, cuenta = await h.service.forgot_password(CORREO)
+        respuesta = await h.service.forgot_password(CORREO)
 
-        assert cuenta is h.user, self.MENSAJE
         assert "Si el email está registrado" in respuesta.message, self.MENSAJE
         assert len(h.reset_repo.creados) == 1, self.MENSAJE
+        assert [f.action for f in h.reset_repo.db.filas] == ["password_reset_requested"], self.MENSAJE
 
     async def test_sin_clave_configurada_no_se_toca_la_red(self):
         """El estado de local, de la suite y de producción hasta hoy."""
@@ -273,19 +292,18 @@ class TestElFalloDeCorreoNoCuestaNada:
             email_service=resend.servicio(api_key=""),
         )
 
-        respuesta, cuenta = await service.forgot_password(CORREO)
+        respuesta = await service.forgot_password(CORREO)
 
         assert resend.enviados == 0
-        assert cuenta is not None
         assert "Si el email está registrado" in respuesta.message
 
     async def test_sin_servicio_de_correo_se_comporta_como_antes(self):
         h = make_harness(con_correo=False)
 
-        respuesta, cuenta = await h.service.forgot_password(CORREO)
+        await h.service.forgot_password(CORREO)
 
-        assert cuenta is h.user
         assert len(h.reset_repo.creados) == 1
+        assert [f.action for f in h.reset_repo.db.filas] == ["password_reset_requested"]
 
 
 class TestAntiEnumeracion:
@@ -303,33 +321,73 @@ class TestAntiEnumeracion:
     async def test_no_se_envia_nada(self, user):
         h = make_harness(user=user)
 
-        respuesta, cuenta = await h.service.forgot_password(CORREO)
+        respuesta = await h.service.forgot_password(CORREO)
 
         assert h.resend.enviados == 0, (
             "se envió un correo para una cuenta que el flujo trata como inexistente: "
             "quien observe el buzón sabe que la cuenta existe, que es justo lo que "
             "la respuesta uniforme intenta ocultar"
         )
-        assert cuenta is None
+        assert h.reset_repo.db.filas == [], "se escribió una fila de bitácora para una cuenta que no existe"
         assert "Si el email está registrado" in respuesta.message
 
 
 class TestLaTransaccion:
-    """El token se confirma en el servicio ANTES de enviar el correo (A-4, 2026-11-03).
+    """El token y su fila de bitácora se confirman UNA vez, en el servicio, ANTES de enviar el correo.
 
-    Hasta entonces lo confirmaba `PasswordResetRepository.create` a escondidas, y
-    el servicio daba por hecho que estaba guardado. Si el correo saliera antes del
-    commit y el commit fallara, el enlace llegaría con un token que no existe.
+    A-4 (2026-11-03): hasta entonces confirmaba el token `PasswordResetRepository.create`
+    a escondidas. Hallazgo 3 de la revisión de código del mismo cambio (2026-11-03): el
+    router escribía y confirmaba la fila `password_reset_requested` aparte, DESPUÉS de
+    enviar el correo, en una segunda transacción: el enlace podía salir con un token que
+    quedaba confirmado y una bitácora que podía no escribirse. Si el correo saliera antes
+    del commit y el commit fallara, el enlace llegaría con un token que no existe.
     """
 
-    async def test_el_token_se_confirma_antes_de_enviar_el_correo(self):
+    async def test_el_token_y_la_bitacora_se_confirman_antes_de_enviar_el_correo(self):
         h = make_harness()
 
         await h.service.forgot_password(CORREO)
 
-        assert h.resend.orden == ["token", "commit", "envio"], (
-            f"el orden fue {h.resend.orden}: el correo tiene que salir con el token ya confirmado"
+        assert h.resend.orden == ["token", "bitacora", "commit", "envio"], (
+            f"el orden fue {h.resend.orden}: el correo tiene que salir con el token y su fila ya confirmados"
         )
+
+    async def test_se_confirma_una_sola_vez(self):
+        h = make_harness()
+
+        await h.service.forgot_password(CORREO)
+
+        assert h.reset_repo.db.commits == 1, f"{h.reset_repo.db.commits} commits: el flujo tiene una sola transacción"
+
+    @pytest.mark.parametrize("rol", ["student", "admin", "clinical_reviewer"])
+    async def test_la_fila_lleva_la_cuenta_el_rol_y_el_correo_enmascarado(self, rol):
+        h = make_harness(user=make_user(role=rol, email=CORREO, display_name="Ana"))
+
+        await h.service.forgot_password(CORREO, ip="190.0.0.7")
+
+        (fila,) = h.reset_repo.db.filas
+        assert fila.action == "password_reset_requested"
+        assert (fila.actor_id, fila.target_id, fila.target_type) == (h.user.id, h.user.id, "user")
+        assert fila.actor_role == rol, f"la fila de «{rol}» quedó como «{fila.actor_role}»"
+        assert fila.detail == {"email_masked": mask_email(CORREO)}
+        assert CORREO not in str(fila.detail), "el correo quedó en claro en la bitácora"
+        assert fila.ip_address == "190.0.0.7"
+
+    async def test_si_la_bitacora_falla_no_se_confirma_nada_ni_sale_el_correo(self):
+        """El token y su fila viajan juntos: sin la fila, no hay token ni enlace."""
+        h = make_harness()
+
+        class SesionQueFallaAlEscribir(SesionQueAnota):
+            async def flush(self) -> None:
+                raise RuntimeError("la bitácora no se pudo escribir")
+
+        h.reset_repo.db = SesionQueFallaAlEscribir(h.resend.orden)
+
+        with pytest.raises(RuntimeError, match="la bitácora no se pudo escribir"):
+            await h.service.forgot_password(CORREO)
+
+        assert "commit" not in h.resend.orden, "se confirmó un token cuya bitácora no se escribió"
+        assert h.resend.enviados == 0, "salió un enlace de una petición que no quedó registrada"
 
     @pytest.mark.parametrize(
         "user",
@@ -343,11 +401,11 @@ class TestLaTransaccion:
     async def test_sin_cuenta_no_se_escribe_ni_se_confirma_nada(self, user):
         h = make_harness(user=user)
 
-        respuesta, cuenta = await h.service.forgot_password(CORREO)
+        respuesta = await h.service.forgot_password(CORREO)
 
         assert h.resend.orden == [], f"sin cuenta que recuperar pasó esto: {h.resend.orden}"
         assert h.reset_repo.creados == []
-        assert cuenta is None
+        assert h.reset_repo.db.filas == []
         assert respuesta.message == "Si el email está registrado, recibirás instrucciones"
 
 

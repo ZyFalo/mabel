@@ -155,39 +155,18 @@ async def forgot_password(
     request: ForgotPasswordRequest,
     http_request: Request,
     service: AuthService = Depends(_get_auth_service),
-    db: AsyncSession = Depends(get_db),
 ):
-    # Service returns (response, account_or_None). The response is identical
-    # whether or not the email exists (anti-enumeration, D-03); the account
-    # is used here only to attribute the audit log to the right actor when
-    # we have one. No log is written when the email is unknown so we don't
-    # store noise for typos/probes.
+    # La respuesta es idéntica exista o no el correo (anti-enumeración, D-03).
+    # El servicio escribe el token y la fila `password_reset_requested` (con el
+    # rol de la cuenta, sin nada si no existe) y los confirma una sola vez,
+    # antes de enviar el correo: la ruta ya no confirma (hallazgo 3 de la
+    # revisión de `capas-y-transacciones`, 2026-11-03).
     #
     # R-4: 5 por cuenta cada hora (`app/core/limites.py`); cada una envía un
     # correo real. Cuenta igual exista la cuenta o no: el 429 no revela nada.
     if (segundos := RECUPERACIONES.admitir(request.email)) is not None:
         raise demasiadas_recuperaciones(segundos)
-    response, cuenta = await service.forgot_password(request.email)
-    ip = client_ip(http_request)
-    if cuenta is not None:
-        # Con el rol de la cuenta, que el servicio ya tenía cargada (desde el
-        # 2026-10-17). Hasta entonces la fila decía `student` para todos, y la
-        # del personal quedaba como de un estudiante: también la primera
-        # acción de una cuenta de revisión clínica recién dada de alta, que
-        # entra eligiendo su contraseña con un enlace.
-        await audit_log_action(
-            db,
-            actor_id=cuenta.id,
-            actor_role=cuenta.role,
-            action="password_reset_requested",
-            target_type="user",
-            target_id=cuenta.id,
-            # Enmascarado (R-1, 2026-09-22): el actor ya identifica la cuenta.
-            details={"email_masked": mask_email(request.email)},
-            ip=ip,
-        )
-        await db.commit()
-    return response
+    return await service.forgot_password(request.email, ip=client_ip(http_request))
 
 
 @router.get("/reset-password/{token}", response_model=TokenValidationResponse)

@@ -165,23 +165,30 @@ class TestLoQueDiceElServicio:
 
 class TestRecuperacion:
     async def test_escribe_el_correo_enmascarado(self, monkeypatch):
+        # La fila la escribe el servicio, junto al token y antes de enviar el correo
+        # (hallazgo 3 de la revisión de `capas-y-transacciones`, 2026-11-03); hasta
+        # entonces la escribía el router, con el rol de la cuenta que le devolvía el servicio.
         captura = Captura()
-        monkeypatch.setattr(auth_router, "audit_log_action", captura)
-
-        class Servicio:
-            async def forgot_password(self, email):
-                # La cuenta, con su rol (desde el 2026-10-17 la fila lo lleva).
-                return SimpleNamespace(message="ok"), SimpleNamespace(id=uuid.uuid4(), role="student")
-
-        await auth_router.forgot_password(
-            request=ForgotPasswordRequest(email=CORREO),
-            http_request=peticion(),
-            service=Servicio(),
-            db=BaseFalsa(),
+        monkeypatch.setattr(modulo_auth, "audit_log_action", captura)
+        cuenta = SimpleNamespace(
+            id=uuid.uuid4(), email=CORREO, role="student", deleted_at=None, disabled_at=None, display_name="Ana"
         )
+
+        class RepoDeCuentas:
+            async def get_by_email(self, email):
+                return cuenta
+
+        class RepoDeEnlaces:
+            db = BaseFalsa()
+
+            async def create(self, user_id, token_hash, expires_at):
+                return None
+
+        await AuthService(RepoDeCuentas(), RepoDeEnlaces()).forgot_password(CORREO)
 
         (fila,) = captura.filas
         assert fila["details"] == {"email_masked": ENMASCARADO}
+        assert fila["actor_role"] == "student"
 
 
 class TestExportacionDeLaBitacora:

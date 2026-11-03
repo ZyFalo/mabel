@@ -75,7 +75,7 @@ TECHO_DE_COMMITS_EN_ROUTERS: dict[str, int] = {
     "routers/admin/audit_logs_router.py": 2,
     "routers/admin/config_router.py": 5,
     "routers/admin/metrics_router.py": 1,
-    "routers/auth_router.py": 5,
+    "routers/auth_router.py": 4,
     "routers/llm_health_router.py": 1,
     "routers/safety_event_router.py": 1,
     "routers/users_router.py": 1,

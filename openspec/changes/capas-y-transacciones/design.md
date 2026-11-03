@@ -166,7 +166,7 @@ En `repositories/` hay 4 `commit()`. `core/` y `middleware/` no construyen SQL, 
 
    Los cuatro flujos:
    - **Borrar la propia cuenta**: `UserRepository.delete` hace `flush`, y `AccountService.delete_account` confirma tras el borrado. Es una transacción: bitácora, limpieza y `DELETE`.
-   - **Recuperar la contraseña**: `PasswordResetRepository.create` hace `flush`, y `AuthService.forgot_password` confirma el token **antes** de enviar el correo, para que ningún enlace salga con un token que no existe. El router conserva su bitácora y su commit: dos transacciones, como hoy.
+   - **Recuperar la contraseña**: `PasswordResetRepository.create` hace `flush`, y `AuthService.forgot_password` confirma el token **antes** de enviar el correo, para que ningún enlace salga con un token que no existe. ~~El router conserva su bitácora y su commit: dos transacciones, como hoy.~~ **Revisado el 2026-11-03** (hallazgo 3 de la revisión de código): el servicio escribe también la fila `password_reset_requested` y confirma el token y la fila con un solo `commit()`, antes de enviar el correo; `forgot_password(email, *, ip=None)` ya no devuelve la cuenta y la ruta ya no confirma ni recibe la sesión (su techo de `commit()` en `test_capas.py` baja de 5 a 4).
    - **Preferencias**: `PreferenceRepository.create` y `.update` hacen `flush` y `refresh`, y `PreferenceService.upsert_preferences` confirma, con `self.repo.db`, como ya hace `AuthService.register`.
    - **Control de datos**: `HistoryService` gana cinco métodos de flujo (`turn_history_off`, `turn_history_on`, `hide`, `delete_session` y `delete_all_sessions`, con `ip` por palabra clave). Cada uno llama al método de acción que ya existe, pone `save_history` con `PreferenceRepository.update` en las dos del historial, escribe la bitácora y confirma una vez. El router solo traduce errores y responde lo mismo. Los métodos de acción no cambian, porque los prueban ① y sus mutaciones. Sale el `_ = Preference` del final del router: el modelo lo registra `app/models/__init__.py`.
 
@@ -251,7 +251,7 @@ En `repositories/` hay 4 `commit()`. `core/` y `middleware/` no construyen SQL, 
 | M14 | Anotar `previous_rating` siempre nulo | `::test_cambiar_el_valor_anota_el_anterior` |
 | M15 | Quitar el `commit()` de `AccountService.delete_account` | `test_bitacora_tras_eliminar_cuenta.py::TestAtomicidad::test_el_borrado_y_la_limpieza_viajan_en_la_misma_transaccion` (con el doble corregido) y `postgres/test_transacciones_en_postgres.py::test_borrar_la_cuenta_persiste` |
 | M15b | Confirmar en `delete_account` antes de `anonimizar_bitacora` | `postgres/test_transacciones_en_postgres.py::test_un_fallo_a_mitad_no_deja_nada` |
-| M16 | Confirmar el token después de enviar el correo | `test_correo_de_recuperacion.py::TestLaTransaccion::test_el_token_se_confirma_antes_de_enviar_el_correo` |
+| M16 | Confirmar el token después de enviar el correo | `test_correo_de_recuperacion.py::TestLaTransaccion::test_el_token_y_la_bitacora_se_confirman_antes_de_enviar_el_correo` |
 | M17 | Quitar el `commit()` de `PreferenceService.upsert_preferences` | `test_transacciones_de_escritura.py::test_guardar_preferencias_confirma_una_vez` (crear y actualizar) |
 | M18 | Devolver un `commit()` a cualquier repositorio | `test_capas.py::test_los_repositorios_no_confirman` |
 | M19 | En `turn_history_off`, confirmar antes de la bitácora | `test_control_de_datos.py::test_apagar_el_historial_confirma_una_vez_tras_la_bitacora` |
