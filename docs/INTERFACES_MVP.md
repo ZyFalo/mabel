@@ -235,7 +235,7 @@
 
 ### #27 — Panel de métricas
 - **Ruta**: `/admin/metrics`
-- **Archivo**: `frontend/src/pages/admin/Metrics.tsx`
+- **Archivo**: `frontend/src/pages/admin/Metrics.tsx` (la página con sus pestañas; cada pestaña, en `frontend/src/components/admin/metricas/`)
 - **Tabs**: A Uso · B Bienestar · C Técnicas · D Seguridad · E Estudio (SUS + empatía + Cohen's d).
 - **Cambios desde Notion**: las métricas se sirven en endpoints separados (`/admin/metrics/usage`, `wellbeing`, `technical`, `safety`, `study`). Importación SUS pendiente (D-11).
 

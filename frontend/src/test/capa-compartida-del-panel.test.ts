@@ -128,7 +128,12 @@ describe('La capa compartida del panel', () => {
     }
     expect(fallos).toEqual([])
     expect(pagina('Dashboard')).toContain('PanelVacio')
-    expect(pagina('Metrics')).toContain('PanelVacio')
+    // Métricas se partió por pestañas (`archivos-grandes`, 2026-11-03): sus huecos viven en `components/admin/metricas/`.
+    const deMetricas = Object.entries(COMPONENTES)
+      .filter(([ruta]) => ruta.includes('/components/admin/metricas/'))
+      .map(([, fuente]) => sinComentarios(fuente))
+      .join('\n')
+    expect(deMetricas).toContain('PanelVacio')
   })
 
   it('un error de carga se avisa con el aviso común', () => {
