@@ -1,0 +1,210 @@
+{
+  "ruta": "DELETE /api/v1/sessions/{session_id}",
+  "casos": [
+    {
+      "caso": "estudiante",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "DELETE",
+        "ruta": "/api/v1/sessions/<sesion:ana-2>"
+      },
+      "respuesta": {
+        "estado": 204,
+        "tipo": "application/json",
+        "cuerpo": null
+      },
+      "efecto": {
+        "sessions": {
+          "borradas": [
+            "<sesion:ana-2>"
+          ]
+        },
+        "messages": {
+          "borradas": [
+            "<mensaje:ana-2-a1>",
+            "<mensaje:ana-2-u1>"
+          ]
+        },
+        "message_reports": {
+          "borradas": [
+            "<reporte:r1>"
+          ]
+        },
+        "safety_events": {
+          "cambiadas": [
+            {
+              "fila": "<evento:reporte-r1>",
+              "columnas": {
+                "session_id": [
+                  "<sesion:ana-2>",
+                  null
+                ]
+              }
+            }
+          ]
+        },
+        "audit_logs": {
+          "añadidas": [
+            {
+              "action": "session_deleted_hard",
+              "actor_id": "<usuario:ana>",
+              "actor_role": "student",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "detail": {
+                "messages_deleted": 2
+              },
+              "id": "<nuevo:1>",
+              "ip_address": "127.0.0.1",
+              "target_id": "<sesion:ana-2>",
+              "target_type": "session"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "admin",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "DELETE",
+        "ruta": "/api/v1/sessions/<sesion:ana-2>"
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "revisión clínica",
+      "quien": "revisor (revisora)",
+      "peticion": {
+        "metodo": "DELETE",
+        "ruta": "/api/v1/sessions/<sesion:ana-2>"
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "sin sesión",
+      "quien": "anónimo",
+      "peticion": {
+        "metodo": "DELETE",
+        "ruta": "/api/v1/sessions/<sesion:ana-2>"
+      },
+      "respuesta": {
+        "estado": 401,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "No autenticado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "con su valoración y su evento",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "DELETE",
+        "ruta": "/api/v1/sessions/<sesion:ana-1>"
+      },
+      "respuesta": {
+        "estado": 204,
+        "tipo": "application/json",
+        "cuerpo": null
+      },
+      "efecto": {
+        "sessions": {
+          "borradas": [
+            "<sesion:ana-1>"
+          ]
+        },
+        "messages": {
+          "borradas": [
+            "<mensaje:ana-1-a1>",
+            "<mensaje:ana-1-a2>",
+            "<mensaje:ana-1-saludo>",
+            "<mensaje:ana-1-u1>",
+            "<mensaje:ana-1-u2>"
+          ]
+        },
+        "session_ratings": {
+          "borradas": [
+            "<valoracion:ana-1>"
+          ]
+        },
+        "safety_events": {
+          "cambiadas": [
+            {
+              "fila": "<evento:capa1-salida>",
+              "columnas": {
+                "session_id": [
+                  "<sesion:ana-1>",
+                  null
+                ]
+              }
+            }
+          ]
+        },
+        "audit_logs": {
+          "añadidas": [
+            {
+              "action": "session_deleted_hard",
+              "actor_id": "<usuario:ana>",
+              "actor_role": "student",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "detail": {
+                "messages_deleted": 5
+              },
+              "id": "<nuevo:1>",
+              "ip_address": "127.0.0.1",
+              "target_id": "<sesion:ana-1>",
+              "target_type": "session"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "ajena (Beto en la de Ana)",
+      "quien": "estudiante (beto)",
+      "peticion": {
+        "metodo": "DELETE",
+        "ruta": "/api/v1/sessions/<sesion:ana-2>"
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "inexistente",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "DELETE",
+        "ruta": "/api/v1/sessions/<inexistente>"
+      },
+      "respuesta": {
+        "estado": 404,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Sesión no encontrada"
+        }
+      },
+      "efecto": {}
+    }
+  ]
+}

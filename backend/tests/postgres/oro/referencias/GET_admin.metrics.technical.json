@@ -1,0 +1,163 @@
+{
+  "ruta": "GET /api/v1/admin/metrics/technical",
+  "casos": [
+    {
+      "caso": "estudiante",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/metrics/technical"
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "admin",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/metrics/technical"
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "latency_percentiles_per_day": [
+            {
+              "date": "<d:-20>",
+              "p50": 2300.0,
+              "p95": 2300.0,
+              "p99": 2300.0
+            },
+            {
+              "date": "<d:-12>",
+              "p50": 2000.0,
+              "p95": 2000.0,
+              "p99": 2000.0
+            },
+            {
+              "date": "<d:-10>",
+              "p50": 1950.0,
+              "p95": 2085.0,
+              "p99": 2097.0
+            },
+            {
+              "date": "<d:-6>",
+              "p50": 1500.0,
+              "p95": 1500.0,
+              "p99": 1500.0
+            },
+            {
+              "date": "<d:-3>",
+              "p50": 2500.0,
+              "p95": 2500.0,
+              "p99": 2500.0
+            }
+          ],
+          "pct_turns_under_20s": 100.0,
+          "tokens_per_day": [
+            {
+              "completion_tokens": 12,
+              "date": "<d:-20>",
+              "prompt_tokens": 100
+            },
+            {
+              "completion_tokens": 9,
+              "date": "<d:-12>",
+              "prompt_tokens": 70
+            },
+            {
+              "completion_tokens": 39,
+              "date": "<d:-10>",
+              "prompt_tokens": 360
+            },
+            {
+              "completion_tokens": 8,
+              "date": "<d:-6>",
+              "prompt_tokens": 80
+            },
+            {
+              "completion_tokens": 13,
+              "date": "<d:-3>",
+              "prompt_tokens": 110
+            }
+          ]
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "revisión clínica",
+      "quien": "revisor (revisora)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/metrics/technical"
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "sin sesión",
+      "quien": "anónimo",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/metrics/technical"
+      },
+      "respuesta": {
+        "estado": 401,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "No autenticado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "por fecha",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/metrics/technical",
+        "consulta": {
+          "from": "<d:-11>",
+          "to": "<d:-9>"
+        }
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "latency_percentiles_per_day": [
+            {
+              "date": "<d:-10>",
+              "p50": 1950.0,
+              "p95": 2085.0,
+              "p99": 2097.0
+            }
+          ],
+          "pct_turns_under_20s": 100.0,
+          "tokens_per_day": [
+            {
+              "completion_tokens": 39,
+              "date": "<d:-10>",
+              "prompt_tokens": 360
+            }
+          ]
+        }
+      },
+      "efecto": {}
+    }
+  ]
+}

@@ -1,0 +1,411 @@
+{
+  "ruta": "POST /api/v1/sessions",
+  "casos": [
+    {
+      "caso": "estudiante",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/sessions",
+        "cuerpo": {
+          "checkin_payload": {
+            "energy": 3,
+            "focus": [
+              "Academico"
+            ],
+            "mood": 6
+          }
+        }
+      },
+      "respuesta": {
+        "estado": 201,
+        "tipo": "application/json",
+        "cuerpo": {
+          "avatar_used": false,
+          "checkin_completed_at": "<t:ahora|9999-99-99T99:99:99Z>",
+          "checkin_opt_in": true,
+          "ended_at": null,
+          "id": "<nuevo:1>",
+          "previous_session_closed": true,
+          "started_at": "<t:ahora|9999-99-99T99:99:99Z>",
+          "topic_hint": null
+        }
+      },
+      "efecto": {
+        "sessions": {
+          "cambiadas": [
+            {
+              "fila": "<sesion:ana-abierta>",
+              "columnas": {
+                "ended_at": [
+                  null,
+                  "<t:ahora|9999-99-99T99:99:99+99:99>"
+                ]
+              }
+            }
+          ],
+          "añadidas": [
+            {
+              "avatar_used": false,
+              "checkin_completed_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "checkin_opt_in": true,
+              "checkin_payload": {
+                "energy": 3,
+                "focus": [
+                  "Academico"
+                ],
+                "mood": 6
+              },
+              "ended_at": null,
+              "hidden_at": null,
+              "hidden_reason": null,
+              "id": "<nuevo:1>",
+              "meta": null,
+              "started_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "topic_hint": null,
+              "user_id": "<usuario:ana>"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "admin",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/sessions",
+        "cuerpo": {
+          "checkin_payload": {
+            "energy": 3,
+            "focus": [
+              "Academico"
+            ],
+            "mood": 6
+          }
+        }
+      },
+      "respuesta": {
+        "estado": 201,
+        "tipo": "application/json",
+        "cuerpo": {
+          "avatar_used": false,
+          "checkin_completed_at": "<t:ahora|9999-99-99T99:99:99Z>",
+          "checkin_opt_in": true,
+          "ended_at": null,
+          "id": "<nuevo:1>",
+          "previous_session_closed": false,
+          "started_at": "<t:ahora|9999-99-99T99:99:99Z>",
+          "topic_hint": null
+        }
+      },
+      "efecto": {
+        "sessions": {
+          "añadidas": [
+            {
+              "avatar_used": false,
+              "checkin_completed_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "checkin_opt_in": true,
+              "checkin_payload": {
+                "energy": 3,
+                "focus": [
+                  "Academico"
+                ],
+                "mood": 6
+              },
+              "ended_at": null,
+              "hidden_at": null,
+              "hidden_reason": null,
+              "id": "<nuevo:1>",
+              "meta": null,
+              "started_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "topic_hint": null,
+              "user_id": "<usuario:admin>"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "revisión clínica",
+      "quien": "revisor (revisora)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/sessions",
+        "cuerpo": {
+          "checkin_payload": {
+            "energy": 3,
+            "focus": [
+              "Academico"
+            ],
+            "mood": 6
+          }
+        }
+      },
+      "respuesta": {
+        "estado": 201,
+        "tipo": "application/json",
+        "cuerpo": {
+          "avatar_used": false,
+          "checkin_completed_at": "<t:ahora|9999-99-99T99:99:99Z>",
+          "checkin_opt_in": true,
+          "ended_at": null,
+          "id": "<nuevo:1>",
+          "previous_session_closed": false,
+          "started_at": "<t:ahora|9999-99-99T99:99:99Z>",
+          "topic_hint": null
+        }
+      },
+      "efecto": {
+        "sessions": {
+          "añadidas": [
+            {
+              "avatar_used": false,
+              "checkin_completed_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "checkin_opt_in": true,
+              "checkin_payload": {
+                "energy": 3,
+                "focus": [
+                  "Academico"
+                ],
+                "mood": 6
+              },
+              "ended_at": null,
+              "hidden_at": null,
+              "hidden_reason": null,
+              "id": "<nuevo:1>",
+              "meta": null,
+              "started_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "topic_hint": null,
+              "user_id": "<usuario:revisora>"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "sin sesión",
+      "quien": "anónimo",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/sessions",
+        "cuerpo": {
+          "checkin_payload": {
+            "energy": 3,
+            "focus": [
+              "Academico"
+            ],
+            "mood": 6
+          }
+        }
+      },
+      "respuesta": {
+        "estado": 401,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "No autenticado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "foco desconocido",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/sessions",
+        "cuerpo": {
+          "checkin_payload": {
+            "focus": [
+              "Estudios"
+            ]
+          }
+        }
+      },
+      "respuesta": {
+        "estado": 422,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": [
+            {
+              "ctx": {
+                "expected": "'Academico', 'Social', 'Familiar', 'Pareja', 'Salud', 'Economico', 'Futuro' or 'Otro'"
+              },
+              "input": "Estudios",
+              "loc": [
+                "body",
+                "checkin_payload",
+                "focus",
+                "list[literal['Academico','Social','Familiar','Pareja','Salud','Economico','Futuro','Otro']]",
+                0
+              ],
+              "msg": "Input should be 'Academico', 'Social', 'Familiar', 'Pareja', 'Salud', 'Economico', 'Futuro' or 'Otro'",
+              "type": "literal_error"
+            },
+            {
+              "ctx": {
+                "expected": "'Academico', 'Social', 'Familiar', 'Pareja', 'Salud', 'Economico', 'Futuro' or 'Otro'"
+              },
+              "input": [
+                "Estudios"
+              ],
+              "loc": [
+                "body",
+                "checkin_payload",
+                "focus",
+                "literal['Academico','Social','Familiar','Pareja','Salud','Economico','Futuro','Otro']"
+              ],
+              "msg": "Input should be 'Academico', 'Social', 'Familiar', 'Pareja', 'Salud', 'Economico', 'Futuro' or 'Otro'",
+              "type": "literal_error"
+            }
+          ]
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "sin cuerpo (Beto)",
+      "quien": "estudiante (beto)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/sessions"
+      },
+      "respuesta": {
+        "estado": 201,
+        "tipo": "application/json",
+        "cuerpo": {
+          "avatar_used": false,
+          "checkin_completed_at": null,
+          "checkin_opt_in": false,
+          "ended_at": null,
+          "id": "<nuevo:1>",
+          "previous_session_closed": true,
+          "started_at": "<t:ahora|9999-99-99T99:99:99Z>",
+          "topic_hint": null
+        }
+      },
+      "efecto": {
+        "sessions": {
+          "cambiadas": [
+            {
+              "fila": "<sesion:beto-abierta>",
+              "columnas": {
+                "ended_at": [
+                  null,
+                  "<t:ahora|9999-99-99T99:99:99+99:99>"
+                ]
+              }
+            }
+          ],
+          "añadidas": [
+            {
+              "avatar_used": false,
+              "checkin_completed_at": null,
+              "checkin_opt_in": false,
+              "checkin_payload": null,
+              "ended_at": null,
+              "hidden_at": null,
+              "hidden_reason": null,
+              "id": "<nuevo:1>",
+              "meta": null,
+              "started_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "topic_hint": null,
+              "user_id": "<usuario:beto>"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "con título",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/sessions",
+        "cuerpo": {
+          "topic_hint": "Un tema para hoy"
+        }
+      },
+      "respuesta": {
+        "estado": 201,
+        "tipo": "application/json",
+        "cuerpo": {
+          "avatar_used": false,
+          "checkin_completed_at": null,
+          "checkin_opt_in": true,
+          "ended_at": null,
+          "id": "<nuevo:1>",
+          "previous_session_closed": true,
+          "started_at": "<t:ahora|9999-99-99T99:99:99Z>",
+          "topic_hint": "Un tema para hoy"
+        }
+      },
+      "efecto": {
+        "sessions": {
+          "cambiadas": [
+            {
+              "fila": "<sesion:ana-abierta>",
+              "columnas": {
+                "ended_at": [
+                  null,
+                  "<t:ahora|9999-99-99T99:99:99+99:99>"
+                ]
+              }
+            }
+          ],
+          "añadidas": [
+            {
+              "avatar_used": false,
+              "checkin_completed_at": null,
+              "checkin_opt_in": true,
+              "checkin_payload": null,
+              "ended_at": null,
+              "hidden_at": null,
+              "hidden_reason": null,
+              "id": "<nuevo:1>",
+              "meta": null,
+              "started_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "topic_hint": "Un tema para hoy",
+              "user_id": "<usuario:ana>"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "ánimo fuera de rango",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/sessions",
+        "cuerpo": {
+          "checkin_payload": {
+            "mood": 11
+          }
+        }
+      },
+      "respuesta": {
+        "estado": 422,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": [
+            {
+              "ctx": {
+                "le": 10
+              },
+              "input": 11,
+              "loc": [
+                "body",
+                "checkin_payload",
+                "mood"
+              ],
+              "msg": "Input should be less than or equal to 10",
+              "type": "less_than_equal"
+            }
+          ]
+        }
+      },
+      "efecto": {}
+    }
+  ]
+}

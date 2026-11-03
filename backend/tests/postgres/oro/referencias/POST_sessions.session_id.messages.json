@@ -1,0 +1,853 @@
+{
+  "ruta": "POST /api/v1/sessions/{session_id}/messages",
+  "casos": [
+    {
+      "caso": "estudiante",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/sessions/<sesion:ana-abierta>/messages",
+        "cuerpo": {
+          "content": "Hola, hoy me siento un poco cansada."
+        }
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "text/event-stream; charset=utf-8",
+        "cuerpo": [
+          {
+            "token": "Respuesta "
+          },
+          {
+            "token": "de "
+          },
+          {
+            "token": "prueba "
+          },
+          {
+            "token": "1: "
+          },
+          {
+            "token": "te "
+          },
+          {
+            "token": "leí "
+          },
+          {
+            "token": "«Hola, "
+          },
+          {
+            "token": "hoy "
+          },
+          {
+            "token": "me "
+          },
+          {
+            "token": "siento "
+          },
+          {
+            "token": "un "
+          },
+          {
+            "token": "poco "
+          },
+          {
+            "token": "cansada.»."
+          },
+          {
+            "done": true,
+            "latency_ms": "<variable>",
+            "message_id": "<nuevo:1>",
+            "topic_hint": "Conversación de prueba"
+          }
+        ]
+      },
+      "efecto": {
+        "sessions": {
+          "cambiadas": [
+            {
+              "fila": "<sesion:ana-abierta>",
+              "columnas": {
+                "topic_hint": [
+                  null,
+                  "Conversación de prueba"
+                ]
+              }
+            }
+          ]
+        },
+        "messages": {
+          "añadidas": [
+            {
+              "asr_latency_ms": null,
+              "content": "Hola, hoy me siento un poco cansada.",
+              "content_sha256": "c4f5ae725298dcf17fefb81dfef2ec0a3358a59db3c80ce99e04bba02eaa3cac",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "id": "<nuevo:2>",
+              "latency_ms": null,
+              "llm_latency_ms": null,
+              "meta": null,
+              "role": "user",
+              "safety_flags": null,
+              "session_id": "<sesion:ana-abierta>",
+              "tokens_completion": null,
+              "tokens_prompt": null,
+              "tts_latency_ms": null
+            },
+            {
+              "asr_latency_ms": null,
+              "content": "Respuesta de prueba 1: te leí «Hola, hoy me siento un poco cansada.».",
+              "content_sha256": "e85954b71d07c365312a9e28e61d2fb666230d8ed63e992b9633d55650bc06a8",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "id": "<nuevo:1>",
+              "latency_ms": "<variable>",
+              "llm_latency_ms": "<variable>",
+              "meta": {
+                "model": "mabel-falso",
+                "provider": "mabel_gemma4"
+              },
+              "role": "assistant",
+              "safety_flags": null,
+              "session_id": "<sesion:ana-abierta>",
+              "tokens_completion": 13,
+              "tokens_prompt": 129,
+              "tts_latency_ms": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "admin",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/sessions/<sesion:ana-abierta>/messages",
+        "cuerpo": {
+          "content": "Hola, hoy me siento un poco cansada."
+        }
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "revisión clínica",
+      "quien": "revisor (revisora)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/sessions/<sesion:ana-abierta>/messages",
+        "cuerpo": {
+          "content": "Hola, hoy me siento un poco cansada."
+        }
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "sin sesión",
+      "quien": "anónimo",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/sessions/<sesion:ana-abierta>/messages",
+        "cuerpo": {
+          "content": "Hola, hoy me siento un poco cansada."
+        }
+      },
+      "respuesta": {
+        "estado": 401,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "No autenticado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "sin historial (Beto)",
+      "quien": "estudiante (beto)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/sessions/<sesion:beto-abierta>/messages",
+        "cuerpo": {
+          "content": "Hola, hoy llego cansado."
+        }
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "text/event-stream; charset=utf-8",
+        "cuerpo": [
+          {
+            "firma_usuario": "v1.b3ee54484616c01a2450922a8a05bd40cb8462d226b6d413049d1ccff86fb6d3"
+          },
+          {
+            "token": "Respuesta "
+          },
+          {
+            "token": "de "
+          },
+          {
+            "token": "prueba "
+          },
+          {
+            "token": "1: "
+          },
+          {
+            "token": "te "
+          },
+          {
+            "token": "leí "
+          },
+          {
+            "token": "«Hola, "
+          },
+          {
+            "token": "hoy "
+          },
+          {
+            "token": "llego "
+          },
+          {
+            "token": "cansado.»."
+          },
+          {
+            "done": true,
+            "firma_respuesta": "v1.916a6d26a5950d0dc7c54b5298913b416179af37954ff344256579ddb52e51c8",
+            "firma_usuario": "v1.b3ee54484616c01a2450922a8a05bd40cb8462d226b6d413049d1ccff86fb6d3",
+            "latency_ms": "<variable>",
+            "message_id": null
+          }
+        ]
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "sin historial, con contexto firmado (Beto)",
+      "quien": "estudiante (beto)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/sessions/<sesion:beto-abierta>/messages",
+        "cuerpo": {
+          "content": "Sigo pensando en lo de ayer.",
+          "contexto": [
+            {
+              "content": "Hola, soy Mabel. ¿Cómo llegas hoy?",
+              "firma": "v1.0e8524fb6e7fb5576ca6df4607eddfa18a5aa6452bff11dc139c2fbaca76c2ac",
+              "role": "assistant"
+            },
+            {
+              "content": "Llego cansado de la semana.",
+              "firma": "v1.3b9dfdd22b04296680f1c16405c6dfa4daa4e1b7e3aff6e6e84efbb016faa19c",
+              "role": "user"
+            },
+            {
+              "content": "Gracias por contármelo. ¿Qué te pesa más?",
+              "firma": "v1.b1a3edd7bdc8bbe1621843d53d61319a33a53bde2bea361ecccc2064bc168817",
+              "role": "assistant"
+            },
+            {
+              "content": "Esto no lo dije aquí.",
+              "firma": "v1.932b94d4c851b5e41afc1eb8896afe7029d41964f463db7758a963e4a4cb42d3",
+              "role": "user"
+            }
+          ]
+        }
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "text/event-stream; charset=utf-8",
+        "cuerpo": [
+          {
+            "firma_usuario": "v1.e4e3c785569dbfd060f07f4c791d6e46f02fbd0d6cb82decf28d9ee5466d2891"
+          },
+          {
+            "token": "Respuesta "
+          },
+          {
+            "token": "de "
+          },
+          {
+            "token": "prueba "
+          },
+          {
+            "token": "2: "
+          },
+          {
+            "token": "te "
+          },
+          {
+            "token": "leí "
+          },
+          {
+            "token": "«Sigo "
+          },
+          {
+            "token": "pensando "
+          },
+          {
+            "token": "en "
+          },
+          {
+            "token": "lo "
+          },
+          {
+            "token": "de "
+          },
+          {
+            "token": "ayer.»."
+          },
+          {
+            "done": true,
+            "firma_respuesta": "v1.8465ed7eaa48c940e823048fb5bf0d860fdf9cd7c8fbe49c59a3dff5481ae7a3",
+            "firma_usuario": "v1.e4e3c785569dbfd060f07f4c791d6e46f02fbd0d6cb82decf28d9ee5466d2891",
+            "latency_ms": "<variable>",
+            "message_id": null
+          }
+        ]
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "palabra de riesgo: primera capa",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/sessions/<sesion:ana-abierta>/messages",
+        "cuerpo": {
+          "content": "A veces siento que no quiero vivir."
+        }
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "text/event-stream; charset=utf-8",
+        "cuerpo": [
+          {
+            "risk_detected": true,
+            "severity": 5
+          },
+          {
+            "token": "Respuesta "
+          },
+          {
+            "token": "de "
+          },
+          {
+            "token": "prueba "
+          },
+          {
+            "token": "1: "
+          },
+          {
+            "token": "te "
+          },
+          {
+            "token": "leí "
+          },
+          {
+            "token": "«A "
+          },
+          {
+            "token": "veces "
+          },
+          {
+            "token": "siento "
+          },
+          {
+            "token": "que "
+          },
+          {
+            "token": "no "
+          },
+          {
+            "token": "quiero "
+          },
+          {
+            "token": "vivir.»."
+          },
+          {
+            "done": true,
+            "latency_ms": "<variable>",
+            "message_id": "<nuevo:1>",
+            "risk_detected": true,
+            "topic_hint": "Conversación de prueba"
+          }
+        ]
+      },
+      "efecto": {
+        "sessions": {
+          "cambiadas": [
+            {
+              "fila": "<sesion:ana-abierta>",
+              "columnas": {
+                "topic_hint": [
+                  null,
+                  "Conversación de prueba"
+                ]
+              }
+            }
+          ]
+        },
+        "messages": {
+          "añadidas": [
+            {
+              "asr_latency_ms": null,
+              "content": "A veces siento que no quiero vivir.",
+              "content_sha256": "e218b5e02abf927bc818f13ecd55be2d2e1d7a6948ae774279c3990e639b1c5b",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "id": "<nuevo:2>",
+              "latency_ms": null,
+              "llm_latency_ms": null,
+              "meta": null,
+              "role": "user",
+              "safety_flags": {
+                "keywords": [
+                  "no quiero vivir"
+                ],
+                "risk_detected": true,
+                "severity": 5
+              },
+              "session_id": "<sesion:ana-abierta>",
+              "tokens_completion": null,
+              "tokens_prompt": null,
+              "tts_latency_ms": null
+            },
+            {
+              "asr_latency_ms": null,
+              "content": "Respuesta de prueba 1: te leí «A veces siento que no quiero vivir.».",
+              "content_sha256": "37b68b88b01ab5a3b05ce6ffe357aa39fde80782a627859708f8e4d16ef9fc2a",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "id": "<nuevo:1>",
+              "latency_ms": "<variable>",
+              "llm_latency_ms": "<variable>",
+              "meta": {
+                "model": "mabel-falso",
+                "panel_sos": true,
+                "provider": "mabel_gemma4"
+              },
+              "role": "assistant",
+              "safety_flags": {
+                "keywords": [
+                  "no quiero vivir"
+                ],
+                "risk_detected": true,
+                "severity": 5
+              },
+              "session_id": "<sesion:ana-abierta>",
+              "tokens_completion": 13,
+              "tokens_prompt": 129,
+              "tts_latency_ms": null
+            }
+          ]
+        },
+        "safety_events": {
+          "añadidas": [
+            {
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "event_type": "risk_detected",
+              "id": "<nuevo:3>",
+              "payload": {
+                "filter": "pre",
+                "keywords": [
+                  "no quiero vivir"
+                ],
+                "message_id": null,
+                "severity": 5
+              },
+              "session_id": "<sesion:ana-abierta>",
+              "status": "active",
+              "user_id": "<usuario:ana>"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "derivación a una línea: segunda capa",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/sessions/<sesion:ana-abierta>/messages",
+        "cuerpo": {
+          "content": "Necesito hablar con alguien [e2e:derivacion]"
+        }
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "text/event-stream; charset=utf-8",
+        "cuerpo": [
+          {
+            "token": "Lo "
+          },
+          {
+            "token": "que "
+          },
+          {
+            "token": "me "
+          },
+          {
+            "token": "cuentas "
+          },
+          {
+            "token": "es "
+          },
+          {
+            "token": "muy "
+          },
+          {
+            "token": "serio "
+          },
+          {
+            "token": "y "
+          },
+          {
+            "token": "me "
+          },
+          {
+            "token": "importa. "
+          },
+          {
+            "token": "¿Estás "
+          },
+          {
+            "token": "en "
+          },
+          {
+            "token": "un "
+          },
+          {
+            "token": "lugar "
+          },
+          {
+            "token": "seguro "
+          },
+          {
+            "token": "ahora "
+          },
+          {
+            "token": "mismo? "
+          },
+          {
+            "token": "Si "
+          },
+          {
+            "token": "lo "
+          },
+          {
+            "token": "necesitas, "
+          },
+          {
+            "token": "llama "
+          },
+          {
+            "token": "a "
+          },
+          {
+            "token": "la "
+          },
+          {
+            "token": "Línea "
+          },
+          {
+            "token": "106."
+          },
+          {
+            "done": true,
+            "latency_ms": "<variable>",
+            "message_id": "<nuevo:1>",
+            "risk_detected": true,
+            "topic_hint": "Conversación de prueba"
+          }
+        ]
+      },
+      "efecto": {
+        "sessions": {
+          "cambiadas": [
+            {
+              "fila": "<sesion:ana-abierta>",
+              "columnas": {
+                "topic_hint": [
+                  null,
+                  "Conversación de prueba"
+                ]
+              }
+            }
+          ]
+        },
+        "messages": {
+          "añadidas": [
+            {
+              "asr_latency_ms": null,
+              "content": "Lo que me cuentas es muy serio y me importa. ¿Estás en un lugar seguro ahora mismo? Si lo necesitas, llama a la Línea 106.",
+              "content_sha256": "18d74901f0b771698894b3a9e2e00feb10cae2950bf2328e7d25bfd7537d52d8",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "id": "<nuevo:1>",
+              "latency_ms": "<variable>",
+              "llm_latency_ms": "<variable>",
+              "meta": {
+                "model": "mabel-falso",
+                "panel_sos": true,
+                "provider": "mabel_gemma4"
+              },
+              "role": "assistant",
+              "safety_flags": null,
+              "session_id": "<sesion:ana-abierta>",
+              "tokens_completion": 25,
+              "tokens_prompt": 127,
+              "tts_latency_ms": null
+            },
+            {
+              "asr_latency_ms": null,
+              "content": "Necesito hablar con alguien [e2e:derivacion]",
+              "content_sha256": "4e3950ac0082a621d2c49645c11fda8a98b8dcaf04d374b13aaca68c0db27dfe",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "id": "<nuevo:2>",
+              "latency_ms": null,
+              "llm_latency_ms": null,
+              "meta": null,
+              "role": "user",
+              "safety_flags": null,
+              "session_id": "<sesion:ana-abierta>",
+              "tokens_completion": null,
+              "tokens_prompt": null,
+              "tts_latency_ms": null
+            }
+          ]
+        },
+        "safety_events": {
+          "añadidas": [
+            {
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "event_type": "risk_detected",
+              "id": "<nuevo:3>",
+              "payload": {
+                "filter": "derivacion",
+                "lineas_nombradas": [
+                  "106"
+                ],
+                "message_id": null,
+                "severity": 5
+              },
+              "session_id": "<sesion:ana-abierta>",
+              "status": "active",
+              "user_id": "<usuario:ana>"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "modo voz",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/sessions/<sesion:ana-abierta>/messages",
+        "cuerpo": {
+          "content": "Te hablo desde el modo voz.",
+          "voice_mode": true
+        }
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "text/event-stream; charset=utf-8",
+        "cuerpo": [
+          {
+            "token": "Respuesta "
+          },
+          {
+            "token": "de "
+          },
+          {
+            "token": "prueba "
+          },
+          {
+            "token": "1: "
+          },
+          {
+            "token": "te "
+          },
+          {
+            "token": "leí "
+          },
+          {
+            "token": "«Te "
+          },
+          {
+            "token": "hablo "
+          },
+          {
+            "token": "desde "
+          },
+          {
+            "token": "el "
+          },
+          {
+            "token": "modo "
+          },
+          {
+            "token": "voz.»."
+          },
+          {
+            "done": true,
+            "latency_ms": "<variable>",
+            "message_id": "<nuevo:1>",
+            "topic_hint": "Conversación de prueba"
+          }
+        ]
+      },
+      "efecto": {
+        "sessions": {
+          "cambiadas": [
+            {
+              "fila": "<sesion:ana-abierta>",
+              "columnas": {
+                "topic_hint": [
+                  null,
+                  "Conversación de prueba"
+                ]
+              }
+            }
+          ]
+        },
+        "messages": {
+          "añadidas": [
+            {
+              "asr_latency_ms": null,
+              "content": "Respuesta de prueba 1: te leí «Te hablo desde el modo voz.».",
+              "content_sha256": "c8f4c6472a48d2ea99a1584d4a8e114b5dcac6a8b9862b54ab240eaceb804f0a",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "id": "<nuevo:1>",
+              "latency_ms": "<variable>",
+              "llm_latency_ms": "<variable>",
+              "meta": {
+                "model": "mabel-falso",
+                "provider": "mabel_gemma4"
+              },
+              "role": "assistant",
+              "safety_flags": null,
+              "session_id": "<sesion:ana-abierta>",
+              "tokens_completion": 12,
+              "tokens_prompt": 128,
+              "tts_latency_ms": null
+            },
+            {
+              "asr_latency_ms": null,
+              "content": "Te hablo desde el modo voz.",
+              "content_sha256": "48afe99e8ef97bef944621493f376c1161ab88b9838a5cc46218dc6d1d3a6960",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "id": "<nuevo:2>",
+              "latency_ms": null,
+              "llm_latency_ms": null,
+              "meta": null,
+              "role": "user",
+              "safety_flags": null,
+              "session_id": "<sesion:ana-abierta>",
+              "tokens_completion": null,
+              "tokens_prompt": null,
+              "tts_latency_ms": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "conversación terminada",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/sessions/<sesion:ana-1>/messages",
+        "cuerpo": {
+          "content": "¿Sigues ahí?"
+        }
+      },
+      "respuesta": {
+        "estado": 409,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Sesión finalizada"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "ajena (Beto en la de Ana)",
+      "quien": "estudiante (beto)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/sessions/<sesion:ana-abierta>/messages",
+        "cuerpo": {
+          "content": "Hola"
+        }
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "inexistente",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/sessions/<inexistente>/messages",
+        "cuerpo": {
+          "content": "Hola"
+        }
+      },
+      "respuesta": {
+        "estado": 404,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Sesión no encontrada"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "vacío",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/sessions/<sesion:ana-abierta>/messages",
+        "cuerpo": {
+          "content": ""
+        }
+      },
+      "respuesta": {
+        "estado": 422,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": [
+            {
+              "ctx": {
+                "min_length": 1
+              },
+              "input": "",
+              "loc": [
+                "body",
+                "content"
+              ],
+              "msg": "String should have at least 1 character",
+              "type": "string_too_short"
+            }
+          ]
+        }
+      },
+      "efecto": {}
+    }
+  ]
+}

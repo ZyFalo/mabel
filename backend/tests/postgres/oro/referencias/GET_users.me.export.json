@@ -1,0 +1,283 @@
+{
+  "ruta": "GET /api/v1/users/me/export",
+  "casos": [
+    {
+      "caso": "estudiante",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/users/me/export"
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "account": {
+            "created_at": "<t:-30d 12:00:00|9999-99-99T99:99:99+99:99>",
+            "display_name": "Ana Ruiz",
+            "email": "ana.ruiz@academia.umb.edu.co",
+            "role": "student"
+          },
+          "consent": {
+            "accepted_at": "<t:-30d 12:05:00|9999-99-99T99:99:99+99:99>",
+            "revoked_at": null,
+            "scope": "uso_mejora_anon",
+            "version": "1.0"
+          },
+          "preferences": {
+            "accessibility": {
+              "voice_enabled": true
+            },
+            "checkin_enabled": true,
+            "preferred_chat_mode": "chat",
+            "save_history": true,
+            "tts_voice": null,
+            "ui_language": "es"
+          },
+          "usage_stats": {
+            "total_messages": 9,
+            "total_reports": 1,
+            "total_sessions": 4
+          }
+        }
+      },
+      "efecto": {
+        "audit_logs": {
+          "añadidas": [
+            {
+              "action": "export_data",
+              "actor_id": "<usuario:ana>",
+              "actor_role": "student",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "detail": {
+                "format": "json",
+                "resource": "self"
+              },
+              "id": "<nuevo:1>",
+              "ip_address": "127.0.0.1",
+              "target_id": "<usuario:ana>",
+              "target_type": "user"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "admin",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/users/me/export"
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "revisión clínica",
+      "quien": "revisor (revisora)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/users/me/export"
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "sin sesión",
+      "quien": "anónimo",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/users/me/export"
+      },
+      "respuesta": {
+        "estado": 401,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "No autenticado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "en CSV",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/users/me/export",
+        "consulta": {
+          "format": "csv"
+        }
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "text/csv; charset=utf-8",
+        "disposicion": "attachment; filename=mabel-datos.csv",
+        "cuerpo": [
+          [
+            "key",
+            "value"
+          ],
+          [
+            "account.email",
+            "ana.ruiz@academia.umb.edu.co"
+          ],
+          [
+            "account.display_name",
+            "Ana Ruiz"
+          ],
+          [
+            "account.role",
+            "student"
+          ],
+          [
+            "account.created_at",
+            "<t:-30d 12:00:00|9999-99-99T99:99:99+99:99>"
+          ],
+          [
+            "consent.scope",
+            "uso_mejora_anon"
+          ],
+          [
+            "consent.accepted_at",
+            "<t:-30d 12:05:00|9999-99-99T99:99:99+99:99>"
+          ],
+          [
+            "consent.revoked_at",
+            ""
+          ],
+          [
+            "consent.version",
+            "1.0"
+          ],
+          [
+            "preferences.save_history",
+            "True"
+          ],
+          [
+            "preferences.ui_language",
+            "es"
+          ],
+          [
+            "preferences.tts_voice",
+            ""
+          ],
+          [
+            "preferences.accessibility.voice_enabled",
+            "True"
+          ],
+          [
+            "preferences.checkin_enabled",
+            "True"
+          ],
+          [
+            "preferences.preferred_chat_mode",
+            "chat"
+          ],
+          [
+            "usage_stats.total_sessions",
+            "4"
+          ],
+          [
+            "usage_stats.total_messages",
+            "9"
+          ],
+          [
+            "usage_stats.total_reports",
+            "1"
+          ]
+        ]
+      },
+      "efecto": {
+        "audit_logs": {
+          "añadidas": [
+            {
+              "action": "export_data",
+              "actor_id": "<usuario:ana>",
+              "actor_role": "student",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "detail": {
+                "format": "csv",
+                "resource": "self"
+              },
+              "id": "<nuevo:1>",
+              "ip_address": "127.0.0.1",
+              "target_id": "<usuario:ana>",
+              "target_type": "user"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "sin historial (Beto)",
+      "quien": "estudiante (beto)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/users/me/export"
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "account": {
+            "created_at": "<t:-5d 12:00:00|9999-99-99T99:99:99+99:99>",
+            "display_name": "Beto Díaz",
+            "email": "beto.diaz@academia.umb.edu.co",
+            "role": "student"
+          },
+          "consent": {
+            "accepted_at": "<t:-5d 12:05:00|9999-99-99T99:99:99+99:99>",
+            "revoked_at": null,
+            "scope": "solo_uso",
+            "version": "1.0"
+          },
+          "preferences": {
+            "accessibility": null,
+            "checkin_enabled": false,
+            "preferred_chat_mode": "chat",
+            "save_history": false,
+            "tts_voice": null,
+            "ui_language": "es"
+          },
+          "usage_stats": {
+            "total_messages": 0,
+            "total_reports": 0,
+            "total_sessions": 2
+          }
+        }
+      },
+      "efecto": {
+        "audit_logs": {
+          "añadidas": [
+            {
+              "action": "export_data",
+              "actor_id": "<usuario:beto>",
+              "actor_role": "student",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "detail": {
+                "format": "json",
+                "resource": "self"
+              },
+              "id": "<nuevo:1>",
+              "ip_address": "127.0.0.1",
+              "target_id": "<usuario:beto>",
+              "target_type": "user"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

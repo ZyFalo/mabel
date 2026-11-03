@@ -1,0 +1,402 @@
+{
+  "ruta": "PATCH /api/v1/sessions/{session_id}",
+  "casos": [
+    {
+      "caso": "estudiante",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "PATCH",
+        "ruta": "/api/v1/sessions/<sesion:ana-2>",
+        "cuerpo": {
+          "topic_hint": "Dormir bien"
+        }
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "avatar_used": false,
+          "checkin_completed_at": null,
+          "checkin_opt_in": true,
+          "checkin_payload": null,
+          "ended_at": "<t:-3d 12:20:00|9999-99-99T99:99:99Z>",
+          "id": "<sesion:ana-2>",
+          "meta": null,
+          "started_at": "<t:-3d 12:00:00|9999-99-99T99:99:99Z>",
+          "topic_hint": "Dormir bien"
+        }
+      },
+      "efecto": {
+        "sessions": {
+          "cambiadas": [
+            {
+              "fila": "<sesion:ana-2>",
+              "columnas": {
+                "topic_hint": [
+                  "Dormir mejor",
+                  "Dormir bien"
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "admin",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "PATCH",
+        "ruta": "/api/v1/sessions/<sesion:ana-2>",
+        "cuerpo": {
+          "topic_hint": "Dormir bien"
+        }
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "revisión clínica",
+      "quien": "revisor (revisora)",
+      "peticion": {
+        "metodo": "PATCH",
+        "ruta": "/api/v1/sessions/<sesion:ana-2>",
+        "cuerpo": {
+          "topic_hint": "Dormir bien"
+        }
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "sin sesión",
+      "quien": "anónimo",
+      "peticion": {
+        "metodo": "PATCH",
+        "ruta": "/api/v1/sessions/<sesion:ana-2>",
+        "cuerpo": {
+          "topic_hint": "Dormir bien"
+        }
+      },
+      "respuesta": {
+        "estado": 401,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "No autenticado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "terminar la abierta",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "PATCH",
+        "ruta": "/api/v1/sessions/<sesion:ana-abierta>",
+        "cuerpo": {
+          "action": "end"
+        }
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "avatar_used": false,
+          "checkin_completed_at": null,
+          "checkin_opt_in": true,
+          "checkin_payload": null,
+          "ended_at": "<t:ahora|9999-99-99T99:99:99Z>",
+          "id": "<sesion:ana-abierta>",
+          "meta": null,
+          "started_at": "<t:+0d 00:00:10|9999-99-99T99:99:99Z>",
+          "topic_hint": null
+        }
+      },
+      "efecto": {
+        "sessions": {
+          "cambiadas": [
+            {
+              "fila": "<sesion:ana-abierta>",
+              "columnas": {
+                "ended_at": [
+                  null,
+                  "<t:ahora|9999-99-99T99:99:99+99:99>"
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "check-in de la abierta",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "PATCH",
+        "ruta": "/api/v1/sessions/<sesion:ana-abierta>",
+        "cuerpo": {
+          "checkin_payload": {
+            "mood": 7,
+            "sleep_quality": "regular"
+          }
+        }
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "avatar_used": false,
+          "checkin_completed_at": "<t:ahora|9999-99-99T99:99:99Z>",
+          "checkin_opt_in": true,
+          "checkin_payload": {
+            "energy": null,
+            "focus": null,
+            "focus_other": null,
+            "loneliness": null,
+            "mood": 7,
+            "note": null,
+            "sleep": null,
+            "sleep_quality": "regular",
+            "stress": null
+          },
+          "ended_at": null,
+          "id": "<sesion:ana-abierta>",
+          "meta": null,
+          "started_at": "<t:+0d 00:00:10|9999-99-99T99:99:99Z>",
+          "topic_hint": null
+        }
+      },
+      "efecto": {
+        "sessions": {
+          "cambiadas": [
+            {
+              "fila": "<sesion:ana-abierta>",
+              "columnas": {
+                "checkin_completed_at": [
+                  null,
+                  "<t:ahora|9999-99-99T99:99:99+99:99>"
+                ],
+                "checkin_payload": [
+                  null,
+                  {
+                    "energy": null,
+                    "focus": null,
+                    "focus_other": null,
+                    "loneliness": null,
+                    "mood": 7,
+                    "note": null,
+                    "sleep": null,
+                    "sleep_quality": "regular",
+                    "stress": null
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "ajustar un check-in hecho (Beto)",
+      "quien": "estudiante (beto)",
+      "peticion": {
+        "metodo": "PATCH",
+        "ruta": "/api/v1/sessions/<sesion:beto-abierta>",
+        "cuerpo": {
+          "checkin_payload": {
+            "mood": 2
+          }
+        }
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "avatar_used": false,
+          "checkin_completed_at": "<t:+0d 00:00:20|9999-99-99T99:99:99Z>",
+          "checkin_opt_in": true,
+          "checkin_payload": {
+            "energy": null,
+            "focus": null,
+            "focus_other": null,
+            "loneliness": null,
+            "mood": 2,
+            "note": null,
+            "sleep": null,
+            "sleep_quality": null,
+            "stress": null
+          },
+          "ended_at": null,
+          "id": "<sesion:beto-abierta>",
+          "meta": {
+            "checkin_ediciones": [
+              {
+                "anterior": {
+                  "mood": 4
+                },
+                "editado_en": "<t:ahora|9999-99-99T99:99:99+99:99>"
+              }
+            ],
+            "checkin_original": {
+              "mood": 4
+            }
+          },
+          "started_at": "<t:+0d 00:00:20|9999-99-99T99:99:99Z>",
+          "topic_hint": null
+        }
+      },
+      "efecto": {
+        "sessions": {
+          "cambiadas": [
+            {
+              "fila": "<sesion:beto-abierta>",
+              "columnas": {
+                "checkin_payload": [
+                  {
+                    "mood": 4
+                  },
+                  {
+                    "energy": null,
+                    "focus": null,
+                    "focus_other": null,
+                    "loneliness": null,
+                    "mood": 2,
+                    "note": null,
+                    "sleep": null,
+                    "sleep_quality": null,
+                    "stress": null
+                  }
+                ],
+                "meta": [
+                  null,
+                  {
+                    "checkin_ediciones": [
+                      {
+                        "anterior": {
+                          "mood": 4
+                        },
+                        "editado_en": "<t:ahora|9999-99-99T99:99:99+99:99>"
+                      }
+                    ],
+                    "checkin_original": {
+                      "mood": 4
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "check-in de una terminada",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "PATCH",
+        "ruta": "/api/v1/sessions/<sesion:ana-1>",
+        "cuerpo": {
+          "checkin_payload": {
+            "mood": 2
+          }
+        }
+      },
+      "respuesta": {
+        "estado": 409,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Sesión finalizada"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "terminar una terminada",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "PATCH",
+        "ruta": "/api/v1/sessions/<sesion:ana-2>",
+        "cuerpo": {
+          "action": "end"
+        }
+      },
+      "respuesta": {
+        "estado": 409,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Sesión finalizada"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "título vacío",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "PATCH",
+        "ruta": "/api/v1/sessions/<sesion:ana-2>",
+        "cuerpo": {
+          "topic_hint": "   "
+        }
+      },
+      "respuesta": {
+        "estado": 422,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "El nombre no puede quedar vacío"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "ajena (Beto en la de Ana)",
+      "quien": "estudiante (beto)",
+      "peticion": {
+        "metodo": "PATCH",
+        "ruta": "/api/v1/sessions/<sesion:ana-2>",
+        "cuerpo": {
+          "topic_hint": "Mía"
+        }
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "inexistente",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "PATCH",
+        "ruta": "/api/v1/sessions/<inexistente>",
+        "cuerpo": {
+          "action": "end"
+        }
+      },
+      "respuesta": {
+        "estado": 404,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Sesión no encontrada"
+        }
+      },
+      "efecto": {}
+    }
+  ]
+}

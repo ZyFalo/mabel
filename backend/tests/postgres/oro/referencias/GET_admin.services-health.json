@@ -1,0 +1,95 @@
+{
+  "ruta": "GET /api/v1/admin/services-health",
+  "casos": [
+    {
+      "caso": "estudiante",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/services-health"
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "admin",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/services-health"
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "checked_at": "<t:ahora|9999-99-99T99:99:99Z>",
+          "services": [
+            {
+              "detail": "PostgreSQL — SELECT 1 OK",
+              "label": "Base de datos",
+              "status": "ok",
+              "value": "Conectada"
+            },
+            {
+              "detail": "Última prueba: 850 ms · <t:-1d 11:00:00|9999-99-99T99:99:99+99:99>",
+              "label": "Proveedor LLM",
+              "status": "ok",
+              "value": "Operativo"
+            },
+            {
+              "detail": "ASR y TTS se ejecutan en el navegador del usuario; la disponibilidad depende del navegador (Chrome/Edge/Safari). En Chrome el reconocimiento usa el servicio remoto de Google (el audio sale del dispositivo). Sin componente de servidor.",
+              "label": "Voz (Web Speech API)",
+              "status": "na",
+              "value": "En el navegador del usuario"
+            },
+            {
+              "detail": "Tiempo desde el último reinicio del proceso Python.",
+              "label": "Uptime del backend",
+              "status": "na",
+              "value": "<duración del proceso>"
+            }
+          ]
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "revisión clínica",
+      "quien": "revisor (revisora)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/services-health"
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "sin sesión",
+      "quien": "anónimo",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/services-health"
+      },
+      "respuesta": {
+        "estado": 401,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "No autenticado"
+        }
+      },
+      "efecto": {}
+    }
+  ]
+}

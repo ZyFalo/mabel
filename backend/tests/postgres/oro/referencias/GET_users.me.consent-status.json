@@ -1,0 +1,157 @@
+{
+  "ruta": "GET /api/v1/users/me/consent-status",
+  "casos": [
+    {
+      "caso": "estudiante",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/users/me/consent-status"
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "al_apagar_historial": "soft_hide",
+          "current_version": null,
+          "new_version": null,
+          "scope": "uso_mejora_anon",
+          "status": "ok"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "admin",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/users/me/consent-status"
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "al_apagar_historial": "hard_delete",
+          "current_version": null,
+          "new_version": null,
+          "scope": null,
+          "status": "no_consent"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "revisión clínica",
+      "quien": "revisor (revisora)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/users/me/consent-status"
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "al_apagar_historial": "hard_delete",
+          "current_version": null,
+          "new_version": null,
+          "scope": null,
+          "status": "no_consent"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "sin sesión",
+      "quien": "anónimo",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/users/me/consent-status"
+      },
+      "respuesta": {
+        "estado": 401,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "No autenticado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "solo uso (Beto)",
+      "quien": "estudiante (beto)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/users/me/consent-status"
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "al_apagar_historial": "hard_delete",
+          "current_version": null,
+          "new_version": null,
+          "scope": "solo_uso",
+          "status": "ok"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "sin consentimiento (Carla)",
+      "quien": "estudiante (carla)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/users/me/consent-status"
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "al_apagar_historial": "hard_delete",
+          "current_version": null,
+          "new_version": null,
+          "scope": null,
+          "status": "no_consent"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "revocado (Elena)",
+      "quien": "estudiante (elena)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/users/me/consent-status"
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "al_apagar_historial": "soft_hide",
+          "current_version": null,
+          "new_version": null,
+          "scope": null,
+          "status": "revoked"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "cuenta deshabilitada (Darío)",
+      "quien": "estudiante (dario)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/users/me/consent-status"
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Cuenta deshabilitada"
+        }
+      },
+      "efecto": {}
+    }
+  ]
+}

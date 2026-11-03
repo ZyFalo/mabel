@@ -1,0 +1,162 @@
+{
+  "ruta": "GET /api/v1/sessions",
+  "casos": [
+    {
+      "caso": "estudiante",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/sessions"
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": [
+          {
+            "avatar_used": false,
+            "checkin_completed_at": null,
+            "checkin_opt_in": true,
+            "ended_at": null,
+            "id": "<sesion:ana-abierta>",
+            "started_at": "<t:+0d 00:00:10|9999-99-99T99:99:99Z>",
+            "topic_hint": null
+          },
+          {
+            "avatar_used": false,
+            "checkin_completed_at": null,
+            "checkin_opt_in": true,
+            "ended_at": "<t:-3d 12:20:00|9999-99-99T99:99:99Z>",
+            "id": "<sesion:ana-2>",
+            "started_at": "<t:-3d 12:00:00|9999-99-99T99:99:99Z>",
+            "topic_hint": "Dormir mejor"
+          },
+          {
+            "avatar_used": false,
+            "checkin_completed_at": "<t:-10d 12:00:00|9999-99-99T99:99:99Z>",
+            "checkin_opt_in": true,
+            "ended_at": "<t:-10d 12:30:00|9999-99-99T99:99:99Z>",
+            "id": "<sesion:ana-1>",
+            "started_at": "<t:-10d 12:00:00|9999-99-99T99:99:99Z>",
+            "topic_hint": "Semana de exámenes"
+          }
+        ]
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "admin",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/sessions"
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": []
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "revisión clínica",
+      "quien": "revisor (revisora)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/sessions"
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": []
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "sin sesión",
+      "quien": "anónimo",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/sessions"
+      },
+      "respuesta": {
+        "estado": 401,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "No autenticado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "sin historial (Beto)",
+      "quien": "estudiante (beto)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/sessions"
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": [
+          {
+            "avatar_used": false,
+            "checkin_completed_at": "<t:+0d 00:00:20|9999-99-99T99:99:99Z>",
+            "checkin_opt_in": true,
+            "ended_at": null,
+            "id": "<sesion:beto-abierta>",
+            "started_at": "<t:+0d 00:00:20|9999-99-99T99:99:99Z>",
+            "topic_hint": null
+          },
+          {
+            "avatar_used": false,
+            "checkin_completed_at": null,
+            "checkin_opt_in": true,
+            "ended_at": "<t:-8d 12:10:00|9999-99-99T99:99:99Z>",
+            "id": "<sesion:beto-vieja>",
+            "started_at": "<t:-8d 12:00:00|9999-99-99T99:99:99Z>",
+            "topic_hint": null
+          }
+        ]
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "sin consentimiento (Carla)",
+      "quien": "estudiante (carla)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/sessions"
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": {
+            "consent_status": "no_consent",
+            "message": "Consentimiento requerido"
+          }
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "consentimiento revocado (Elena)",
+      "quien": "estudiante (elena)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/sessions"
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": {
+            "consent_status": "revoked",
+            "message": "Consentimiento requerido"
+          }
+        }
+      },
+      "efecto": {}
+    }
+  ]
+}

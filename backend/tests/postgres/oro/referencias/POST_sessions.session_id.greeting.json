@@ -1,0 +1,262 @@
+{
+  "ruta": "POST /api/v1/sessions/{session_id}/greeting",
+  "casos": [
+    {
+      "caso": "estudiante",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/sessions/<sesion:ana-abierta>/greeting"
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "text/event-stream; charset=utf-8",
+        "cuerpo": [
+          {
+            "greeting": {
+              "content": "Hola, soy Mabel. Gracias por contarme cómo llegas hoy. ¿Qué te gustaría conversar?",
+              "created_at": "<t:ahora|9999-99-99T99:99:99Z>",
+              "firma": null,
+              "id": "<nuevo:1>",
+              "role": "assistant"
+            }
+          }
+        ]
+      },
+      "efecto": {
+        "messages": {
+          "añadidas": [
+            {
+              "asr_latency_ms": null,
+              "content": "Hola, soy Mabel. Gracias por contarme cómo llegas hoy. ¿Qué te gustaría conversar?",
+              "content_sha256": "43c318773b74d7ffb073ade81901ffdffd960b0bde32cc76451d9ea6acd6bc32",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "id": "<nuevo:1>",
+              "latency_ms": "<variable>",
+              "llm_latency_ms": "<variable>",
+              "meta": {
+                "greeting": true,
+                "model": "mabel-falso",
+                "provider": "mabel_gemma4"
+              },
+              "role": "assistant",
+              "safety_flags": null,
+              "session_id": "<sesion:ana-abierta>",
+              "tokens_completion": 13,
+              "tokens_prompt": 139,
+              "tts_latency_ms": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "admin",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/sessions/<sesion:ana-abierta>/greeting"
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "revisión clínica",
+      "quien": "revisor (revisora)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/sessions/<sesion:ana-abierta>/greeting"
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "sin sesión",
+      "quien": "anónimo",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/sessions/<sesion:ana-abierta>/greeting"
+      },
+      "respuesta": {
+        "estado": 401,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "No autenticado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "sin historial (Beto)",
+      "quien": "estudiante (beto)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/sessions/<sesion:beto-abierta>/greeting"
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "text/event-stream; charset=utf-8",
+        "cuerpo": [
+          {
+            "greeting": {
+              "content": "Hola, soy Mabel. Gracias por contarme cómo llegas hoy. ¿Qué te gustaría conversar?",
+              "created_at": "<t:ahora|9999-99-99T99:99:99Z>",
+              "firma": "v1.dc03634bf40f21631634cebe631ea6dc8456831342e72e5ca8c25e9fb3349ce0",
+              "id": null,
+              "role": "assistant"
+            }
+          }
+        ]
+      },
+      "efecto": {
+        "sessions": {
+          "cambiadas": [
+            {
+              "fila": "<sesion:beto-abierta>",
+              "columnas": {
+                "meta": [
+                  null,
+                  {
+                    "saludo_generado_at": "<t:ahora|9999-99-99T99:99:99+99:99>"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "modo voz",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/sessions/<sesion:ana-abierta>/greeting",
+        "consulta": {
+          "voice_mode": "true"
+        }
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "text/event-stream; charset=utf-8",
+        "cuerpo": [
+          {
+            "greeting": {
+              "content": "Hola, soy Mabel. Gracias por contarme cómo llegas hoy. ¿Qué te gustaría conversar?",
+              "created_at": "<t:ahora|9999-99-99T99:99:99Z>",
+              "firma": null,
+              "id": "<nuevo:1>",
+              "role": "assistant"
+            }
+          }
+        ]
+      },
+      "efecto": {
+        "messages": {
+          "añadidas": [
+            {
+              "asr_latency_ms": null,
+              "content": "Hola, soy Mabel. Gracias por contarme cómo llegas hoy. ¿Qué te gustaría conversar?",
+              "content_sha256": "43c318773b74d7ffb073ade81901ffdffd960b0bde32cc76451d9ea6acd6bc32",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "id": "<nuevo:1>",
+              "latency_ms": "<variable>",
+              "llm_latency_ms": "<variable>",
+              "meta": {
+                "greeting": true,
+                "model": "mabel-falso",
+                "provider": "mabel_gemma4"
+              },
+              "role": "assistant",
+              "safety_flags": null,
+              "session_id": "<sesion:ana-abierta>",
+              "tokens_completion": 13,
+              "tokens_prompt": 139,
+              "tts_latency_ms": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "conversación con mensajes",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/sessions/<sesion:ana-1>/greeting"
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "text/event-stream; charset=utf-8",
+        "cuerpo": [
+          {
+            "greeting": null
+          }
+        ]
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "sin historial, ya saludado",
+      "quien": "estudiante (beto)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/sessions/<sesion:beto-vieja>/greeting"
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "text/event-stream; charset=utf-8",
+        "cuerpo": [
+          {
+            "greeting": null
+          }
+        ]
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "ajena (Beto en la de Ana)",
+      "quien": "estudiante (beto)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/sessions/<sesion:ana-abierta>/greeting"
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "inexistente",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/sessions/<inexistente>/greeting"
+      },
+      "respuesta": {
+        "estado": 404,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Sesión no encontrada"
+        }
+      },
+      "efecto": {}
+    }
+  ]
+}

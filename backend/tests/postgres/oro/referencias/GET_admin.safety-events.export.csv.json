@@ -1,0 +1,224 @@
+{
+  "ruta": "GET /api/v1/admin/safety-events/export.csv",
+  "casos": [
+    {
+      "caso": "estudiante",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/safety-events/export.csv"
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "admin",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/safety-events/export.csv"
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "text/csv; charset=utf-8",
+        "disposicion": "attachment; filename=\"safety_events.csv\"",
+        "cuerpo": [
+          [
+            "id",
+            "event_type",
+            "severity",
+            "status",
+            "created_on"
+          ],
+          [
+            "<evento:capa1>",
+            "risk_detected",
+            "5",
+            "active",
+            "<d:-8>"
+          ],
+          [
+            "<evento:panel>",
+            "redirect_shown",
+            "",
+            "active",
+            "<d:+0>"
+          ],
+          [
+            "<evento:reporte-r1>",
+            "user_report",
+            "",
+            "active",
+            "<d:-3>"
+          ],
+          [
+            "<evento:capa2>",
+            "risk_detected",
+            "5",
+            "reviewed",
+            "<d:-8>"
+          ],
+          [
+            "<evento:capa1-salida>",
+            "risk_detected",
+            "5",
+            "resolved",
+            "<d:-10>"
+          ],
+          [
+            "<evento:anonimo>",
+            "risk_detected",
+            "5",
+            "resolved",
+            "<d:-40>"
+          ],
+          [
+            "<evento:reporte-r2>",
+            "user_report",
+            "",
+            "resolved",
+            "<d:-20>"
+          ]
+        ]
+      },
+      "efecto": {
+        "audit_logs": {
+          "añadidas": [
+            {
+              "action": "export_data",
+              "actor_id": "<usuario:admin>",
+              "actor_role": "admin",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "detail": {
+                "filters": {
+                  "event_type": null,
+                  "from": null,
+                  "severity": null,
+                  "status": null,
+                  "to": null
+                },
+                "resource": "safety_events",
+                "rows": 7
+              },
+              "id": "<nuevo:1>",
+              "ip_address": "127.0.0.1",
+              "target_id": null,
+              "target_type": "safety_event"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "revisión clínica",
+      "quien": "revisor (revisora)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/safety-events/export.csv"
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "sin sesión",
+      "quien": "anónimo",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/safety-events/export.csv"
+      },
+      "respuesta": {
+        "estado": 401,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "No autenticado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "sin revisar",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/safety-events/export.csv",
+        "consulta": {
+          "status": "active"
+        }
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "text/csv; charset=utf-8",
+        "disposicion": "attachment; filename=\"safety_events.csv\"",
+        "cuerpo": [
+          [
+            "id",
+            "event_type",
+            "severity",
+            "status",
+            "created_on"
+          ],
+          [
+            "<evento:capa1>",
+            "risk_detected",
+            "5",
+            "active",
+            "<d:-8>"
+          ],
+          [
+            "<evento:panel>",
+            "redirect_shown",
+            "",
+            "active",
+            "<d:+0>"
+          ],
+          [
+            "<evento:reporte-r1>",
+            "user_report",
+            "",
+            "active",
+            "<d:-3>"
+          ]
+        ]
+      },
+      "efecto": {
+        "audit_logs": {
+          "añadidas": [
+            {
+              "action": "export_data",
+              "actor_id": "<usuario:admin>",
+              "actor_role": "admin",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "detail": {
+                "filters": {
+                  "event_type": null,
+                  "from": null,
+                  "severity": null,
+                  "status": "active",
+                  "to": null
+                },
+                "resource": "safety_events",
+                "rows": 3
+              },
+              "id": "<nuevo:1>",
+              "ip_address": "127.0.0.1",
+              "target_id": null,
+              "target_type": "safety_event"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

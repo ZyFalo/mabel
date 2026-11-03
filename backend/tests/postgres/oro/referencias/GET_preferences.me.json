@@ -1,0 +1,115 @@
+{
+  "ruta": "GET /api/v1/preferences/me",
+  "casos": [
+    {
+      "caso": "estudiante",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/preferences/me"
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "accessibility": {
+            "voice_enabled": true
+          },
+          "checkin_enabled": true,
+          "preferred_chat_mode": "chat",
+          "save_history": true,
+          "tts_voice": null,
+          "ui_language": "es",
+          "user_id": "<usuario:ana>"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "admin",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/preferences/me"
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "revisión clínica",
+      "quien": "revisor (revisora)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/preferences/me"
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "sin sesión",
+      "quien": "anónimo",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/preferences/me"
+      },
+      "respuesta": {
+        "estado": 401,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "No autenticado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "sin historial (Beto)",
+      "quien": "estudiante (beto)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/preferences/me"
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "accessibility": null,
+          "checkin_enabled": false,
+          "preferred_chat_mode": "chat",
+          "save_history": false,
+          "tts_voice": null,
+          "ui_language": "es",
+          "user_id": "<usuario:beto>"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "sin preferencias (Carla)",
+      "quien": "estudiante (carla)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/preferences/me"
+      },
+      "respuesta": {
+        "estado": 404,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Preferencias no encontradas"
+        }
+      },
+      "efecto": {}
+    }
+  ]
+}

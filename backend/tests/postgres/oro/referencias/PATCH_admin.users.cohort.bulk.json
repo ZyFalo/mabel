@@ -1,0 +1,276 @@
+{
+  "ruta": "PATCH /api/v1/admin/users/cohort/bulk",
+  "casos": [
+    {
+      "caso": "estudiante",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "PATCH",
+        "ruta": "/api/v1/admin/users/cohort/bulk",
+        "cuerpo": {
+          "cohort": "grupo-c",
+          "user_ids": [
+            "<usuario:ana>",
+            "<usuario:beto>"
+          ]
+        }
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "admin",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "PATCH",
+        "ruta": "/api/v1/admin/users/cohort/bulk",
+        "cuerpo": {
+          "cohort": "grupo-c",
+          "user_ids": [
+            "<usuario:ana>",
+            "<usuario:beto>"
+          ]
+        }
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "not_found": [],
+          "skipped_admin": [],
+          "unchanged": 0,
+          "updated": 2
+        }
+      },
+      "efecto": {
+        "users": {
+          "cambiadas": [
+            {
+              "fila": "<usuario:ana>",
+              "columnas": {
+                "cohort": [
+                  "grupo-a",
+                  "grupo-c"
+                ]
+              }
+            },
+            {
+              "fila": "<usuario:beto>",
+              "columnas": {
+                "cohort": [
+                  "grupo-a",
+                  "grupo-c"
+                ]
+              }
+            }
+          ]
+        },
+        "audit_logs": {
+          "añadidas": [
+            {
+              "action": "update_cohort",
+              "actor_id": "<usuario:admin>",
+              "actor_role": "admin",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "detail": {
+                "bulk": true,
+                "new": "grupo-c",
+                "old": "grupo-a"
+              },
+              "id": "<nuevo:1>",
+              "ip_address": "127.0.0.1",
+              "target_id": "<usuario:ana>",
+              "target_type": "user_cohort"
+            },
+            {
+              "action": "update_cohort",
+              "actor_id": "<usuario:admin>",
+              "actor_role": "admin",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "detail": {
+                "bulk": true,
+                "new": "grupo-c",
+                "old": "grupo-a"
+              },
+              "id": "<nuevo:2>",
+              "ip_address": "127.0.0.1",
+              "target_id": "<usuario:beto>",
+              "target_type": "user_cohort"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "revisión clínica",
+      "quien": "revisor (revisora)",
+      "peticion": {
+        "metodo": "PATCH",
+        "ruta": "/api/v1/admin/users/cohort/bulk",
+        "cuerpo": {
+          "cohort": "grupo-c",
+          "user_ids": [
+            "<usuario:ana>",
+            "<usuario:beto>"
+          ]
+        }
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "sin sesión",
+      "quien": "anónimo",
+      "peticion": {
+        "metodo": "PATCH",
+        "ruta": "/api/v1/admin/users/cohort/bulk",
+        "cuerpo": {
+          "cohort": "grupo-c",
+          "user_ids": [
+            "<usuario:ana>",
+            "<usuario:beto>"
+          ]
+        }
+      },
+      "respuesta": {
+        "estado": 401,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "No autenticado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "quitar el grupo",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "PATCH",
+        "ruta": "/api/v1/admin/users/cohort/bulk",
+        "cuerpo": {
+          "cohort": null,
+          "user_ids": [
+            "<usuario:elena>"
+          ]
+        }
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "not_found": [],
+          "skipped_admin": [],
+          "unchanged": 0,
+          "updated": 1
+        }
+      },
+      "efecto": {
+        "users": {
+          "cambiadas": [
+            {
+              "fila": "<usuario:elena>",
+              "columnas": {
+                "cohort": [
+                  "grupo-b",
+                  null
+                ]
+              }
+            }
+          ]
+        },
+        "audit_logs": {
+          "añadidas": [
+            {
+              "action": "update_cohort",
+              "actor_id": "<usuario:admin>",
+              "actor_role": "admin",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "detail": {
+                "bulk": true,
+                "new": null,
+                "old": "grupo-b"
+              },
+              "id": "<nuevo:1>",
+              "ip_address": "127.0.0.1",
+              "target_id": "<usuario:elena>",
+              "target_type": "user_cohort"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "con una cuenta de personal",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "PATCH",
+        "ruta": "/api/v1/admin/users/cohort/bulk",
+        "cuerpo": {
+          "cohort": "grupo-c",
+          "user_ids": [
+            "<usuario:admin>",
+            "<usuario:ana>"
+          ]
+        }
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "not_found": [],
+          "skipped_admin": [
+            "<usuario:admin>"
+          ],
+          "unchanged": 0,
+          "updated": 1
+        }
+      },
+      "efecto": {
+        "users": {
+          "cambiadas": [
+            {
+              "fila": "<usuario:ana>",
+              "columnas": {
+                "cohort": [
+                  "grupo-a",
+                  "grupo-c"
+                ]
+              }
+            }
+          ]
+        },
+        "audit_logs": {
+          "añadidas": [
+            {
+              "action": "update_cohort",
+              "actor_id": "<usuario:admin>",
+              "actor_role": "admin",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "detail": {
+                "bulk": true,
+                "new": "grupo-c",
+                "old": "grupo-a"
+              },
+              "id": "<nuevo:1>",
+              "ip_address": "127.0.0.1",
+              "target_id": "<usuario:ana>",
+              "target_type": "user_cohort"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

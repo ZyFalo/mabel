@@ -1,0 +1,249 @@
+{
+  "ruta": "GET /api/v1/admin/dashboard",
+  "casos": [
+    {
+      "caso": "estudiante",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/dashboard"
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "admin",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/dashboard"
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "guardrails_activations_14d": [
+            {
+              "count": 1,
+              "date": "<d:-10>"
+            },
+            {
+              "count": 2,
+              "date": "<d:-8>"
+            }
+          ],
+          "last_5_safety_events": [
+            {
+              "created_on": "<d:+0>",
+              "event_type": "redirect_shown",
+              "id": "<evento:panel>",
+              "severity": null,
+              "status": "active"
+            },
+            {
+              "created_on": "<d:-3>",
+              "event_type": "user_report",
+              "id": "<evento:reporte-r1>",
+              "severity": null,
+              "status": "active"
+            },
+            {
+              "created_on": "<d:-8>",
+              "event_type": "risk_detected",
+              "id": "<evento:capa2>",
+              "severity": 5,
+              "status": "reviewed"
+            },
+            {
+              "created_on": "<d:-8>",
+              "event_type": "risk_detected",
+              "id": "<evento:capa1>",
+              "severity": 5,
+              "status": "active"
+            },
+            {
+              "created_on": "<d:-10>",
+              "event_type": "risk_detected",
+              "id": "<evento:capa1-salida>",
+              "severity": 5,
+              "status": "resolved"
+            }
+          ],
+          "latency_avg_ms": 2033,
+          "latency_per_day_30d": [
+            {
+              "avg_ms": 2300,
+              "date": "<d:-20>"
+            },
+            {
+              "avg_ms": 2000,
+              "date": "<d:-12>"
+            },
+            {
+              "avg_ms": 1950,
+              "date": "<d:-10>"
+            },
+            {
+              "avg_ms": 1500,
+              "date": "<d:-6>"
+            },
+            {
+              "avg_ms": 2500,
+              "date": "<d:-3>"
+            }
+          ],
+          "rating_avg_30d": 3.0,
+          "rating_count_30d": 2,
+          "reports_pending": 1,
+          "safety_events_active": 3,
+          "safety_events_by_type_30d": [
+            {
+              "count": 3,
+              "event_type": "risk_detected"
+            },
+            {
+              "count": 2,
+              "event_type": "user_report"
+            },
+            {
+              "count": 1,
+              "event_type": "redirect_shown"
+            }
+          ],
+          "safety_events_today": 1,
+          "sessions_per_day_30d": [
+            {
+              "count": 1,
+              "date": "<d:-20>"
+            },
+            {
+              "count": 1,
+              "date": "<d:-12>"
+            },
+            {
+              "count": 1,
+              "date": "<d:-10>"
+            },
+            {
+              "count": 1,
+              "date": "<d:-6>"
+            },
+            {
+              "count": 1,
+              "date": "<d:-3>"
+            },
+            {
+              "count": 1,
+              "date": "<d:+0>"
+            }
+          ],
+          "sessions_today": 2,
+          "total_users": 7,
+          "users_new_this_week": 2
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "revisión clínica",
+      "quien": "revisor (revisora)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/dashboard"
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "sin sesión",
+      "quien": "anónimo",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/dashboard"
+      },
+      "respuesta": {
+        "estado": 401,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "No autenticado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "por grupo",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/dashboard",
+        "consulta": {
+          "cohort": "grupo-a"
+        }
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "guardrails_activations_14d": null,
+          "last_5_safety_events": null,
+          "latency_avg_ms": 1975,
+          "latency_per_day_30d": [
+            {
+              "avg_ms": 1950,
+              "date": "<d:-10>"
+            },
+            {
+              "avg_ms": 1500,
+              "date": "<d:-6>"
+            },
+            {
+              "avg_ms": 2500,
+              "date": "<d:-3>"
+            }
+          ],
+          "rating_avg_30d": 4.0,
+          "rating_count_30d": 1,
+          "reports_pending": 1,
+          "safety_events_active": null,
+          "safety_events_by_type_30d": null,
+          "safety_events_today": null,
+          "safety_hidden_for_cohort": true,
+          "sessions_per_day_30d": [
+            {
+              "count": 1,
+              "date": "<d:-10>"
+            },
+            {
+              "count": 1,
+              "date": "<d:-6>"
+            },
+            {
+              "count": 1,
+              "date": "<d:-3>"
+            },
+            {
+              "count": 1,
+              "date": "<d:+0>"
+            }
+          ],
+          "sessions_today": 2,
+          "total_users": 2,
+          "users_new_this_week": 1
+        }
+      },
+      "efecto": {}
+    }
+  ]
+}

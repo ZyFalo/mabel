@@ -1,0 +1,262 @@
+{
+  "ruta": "DELETE /api/v1/users/me/messages",
+  "casos": [
+    {
+      "caso": "estudiante",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "DELETE",
+        "ruta": "/api/v1/users/me/messages",
+        "cuerpo": {
+          "confirmation": "CONFIRMAR"
+        }
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "affected_sessions": 4,
+          "deleted_messages": 9
+        }
+      },
+      "efecto": {
+        "sessions": {
+          "borradas": [
+            "<sesion:ana-1>",
+            "<sesion:ana-2>",
+            "<sesion:ana-abierta>",
+            "<sesion:ana-oculta>"
+          ]
+        },
+        "messages": {
+          "borradas": [
+            "<mensaje:ana-1-a1>",
+            "<mensaje:ana-1-a2>",
+            "<mensaje:ana-1-saludo>",
+            "<mensaje:ana-1-u1>",
+            "<mensaje:ana-1-u2>",
+            "<mensaje:ana-2-a1>",
+            "<mensaje:ana-2-u1>",
+            "<mensaje:ana-oculta-a1>",
+            "<mensaje:ana-oculta-u1>"
+          ]
+        },
+        "session_ratings": {
+          "borradas": [
+            "<valoracion:ana-1>"
+          ]
+        },
+        "message_reports": {
+          "borradas": [
+            "<reporte:r1>"
+          ]
+        },
+        "safety_events": {
+          "cambiadas": [
+            {
+              "fila": "<evento:capa1-salida>",
+              "columnas": {
+                "session_id": [
+                  "<sesion:ana-1>",
+                  null
+                ]
+              }
+            },
+            {
+              "fila": "<evento:panel>",
+              "columnas": {
+                "session_id": [
+                  "<sesion:ana-abierta>",
+                  null
+                ]
+              }
+            },
+            {
+              "fila": "<evento:reporte-r1>",
+              "columnas": {
+                "session_id": [
+                  "<sesion:ana-2>",
+                  null
+                ]
+              }
+            }
+          ]
+        },
+        "audit_logs": {
+          "añadidas": [
+            {
+              "action": "user_messages_hard_delete",
+              "actor_id": "<usuario:ana>",
+              "actor_role": "student",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "detail": {
+                "messages_deleted": 9,
+                "sessions_deleted": 4
+              },
+              "id": "<nuevo:1>",
+              "ip_address": "127.0.0.1",
+              "target_id": "<usuario:ana>",
+              "target_type": "user"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "admin",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "DELETE",
+        "ruta": "/api/v1/users/me/messages",
+        "cuerpo": {
+          "confirmation": "CONFIRMAR"
+        }
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "revisión clínica",
+      "quien": "revisor (revisora)",
+      "peticion": {
+        "metodo": "DELETE",
+        "ruta": "/api/v1/users/me/messages",
+        "cuerpo": {
+          "confirmation": "CONFIRMAR"
+        }
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "sin sesión",
+      "quien": "anónimo",
+      "peticion": {
+        "metodo": "DELETE",
+        "ruta": "/api/v1/users/me/messages",
+        "cuerpo": {
+          "confirmation": "CONFIRMAR"
+        }
+      },
+      "respuesta": {
+        "estado": 401,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "No autenticado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "sin historial (Beto)",
+      "quien": "estudiante (beto)",
+      "peticion": {
+        "metodo": "DELETE",
+        "ruta": "/api/v1/users/me/messages",
+        "cuerpo": {
+          "confirmation": "CONFIRMAR"
+        }
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "affected_sessions": 2,
+          "deleted_messages": 0
+        }
+      },
+      "efecto": {
+        "sessions": {
+          "borradas": [
+            "<sesion:beto-abierta>",
+            "<sesion:beto-vieja>"
+          ]
+        },
+        "safety_events": {
+          "cambiadas": [
+            {
+              "fila": "<evento:capa1>",
+              "columnas": {
+                "session_id": [
+                  "<sesion:beto-vieja>",
+                  null
+                ]
+              }
+            },
+            {
+              "fila": "<evento:capa2>",
+              "columnas": {
+                "session_id": [
+                  "<sesion:beto-vieja>",
+                  null
+                ]
+              }
+            }
+          ]
+        },
+        "audit_logs": {
+          "añadidas": [
+            {
+              "action": "user_messages_hard_delete",
+              "actor_id": "<usuario:beto>",
+              "actor_role": "student",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "detail": {
+                "messages_deleted": 0,
+                "sessions_deleted": 2
+              },
+              "id": "<nuevo:1>",
+              "ip_address": "127.0.0.1",
+              "target_id": "<usuario:beto>",
+              "target_type": "user"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "la palabra de borrar la cuenta",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "DELETE",
+        "ruta": "/api/v1/users/me/messages",
+        "cuerpo": {
+          "confirmation": "ELIMINAR"
+        }
+      },
+      "respuesta": {
+        "estado": 422,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": [
+            {
+              "ctx": {
+                "error": {}
+              },
+              "input": "ELIMINAR",
+              "loc": [
+                "body",
+                "confirmation"
+              ],
+              "msg": "Value error, Debes escribir CONFIRMAR para continuar",
+              "type": "value_error"
+            }
+          ]
+        }
+      },
+      "efecto": {}
+    }
+  ]
+}

@@ -1,0 +1,232 @@
+{
+  "ruta": "PUT /api/v1/preferences",
+  "casos": [
+    {
+      "caso": "estudiante",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "PUT",
+        "ruta": "/api/v1/preferences",
+        "cuerpo": {
+          "checkin_enabled": false,
+          "preferred_chat_mode": "avatar"
+        }
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "accessibility": {
+            "voice_enabled": true
+          },
+          "checkin_enabled": false,
+          "preferred_chat_mode": "avatar",
+          "save_history": true,
+          "tts_voice": null,
+          "ui_language": "es",
+          "user_id": "<usuario:ana>"
+        }
+      },
+      "efecto": {
+        "preferences": {
+          "cambiadas": [
+            {
+              "fila": "<usuario:ana>",
+              "columnas": {
+                "checkin_enabled": [
+                  true,
+                  false
+                ],
+                "preferred_chat_mode": [
+                  "chat",
+                  "avatar"
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "admin",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "PUT",
+        "ruta": "/api/v1/preferences",
+        "cuerpo": {
+          "checkin_enabled": false,
+          "preferred_chat_mode": "avatar"
+        }
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "revisión clínica",
+      "quien": "revisor (revisora)",
+      "peticion": {
+        "metodo": "PUT",
+        "ruta": "/api/v1/preferences",
+        "cuerpo": {
+          "checkin_enabled": false,
+          "preferred_chat_mode": "avatar"
+        }
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "sin sesión",
+      "quien": "anónimo",
+      "peticion": {
+        "metodo": "PUT",
+        "ruta": "/api/v1/preferences",
+        "cuerpo": {
+          "checkin_enabled": false,
+          "preferred_chat_mode": "avatar"
+        }
+      },
+      "respuesta": {
+        "estado": 401,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "No autenticado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "sin preferencias (Carla)",
+      "quien": "estudiante (carla)",
+      "peticion": {
+        "metodo": "PUT",
+        "ruta": "/api/v1/preferences",
+        "cuerpo": {
+          "save_history": true
+        }
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "accessibility": null,
+          "checkin_enabled": true,
+          "preferred_chat_mode": "chat",
+          "save_history": true,
+          "tts_voice": null,
+          "ui_language": "es",
+          "user_id": "<usuario:carla>"
+        }
+      },
+      "efecto": {
+        "preferences": {
+          "añadidas": [
+            {
+              "accessibility": null,
+              "checkin_enabled": true,
+              "preferred_chat_mode": "chat",
+              "save_history": true,
+              "tts_voice": null,
+              "ui_language": "es",
+              "user_id": "<usuario:carla>"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "accesibilidad",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "PUT",
+        "ruta": "/api/v1/preferences",
+        "cuerpo": {
+          "accessibility": {
+            "tts_enabled": true,
+            "voice_enabled": false
+          }
+        }
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "accessibility": {
+            "tts_enabled": true,
+            "voice_enabled": false
+          },
+          "checkin_enabled": true,
+          "preferred_chat_mode": "chat",
+          "save_history": true,
+          "tts_voice": null,
+          "ui_language": "es",
+          "user_id": "<usuario:ana>"
+        }
+      },
+      "efecto": {
+        "preferences": {
+          "cambiadas": [
+            {
+              "fila": "<usuario:ana>",
+              "columnas": {
+                "accessibility": [
+                  {
+                    "voice_enabled": true
+                  },
+                  {
+                    "tts_enabled": true,
+                    "voice_enabled": false
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "modo desconocido",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "PUT",
+        "ruta": "/api/v1/preferences",
+        "cuerpo": {
+          "preferred_chat_mode": "video"
+        }
+      },
+      "respuesta": {
+        "estado": 422,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": [
+            {
+              "ctx": {
+                "expected": "'chat' or 'avatar'"
+              },
+              "input": "video",
+              "loc": [
+                "body",
+                "preferred_chat_mode"
+              ],
+              "msg": "Input should be 'chat' or 'avatar'",
+              "type": "literal_error"
+            }
+          ]
+        }
+      },
+      "efecto": {}
+    }
+  ]
+}

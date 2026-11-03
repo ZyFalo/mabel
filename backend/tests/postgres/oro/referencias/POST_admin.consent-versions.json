@@ -1,0 +1,185 @@
+{
+  "ruta": "POST /api/v1/admin/consent-versions",
+  "casos": [
+    {
+      "caso": "estudiante",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/admin/consent-versions",
+        "cuerpo": {
+          "body": "Texto de la versión 3.0.",
+          "title": "Consentimiento 3.0",
+          "version": "3.0"
+        }
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "admin",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/admin/consent-versions",
+        "cuerpo": {
+          "body": "Texto de la versión 3.0.",
+          "title": "Consentimiento 3.0",
+          "version": "3.0"
+        }
+      },
+      "respuesta": {
+        "estado": 201,
+        "tipo": "application/json",
+        "cuerpo": {
+          "body": "Texto de la versión 3.0.",
+          "created_at": "<t:ahora|9999-99-99T99:99:99Z>",
+          "id": "<nuevo:1>",
+          "published_at": null,
+          "status": "draft",
+          "title": "Consentimiento 3.0",
+          "version": "3.0"
+        }
+      },
+      "efecto": {
+        "consent_versions": {
+          "añadidas": [
+            {
+              "body": "Texto de la versión 3.0.",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "created_by": null,
+              "id": "<nuevo:1>",
+              "published_at": null,
+              "status": "draft",
+              "title": "Consentimiento 3.0",
+              "version": "3.0"
+            }
+          ]
+        },
+        "audit_logs": {
+          "añadidas": [
+            {
+              "action": "change_config",
+              "actor_id": "<usuario:admin>",
+              "actor_role": "admin",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "detail": {
+                "operation": "create",
+                "status": "draft",
+                "title": "Consentimiento 3.0",
+                "version": "3.0"
+              },
+              "id": "<nuevo:2>",
+              "ip_address": "127.0.0.1",
+              "target_id": "<nuevo:1>",
+              "target_type": "consent_version"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "revisión clínica",
+      "quien": "revisor (revisora)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/admin/consent-versions",
+        "cuerpo": {
+          "body": "Texto de la versión 3.0.",
+          "title": "Consentimiento 3.0",
+          "version": "3.0"
+        }
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "sin sesión",
+      "quien": "anónimo",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/admin/consent-versions",
+        "cuerpo": {
+          "body": "Texto de la versión 3.0.",
+          "title": "Consentimiento 3.0",
+          "version": "3.0"
+        }
+      },
+      "respuesta": {
+        "estado": 401,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "No autenticado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "versión repetida",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/admin/consent-versions",
+        "cuerpo": {
+          "body": "Texto de una versión repetida.",
+          "title": "Repetida",
+          "version": "1.0"
+        }
+      },
+      "respuesta": {
+        "estado": 500,
+        "tipo": "text/plain; charset=utf-8",
+        "cuerpo": [
+          "Internal Server Error"
+        ]
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "texto corto",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/admin/consent-versions",
+        "cuerpo": {
+          "body": "Corto",
+          "title": "Corta",
+          "version": "3.1"
+        }
+      },
+      "respuesta": {
+        "estado": 422,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": [
+            {
+              "ctx": {
+                "min_length": 10
+              },
+              "input": "Corto",
+              "loc": [
+                "body",
+                "body"
+              ],
+              "msg": "String should have at least 10 characters",
+              "type": "string_too_short"
+            }
+          ]
+        }
+      },
+      "efecto": {}
+    }
+  ]
+}

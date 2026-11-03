@@ -1,0 +1,224 @@
+{
+  "ruta": "PATCH /api/v1/admin/users/{user_id}/email",
+  "casos": [
+    {
+      "caso": "estudiante",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "PATCH",
+        "ruta": "/api/v1/admin/users/<usuario:ana>/email",
+        "cuerpo": {
+          "email": "ana.ruiz.nueva@academia.umb.edu.co",
+          "reason": "Rectificación del correo"
+        }
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "admin",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "PATCH",
+        "ruta": "/api/v1/admin/users/<usuario:ana>/email",
+        "cuerpo": {
+          "email": "ana.ruiz.nueva@academia.umb.edu.co",
+          "reason": "Rectificación del correo"
+        }
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "asr_enabled": true,
+          "cohort": "grupo-a",
+          "consent_accepted_at": "<t:-30d 12:05:00|9999-99-99T99:99:99Z>",
+          "consent_revoked_at": null,
+          "consent_scope": "uso_mejora_anon",
+          "consent_status": "ok",
+          "consent_version": "1.0",
+          "created_at": "<t:-30d 12:00:00|9999-99-99T99:99:99Z>",
+          "disabled_at": null,
+          "disabled_reason": null,
+          "display_name": "Ana Ruiz",
+          "email": null,
+          "email_masked": "a***@academia.umb.edu.co",
+          "id": "<usuario:ana>",
+          "last_session_at": "<t:+0d 00:00:10|9999-99-99T99:99:99Z>",
+          "notifications_email": null,
+          "role": "student",
+          "save_history": true,
+          "total_messages": 9,
+          "total_reports_filed": 1,
+          "total_safety_events": null,
+          "total_sessions": 4,
+          "tts_enabled": false
+        }
+      },
+      "efecto": {
+        "users": {
+          "cambiadas": [
+            {
+              "fila": "<usuario:ana>",
+              "columnas": {
+                "email": [
+                  "ana.ruiz@academia.umb.edu.co",
+                  "ana.ruiz.nueva@academia.umb.edu.co"
+                ]
+              }
+            }
+          ]
+        },
+        "audit_logs": {
+          "añadidas": [
+            {
+              "action": "profile_updated",
+              "actor_id": "<usuario:admin>",
+              "actor_role": "admin",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "detail": {
+                "anterior_masked": "a***@academia.umb.edu.co",
+                "nuevo_masked": "a***@academia.umb.edu.co",
+                "reason": "Rectificación del correo"
+              },
+              "id": "<nuevo:1>",
+              "ip_address": "127.0.0.1",
+              "target_id": "<usuario:ana>",
+              "target_type": "user_email"
+            },
+            {
+              "action": "view_user",
+              "actor_id": "<usuario:admin>",
+              "actor_role": "admin",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "detail": null,
+              "id": "<nuevo:2>",
+              "ip_address": "127.0.0.1",
+              "target_id": "<usuario:ana>",
+              "target_type": "user"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "revisión clínica",
+      "quien": "revisor (revisora)",
+      "peticion": {
+        "metodo": "PATCH",
+        "ruta": "/api/v1/admin/users/<usuario:ana>/email",
+        "cuerpo": {
+          "email": "ana.ruiz.nueva@academia.umb.edu.co",
+          "reason": "Rectificación del correo"
+        }
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "sin sesión",
+      "quien": "anónimo",
+      "peticion": {
+        "metodo": "PATCH",
+        "ruta": "/api/v1/admin/users/<usuario:ana>/email",
+        "cuerpo": {
+          "email": "ana.ruiz.nueva@academia.umb.edu.co",
+          "reason": "Rectificación del correo"
+        }
+      },
+      "respuesta": {
+        "estado": 401,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "No autenticado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "dominio no institucional",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "PATCH",
+        "ruta": "/api/v1/admin/users/<usuario:ana>/email",
+        "cuerpo": {
+          "email": "ana@correo.example",
+          "reason": "Rectificación del correo"
+        }
+      },
+      "respuesta": {
+        "estado": 422,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": [
+            {
+              "ctx": {
+                "error": {}
+              },
+              "input": "ana@correo.example",
+              "loc": [
+                "body",
+                "email"
+              ],
+              "msg": "Value error, El email debe ser institucional (@academia.umb.edu.co)",
+              "type": "value_error"
+            }
+          ]
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "correo de otra cuenta",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "PATCH",
+        "ruta": "/api/v1/admin/users/<usuario:ana>/email",
+        "cuerpo": {
+          "email": "beto.diaz@academia.umb.edu.co",
+          "reason": "Rectificación del correo"
+        }
+      },
+      "respuesta": {
+        "estado": 409,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Ese correo ya pertenece a otra cuenta"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "cuenta de personal",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "PATCH",
+        "ruta": "/api/v1/admin/users/<usuario:revisora>/email",
+        "cuerpo": {
+          "email": "otra.revision@academia.umb.edu.co",
+          "reason": "Rectificación del correo"
+        }
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "No se puede cambiar el correo de una cuenta de personal"
+        }
+      },
+      "efecto": {}
+    }
+  ]
+}

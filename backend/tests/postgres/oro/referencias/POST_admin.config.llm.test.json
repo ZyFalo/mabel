@@ -1,0 +1,129 @@
+{
+  "ruta": "POST /api/v1/admin/config/llm/test",
+  "casos": [
+    {
+      "caso": "estudiante",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/admin/config/llm/test"
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "admin",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/admin/config/llm/test"
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "error": null,
+          "last_test": {
+            "at": "<t:ahora|9999-99-99T99:99:99Z>",
+            "error": null,
+            "latency_ms": "<variable>",
+            "model": "mabel-falso",
+            "ok": true
+          },
+          "latency_ms": "<variable>",
+          "model": "mabel-falso",
+          "ok": true
+        }
+      },
+      "efecto": {
+        "audit_logs": {
+          "añadidas": [
+            {
+              "action": "change_config",
+              "actor_id": "<usuario:admin>",
+              "actor_role": "admin",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "detail": {
+                "error": null,
+                "latency_ms": "<variable>",
+                "model": "mabel-falso",
+                "ok": true
+              },
+              "id": "<nuevo:1>",
+              "ip_address": "127.0.0.1",
+              "target_id": null,
+              "target_type": "gemini_test"
+            }
+          ]
+        },
+        "system_config": {
+          "cambiadas": [
+            {
+              "fila": "llm_last_test",
+              "columnas": {
+                "updated_at": [
+                  "<t:-1d 11:00:00|9999-99-99T99:99:99+99:99>",
+                  "<t:ahora|9999-99-99T99:99:99+99:99>"
+                ],
+                "value": [
+                  {
+                    "at": "<t:-1d 11:00:00|9999-99-99T99:99:99+99:99>",
+                    "error": null,
+                    "latency_ms": "<variable>",
+                    "model": "mabel-falso",
+                    "ok": true
+                  },
+                  {
+                    "at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+                    "error": null,
+                    "latency_ms": "<variable>",
+                    "model": "mabel-falso",
+                    "ok": true
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "revisión clínica",
+      "quien": "revisor (revisora)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/admin/config/llm/test"
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "sin sesión",
+      "quien": "anónimo",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/admin/config/llm/test"
+      },
+      "respuesta": {
+        "estado": 401,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "No autenticado"
+        }
+      },
+      "efecto": {}
+    }
+  ]
+}

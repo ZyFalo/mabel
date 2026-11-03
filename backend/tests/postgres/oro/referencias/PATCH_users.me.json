@@ -1,0 +1,224 @@
+{
+  "ruta": "PATCH /api/v1/users/me",
+  "casos": [
+    {
+      "caso": "estudiante",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "PATCH",
+        "ruta": "/api/v1/users/me",
+        "cuerpo": {
+          "display_name": "Nombre Cambiado"
+        }
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "created_at": "<t:-30d 12:00:00|9999-99-99T99:99:99Z>",
+          "display_name": "Nombre Cambiado",
+          "email": "ana.ruiz@academia.umb.edu.co",
+          "id": "<usuario:ana>",
+          "role": "student"
+        }
+      },
+      "efecto": {
+        "users": {
+          "cambiadas": [
+            {
+              "fila": "<usuario:ana>",
+              "columnas": {
+                "display_name": [
+                  "Ana Ruiz",
+                  "Nombre Cambiado"
+                ]
+              }
+            }
+          ]
+        },
+        "audit_logs": {
+          "añadidas": [
+            {
+              "action": "profile_updated",
+              "actor_id": "<usuario:ana>",
+              "actor_role": "student",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "detail": {
+                "field": "display_name",
+                "from": "Ana Ruiz",
+                "to": "Nombre Cambiado"
+              },
+              "id": "<nuevo:1>",
+              "ip_address": "127.0.0.1",
+              "target_id": "<usuario:ana>",
+              "target_type": "user"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "admin",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "PATCH",
+        "ruta": "/api/v1/users/me",
+        "cuerpo": {
+          "display_name": "Nombre Cambiado"
+        }
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "created_at": "<t:-90d 12:00:00|9999-99-99T99:99:99Z>",
+          "display_name": "Nombre Cambiado",
+          "email": "administracion@academia.umb.edu.co",
+          "id": "<usuario:admin>",
+          "role": "admin"
+        }
+      },
+      "efecto": {
+        "users": {
+          "cambiadas": [
+            {
+              "fila": "<usuario:admin>",
+              "columnas": {
+                "display_name": [
+                  "Administración Mabel",
+                  "Nombre Cambiado"
+                ]
+              }
+            }
+          ]
+        },
+        "audit_logs": {
+          "añadidas": [
+            {
+              "action": "profile_updated",
+              "actor_id": "<usuario:admin>",
+              "actor_role": "student",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "detail": {
+                "field": "display_name",
+                "from": "Administración Mabel",
+                "to": "Nombre Cambiado"
+              },
+              "id": "<nuevo:1>",
+              "ip_address": "127.0.0.1",
+              "target_id": "<usuario:admin>",
+              "target_type": "user"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "revisión clínica",
+      "quien": "revisor (revisora)",
+      "peticion": {
+        "metodo": "PATCH",
+        "ruta": "/api/v1/users/me",
+        "cuerpo": {
+          "display_name": "Nombre Cambiado"
+        }
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "created_at": "<t:-60d 12:00:00|9999-99-99T99:99:99Z>",
+          "display_name": "Nombre Cambiado",
+          "email": "revision.bienestar@academia.umb.edu.co",
+          "id": "<usuario:revisora>",
+          "role": "clinical_reviewer"
+        }
+      },
+      "efecto": {
+        "users": {
+          "cambiadas": [
+            {
+              "fila": "<usuario:revisora>",
+              "columnas": {
+                "display_name": [
+                  "Revisión Bienestar",
+                  "Nombre Cambiado"
+                ]
+              }
+            }
+          ]
+        },
+        "audit_logs": {
+          "añadidas": [
+            {
+              "action": "profile_updated",
+              "actor_id": "<usuario:revisora>",
+              "actor_role": "student",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "detail": {
+                "field": "display_name",
+                "from": "Revisión Bienestar",
+                "to": "Nombre Cambiado"
+              },
+              "id": "<nuevo:1>",
+              "ip_address": "127.0.0.1",
+              "target_id": "<usuario:revisora>",
+              "target_type": "user"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "sin sesión",
+      "quien": "anónimo",
+      "peticion": {
+        "metodo": "PATCH",
+        "ruta": "/api/v1/users/me",
+        "cuerpo": {
+          "display_name": "Nombre Cambiado"
+        }
+      },
+      "respuesta": {
+        "estado": 401,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "No autenticado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "nombre vacío",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "PATCH",
+        "ruta": "/api/v1/users/me",
+        "cuerpo": {
+          "display_name": "   "
+        }
+      },
+      "respuesta": {
+        "estado": 422,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": [
+            {
+              "ctx": {
+                "error": {}
+              },
+              "input": "   ",
+              "loc": [
+                "body",
+                "display_name"
+              ],
+              "msg": "Value error, El nombre debe tener al menos 2 caracteres",
+              "type": "value_error"
+            }
+          ]
+        }
+      },
+      "efecto": {}
+    }
+  ]
+}

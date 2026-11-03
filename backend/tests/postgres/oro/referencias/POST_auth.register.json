@@ -1,0 +1,154 @@
+{
+  "ruta": "POST /api/v1/auth/register",
+  "casos": [
+    {
+      "caso": "alta válida",
+      "quien": "anónimo",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/auth/register",
+        "cuerpo": {
+          "display_name": "Nuevo Estudiante",
+          "email": "nuevo.estudiante@academia.umb.edu.co",
+          "password": "ClaveNueva2026!"
+        }
+      },
+      "respuesta": {
+        "estado": 201,
+        "tipo": "application/json",
+        "cuerpo": {
+          "created_at": "<t:ahora|9999-99-99T99:99:99Z>",
+          "display_name": "Nuevo Estudiante",
+          "email": "nuevo.estudiante@academia.umb.edu.co",
+          "id": "<nuevo:1>",
+          "role": "student"
+        }
+      },
+      "efecto": {
+        "users": {
+          "añadidas": [
+            {
+              "cohort": null,
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "deleted_at": null,
+              "disabled_at": null,
+              "disabled_reason": null,
+              "display_name": "Nuevo Estudiante",
+              "email": "nuevo.estudiante@academia.umb.edu.co",
+              "hashed_password": "<hash de «ClaveNueva2026!»>",
+              "id": "<nuevo:1>",
+              "role": "student",
+              "token_version": 0
+            }
+          ]
+        },
+        "audit_logs": {
+          "añadidas": [
+            {
+              "action": "user_register",
+              "actor_id": "<nuevo:1>",
+              "actor_role": "student",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "detail": {
+                "email_masked": "n***@academia.umb.edu.co"
+              },
+              "id": "<nuevo:2>",
+              "ip_address": "127.0.0.1",
+              "target_id": "<nuevo:1>",
+              "target_type": "user"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "correo ya registrado",
+      "quien": "anónimo",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/auth/register",
+        "cuerpo": {
+          "display_name": "Otra Ana",
+          "email": "ana.ruiz@academia.umb.edu.co",
+          "password": "ClaveNueva2026!"
+        }
+      },
+      "respuesta": {
+        "estado": 409,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Este email ya está registrado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "dominio no institucional",
+      "quien": "anónimo",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/auth/register",
+        "cuerpo": {
+          "display_name": "Alguien",
+          "email": "alguien@correo.example",
+          "password": "ClaveNueva2026!"
+        }
+      },
+      "respuesta": {
+        "estado": 422,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": [
+            {
+              "ctx": {
+                "error": {}
+              },
+              "input": "alguien@correo.example",
+              "loc": [
+                "body",
+                "email"
+              ],
+              "msg": "Value error, El email debe ser institucional (@academia.umb.edu.co)",
+              "type": "value_error"
+            }
+          ]
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "contraseña corta",
+      "quien": "anónimo",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/auth/register",
+        "cuerpo": {
+          "display_name": "Corta",
+          "email": "corta@academia.umb.edu.co",
+          "password": "123"
+        }
+      },
+      "respuesta": {
+        "estado": 422,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": [
+            {
+              "ctx": {
+                "error": {}
+              },
+              "input": "123",
+              "loc": [
+                "body",
+                "password"
+              ],
+              "msg": "Value error, La contraseña debe tener al menos 8 caracteres",
+              "type": "value_error"
+            }
+          ]
+        }
+      },
+      "efecto": {}
+    }
+  ]
+}

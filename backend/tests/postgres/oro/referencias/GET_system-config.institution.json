@@ -1,0 +1,23 @@
+{
+  "ruta": "GET /api/v1/system-config/institution",
+  "casos": [
+    {
+      "caso": "sin sesión",
+      "quien": "anónimo",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/system-config/institution"
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "email_domains": [
+            "academia.umb.edu.co"
+          ]
+        }
+      },
+      "efecto": {}
+    }
+  ]
+}

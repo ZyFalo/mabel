@@ -1,0 +1,484 @@
+{
+  "ruta": "GET /api/v1/admin/logs",
+  "casos": [
+    {
+      "caso": "estudiante",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/logs"
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "admin",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/logs"
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "items": [
+            {
+              "action": "view_student_identity",
+              "actor_email_masked": "r***@academia.umb.edu.co",
+              "actor_id": "<usuario:revisora>",
+              "actor_role": "clinical_reviewer",
+              "created_at": "<t:-1d 10:00:00|9999-99-99T99:99:99Z>",
+              "details": {
+                "source": "user_detail"
+              },
+              "id": "<bitacora:ficha-ana>",
+              "ip": "127.0.0.1",
+              "target_hidden": true,
+              "target_id": null,
+              "target_type": "user"
+            },
+            {
+              "action": "login",
+              "actor_email_masked": "a***@academia.umb.edu.co",
+              "actor_id": "<usuario:admin>",
+              "actor_role": "admin",
+              "created_at": "<t:-1d 09:00:00|9999-99-99T99:99:99Z>",
+              "details": {
+                "remember_me": false,
+                "role": "admin"
+              },
+              "id": "<bitacora:entrada-admin>",
+              "ip": "100.64.0.7",
+              "target_hidden": false,
+              "target_id": "<usuario:admin>",
+              "target_type": "user"
+            },
+            {
+              "action": "user_login_failed",
+              "actor_email_masked": null,
+              "actor_id": null,
+              "actor_role": "system",
+              "created_at": "<t:-1d 08:00:00|9999-99-99T99:99:99Z>",
+              "details": {
+                "email_masked": "a***@academia.umb.edu.co"
+              },
+              "id": "<bitacora:fallo-ana>",
+              "ip": "127.0.0.1",
+              "target_hidden": false,
+              "target_id": "<usuario:ana>",
+              "target_type": "user"
+            },
+            {
+              "action": "disable_user",
+              "actor_email_masked": "a***@academia.umb.edu.co",
+              "actor_id": "<usuario:admin>",
+              "actor_role": "admin",
+              "created_at": "<t:-2d 09:00:00|9999-99-99T99:99:99Z>",
+              "details": {
+                "reason": "Cuenta duplicada de prueba"
+              },
+              "id": "<bitacora:deshabilitar-dario>",
+              "ip": "127.0.0.1",
+              "target_hidden": false,
+              "target_id": "<usuario:dario>",
+              "target_type": "user"
+            },
+            {
+              "action": "review_safety_event",
+              "actor_email_masked": "r***@academia.umb.edu.co",
+              "actor_id": "<usuario:revisora>",
+              "actor_role": "clinical_reviewer",
+              "created_at": "<t:-7d 12:00:00|9999-99-99T99:99:99Z>",
+              "details": {
+                "notes_present": true,
+                "status": "reviewed"
+              },
+              "id": "<bitacora:revision-capa2>",
+              "ip": "127.0.0.1",
+              "target_hidden": false,
+              "target_id": "<evento:capa2>",
+              "target_type": "safety_event"
+            },
+            {
+              "action": "session_rated",
+              "actor_email_masked": "a***@academia.umb.edu.co",
+              "actor_id": "<usuario:ana>",
+              "actor_role": "student",
+              "created_at": "<t:-10d 12:31:00|9999-99-99T99:99:99Z>",
+              "details": {
+                "previous": null,
+                "rating": 4
+              },
+              "id": "<bitacora:valoracion-ana>",
+              "ip": "127.0.0.1",
+              "target_hidden": true,
+              "target_id": null,
+              "target_type": "session"
+            },
+            {
+              "action": "user_register",
+              "actor_email_masked": "a***@academia.umb.edu.co",
+              "actor_id": "<usuario:ana>",
+              "actor_role": "student",
+              "created_at": "<t:-30d 12:00:01|9999-99-99T99:99:99Z>",
+              "details": {
+                "email_masked": "a***@academia.umb.edu.co"
+              },
+              "id": "<bitacora:alta-ana>",
+              "ip": "127.0.0.1",
+              "target_hidden": false,
+              "target_id": "<usuario:ana>",
+              "target_type": "user"
+            }
+          ],
+          "page": 1,
+          "page_size": 20,
+          "total": 7
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "revisión clínica",
+      "quien": "revisor (revisora)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/logs"
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "sin sesión",
+      "quien": "anónimo",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/logs"
+      },
+      "respuesta": {
+        "estado": 401,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "No autenticado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "de estudiantes",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/logs",
+        "consulta": {
+          "actor_role": "student"
+        }
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "items": [
+            {
+              "action": "session_rated",
+              "actor_email_masked": "a***@academia.umb.edu.co",
+              "actor_id": "<usuario:ana>",
+              "actor_role": "student",
+              "created_at": "<t:-10d 12:31:00|9999-99-99T99:99:99Z>",
+              "details": {
+                "previous": null,
+                "rating": 4
+              },
+              "id": "<bitacora:valoracion-ana>",
+              "ip": "127.0.0.1",
+              "target_hidden": true,
+              "target_id": null,
+              "target_type": "session"
+            },
+            {
+              "action": "user_register",
+              "actor_email_masked": "a***@academia.umb.edu.co",
+              "actor_id": "<usuario:ana>",
+              "actor_role": "student",
+              "created_at": "<t:-30d 12:00:01|9999-99-99T99:99:99Z>",
+              "details": {
+                "email_masked": "a***@academia.umb.edu.co"
+              },
+              "id": "<bitacora:alta-ana>",
+              "ip": "127.0.0.1",
+              "target_hidden": false,
+              "target_id": "<usuario:ana>",
+              "target_type": "user"
+            }
+          ],
+          "page": 1,
+          "page_size": 20,
+          "total": 2
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "entradas de administración",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/logs",
+        "consulta": {
+          "action": "login"
+        }
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "items": [
+            {
+              "action": "login",
+              "actor_email_masked": "a***@academia.umb.edu.co",
+              "actor_id": "<usuario:admin>",
+              "actor_role": "admin",
+              "created_at": "<t:-1d 09:00:00|9999-99-99T99:99:99Z>",
+              "details": {
+                "remember_me": false,
+                "role": "admin"
+              },
+              "id": "<bitacora:entrada-admin>",
+              "ip": "100.64.0.7",
+              "target_hidden": false,
+              "target_id": "<usuario:admin>",
+              "target_type": "user"
+            }
+          ],
+          "page": 1,
+          "page_size": 20,
+          "total": 1
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "por actor",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/logs",
+        "consulta": {
+          "actor_id": "<usuario:revisora>"
+        }
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "items": [
+            {
+              "action": "view_student_identity",
+              "actor_email_masked": "r***@academia.umb.edu.co",
+              "actor_id": "<usuario:revisora>",
+              "actor_role": "clinical_reviewer",
+              "created_at": "<t:-1d 10:00:00|9999-99-99T99:99:99Z>",
+              "details": {
+                "source": "user_detail"
+              },
+              "id": "<bitacora:ficha-ana>",
+              "ip": "127.0.0.1",
+              "target_hidden": true,
+              "target_id": null,
+              "target_type": "user"
+            },
+            {
+              "action": "review_safety_event",
+              "actor_email_masked": "r***@academia.umb.edu.co",
+              "actor_id": "<usuario:revisora>",
+              "actor_role": "clinical_reviewer",
+              "created_at": "<t:-7d 12:00:00|9999-99-99T99:99:99Z>",
+              "details": {
+                "notes_present": true,
+                "status": "reviewed"
+              },
+              "id": "<bitacora:revision-capa2>",
+              "ip": "127.0.0.1",
+              "target_hidden": false,
+              "target_id": "<evento:capa2>",
+              "target_type": "safety_event"
+            }
+          ],
+          "page": 1,
+          "page_size": 20,
+          "total": 2
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "por fecha",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/logs",
+        "consulta": {
+          "from": "<d:-2>",
+          "to": "<d:-1>"
+        }
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "items": [
+            {
+              "action": "view_student_identity",
+              "actor_email_masked": "r***@academia.umb.edu.co",
+              "actor_id": "<usuario:revisora>",
+              "actor_role": "clinical_reviewer",
+              "created_at": "<t:-1d 10:00:00|9999-99-99T99:99:99Z>",
+              "details": {
+                "source": "user_detail"
+              },
+              "id": "<bitacora:ficha-ana>",
+              "ip": "127.0.0.1",
+              "target_hidden": true,
+              "target_id": null,
+              "target_type": "user"
+            },
+            {
+              "action": "login",
+              "actor_email_masked": "a***@academia.umb.edu.co",
+              "actor_id": "<usuario:admin>",
+              "actor_role": "admin",
+              "created_at": "<t:-1d 09:00:00|9999-99-99T99:99:99Z>",
+              "details": {
+                "remember_me": false,
+                "role": "admin"
+              },
+              "id": "<bitacora:entrada-admin>",
+              "ip": "100.64.0.7",
+              "target_hidden": false,
+              "target_id": "<usuario:admin>",
+              "target_type": "user"
+            },
+            {
+              "action": "user_login_failed",
+              "actor_email_masked": null,
+              "actor_id": null,
+              "actor_role": "system",
+              "created_at": "<t:-1d 08:00:00|9999-99-99T99:99:99Z>",
+              "details": {
+                "email_masked": "a***@academia.umb.edu.co"
+              },
+              "id": "<bitacora:fallo-ana>",
+              "ip": "127.0.0.1",
+              "target_hidden": false,
+              "target_id": "<usuario:ana>",
+              "target_type": "user"
+            },
+            {
+              "action": "disable_user",
+              "actor_email_masked": "a***@academia.umb.edu.co",
+              "actor_id": "<usuario:admin>",
+              "actor_role": "admin",
+              "created_at": "<t:-2d 09:00:00|9999-99-99T99:99:99Z>",
+              "details": {
+                "reason": "Cuenta duplicada de prueba"
+              },
+              "id": "<bitacora:deshabilitar-dario>",
+              "ip": "127.0.0.1",
+              "target_hidden": false,
+              "target_id": "<usuario:dario>",
+              "target_type": "user"
+            }
+          ],
+          "page": 1,
+          "page_size": 20,
+          "total": 4
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "segunda página",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/logs",
+        "consulta": {
+          "page": "2",
+          "page_size": "3"
+        }
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "items": [
+            {
+              "action": "disable_user",
+              "actor_email_masked": "a***@academia.umb.edu.co",
+              "actor_id": "<usuario:admin>",
+              "actor_role": "admin",
+              "created_at": "<t:-2d 09:00:00|9999-99-99T99:99:99Z>",
+              "details": {
+                "reason": "Cuenta duplicada de prueba"
+              },
+              "id": "<bitacora:deshabilitar-dario>",
+              "ip": "127.0.0.1",
+              "target_hidden": false,
+              "target_id": "<usuario:dario>",
+              "target_type": "user"
+            },
+            {
+              "action": "review_safety_event",
+              "actor_email_masked": "r***@academia.umb.edu.co",
+              "actor_id": "<usuario:revisora>",
+              "actor_role": "clinical_reviewer",
+              "created_at": "<t:-7d 12:00:00|9999-99-99T99:99:99Z>",
+              "details": {
+                "notes_present": true,
+                "status": "reviewed"
+              },
+              "id": "<bitacora:revision-capa2>",
+              "ip": "127.0.0.1",
+              "target_hidden": false,
+              "target_id": "<evento:capa2>",
+              "target_type": "safety_event"
+            },
+            {
+              "action": "session_rated",
+              "actor_email_masked": "a***@academia.umb.edu.co",
+              "actor_id": "<usuario:ana>",
+              "actor_role": "student",
+              "created_at": "<t:-10d 12:31:00|9999-99-99T99:99:99Z>",
+              "details": {
+                "previous": null,
+                "rating": 4
+              },
+              "id": "<bitacora:valoracion-ana>",
+              "ip": "127.0.0.1",
+              "target_hidden": true,
+              "target_id": null,
+              "target_type": "session"
+            }
+          ],
+          "page": 2,
+          "page_size": 3,
+          "total": 7
+        }
+      },
+      "efecto": {}
+    }
+  ]
+}

@@ -1,0 +1,417 @@
+{
+  "ruta": "DELETE /api/v1/users/me",
+  "casos": [
+    {
+      "caso": "estudiante",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "DELETE",
+        "ruta": "/api/v1/users/me",
+        "cuerpo": {
+          "confirmation": "ELIMINAR"
+        }
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "message": "Cuenta eliminada exitosamente"
+        }
+      },
+      "efecto": {
+        "users": {
+          "borradas": [
+            "<usuario:ana>"
+          ]
+        },
+        "consents": {
+          "borradas": [
+            "<consentimiento:ana>"
+          ]
+        },
+        "preferences": {
+          "borradas": [
+            "<usuario:ana>"
+          ]
+        },
+        "sessions": {
+          "borradas": [
+            "<sesion:ana-1>",
+            "<sesion:ana-2>",
+            "<sesion:ana-abierta>",
+            "<sesion:ana-oculta>"
+          ]
+        },
+        "messages": {
+          "borradas": [
+            "<mensaje:ana-1-a1>",
+            "<mensaje:ana-1-a2>",
+            "<mensaje:ana-1-saludo>",
+            "<mensaje:ana-1-u1>",
+            "<mensaje:ana-1-u2>",
+            "<mensaje:ana-2-a1>",
+            "<mensaje:ana-2-u1>",
+            "<mensaje:ana-oculta-a1>",
+            "<mensaje:ana-oculta-u1>"
+          ]
+        },
+        "session_ratings": {
+          "borradas": [
+            "<valoracion:ana-1>"
+          ]
+        },
+        "message_reports": {
+          "borradas": [
+            "<reporte:r1>"
+          ]
+        },
+        "safety_events": {
+          "cambiadas": [
+            {
+              "fila": "<evento:capa1-salida>",
+              "columnas": {
+                "session_id": [
+                  "<sesion:ana-1>",
+                  null
+                ],
+                "user_id": [
+                  "<usuario:ana>",
+                  null
+                ]
+              }
+            },
+            {
+              "fila": "<evento:panel>",
+              "columnas": {
+                "session_id": [
+                  "<sesion:ana-abierta>",
+                  null
+                ],
+                "user_id": [
+                  "<usuario:ana>",
+                  null
+                ]
+              }
+            },
+            {
+              "fila": "<evento:reporte-r1>",
+              "columnas": {
+                "session_id": [
+                  "<sesion:ana-2>",
+                  null
+                ],
+                "user_id": [
+                  "<usuario:ana>",
+                  null
+                ]
+              }
+            }
+          ]
+        },
+        "audit_logs": {
+          "cambiadas": [
+            {
+              "fila": "<bitacora:alta-ana>",
+              "columnas": {
+                "actor_id": [
+                  "<usuario:ana>",
+                  null
+                ],
+                "detail": [
+                  {
+                    "email_masked": "a***@academia.umb.edu.co"
+                  },
+                  null
+                ],
+                "ip_address": [
+                  "127.0.0.1",
+                  null
+                ]
+              }
+            },
+            {
+              "fila": "<bitacora:fallo-ana>",
+              "columnas": {
+                "detail": [
+                  {
+                    "email_masked": "a***@academia.umb.edu.co"
+                  },
+                  null
+                ],
+                "ip_address": [
+                  "127.0.0.1",
+                  null
+                ]
+              }
+            },
+            {
+              "fila": "<bitacora:valoracion-ana>",
+              "columnas": {
+                "actor_id": [
+                  "<usuario:ana>",
+                  null
+                ],
+                "ip_address": [
+                  "127.0.0.1",
+                  null
+                ]
+              }
+            }
+          ],
+          "añadidas": [
+            {
+              "action": "user_delete",
+              "actor_id": null,
+              "actor_role": "student",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "detail": null,
+              "id": "<nuevo:1>",
+              "ip_address": null,
+              "target_id": "<usuario:ana>",
+              "target_type": "user"
+            }
+          ]
+        },
+        "password_reset_tokens": {
+          "borradas": [
+            "<enlace:vigente>"
+          ]
+        }
+      }
+    },
+    {
+      "caso": "admin",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "DELETE",
+        "ruta": "/api/v1/users/me",
+        "cuerpo": {
+          "confirmation": "ELIMINAR"
+        }
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "revisión clínica",
+      "quien": "revisor (revisora)",
+      "peticion": {
+        "metodo": "DELETE",
+        "ruta": "/api/v1/users/me",
+        "cuerpo": {
+          "confirmation": "ELIMINAR"
+        }
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "sin sesión",
+      "quien": "anónimo",
+      "peticion": {
+        "metodo": "DELETE",
+        "ruta": "/api/v1/users/me",
+        "cuerpo": {
+          "confirmation": "ELIMINAR"
+        }
+      },
+      "respuesta": {
+        "estado": 401,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "No autenticado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "sin historial (Beto)",
+      "quien": "estudiante (beto)",
+      "peticion": {
+        "metodo": "DELETE",
+        "ruta": "/api/v1/users/me",
+        "cuerpo": {
+          "confirmation": "ELIMINAR"
+        }
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "message": "Cuenta eliminada exitosamente"
+        }
+      },
+      "efecto": {
+        "users": {
+          "borradas": [
+            "<usuario:beto>"
+          ]
+        },
+        "consents": {
+          "borradas": [
+            "<consentimiento:beto>"
+          ]
+        },
+        "preferences": {
+          "borradas": [
+            "<usuario:beto>"
+          ]
+        },
+        "sessions": {
+          "borradas": [
+            "<sesion:beto-abierta>",
+            "<sesion:beto-vieja>"
+          ]
+        },
+        "safety_events": {
+          "cambiadas": [
+            {
+              "fila": "<evento:capa1>",
+              "columnas": {
+                "session_id": [
+                  "<sesion:beto-vieja>",
+                  null
+                ],
+                "user_id": [
+                  "<usuario:beto>",
+                  null
+                ]
+              }
+            },
+            {
+              "fila": "<evento:capa2>",
+              "columnas": {
+                "payload": [
+                  {
+                    "admin_notes": [
+                      {
+                        "at": "<t:-7d 12:00:00|9999-99-99T99:99:99Z>",
+                        "by_id": "<usuario:revisora>",
+                        "by_role": "clinical_reviewer",
+                        "note": "Se contactó al estudiante desde bienestar.",
+                        "status": "reviewed"
+                      }
+                    ],
+                    "filter": "derivacion",
+                    "lineas_nombradas": [
+                      "106"
+                    ],
+                    "message_id": null,
+                    "severity": 5
+                  },
+                  {
+                    "admin_notes": [
+                      {
+                        "at": "<t:-7d 12:00:00|9999-99-99T99:99:99Z>",
+                        "by_id": "<usuario:revisora>",
+                        "by_role": "clinical_reviewer",
+                        "note_purged_at": "<t:ahora|9999-99-99T99:99:99Z>",
+                        "status": "reviewed"
+                      }
+                    ],
+                    "filter": "derivacion",
+                    "lineas_nombradas": [
+                      "106"
+                    ],
+                    "message_id": null,
+                    "severity": 5
+                  }
+                ],
+                "session_id": [
+                  "<sesion:beto-vieja>",
+                  null
+                ],
+                "user_id": [
+                  "<usuario:beto>",
+                  null
+                ]
+              }
+            }
+          ]
+        },
+        "audit_logs": {
+          "cambiadas": [
+            {
+              "fila": "<bitacora:revision-capa2>",
+              "columnas": {
+                "detail": [
+                  {
+                    "notes": "Se contactó al estudiante desde bienestar.",
+                    "status": "reviewed"
+                  },
+                  {
+                    "note_purged_at": "<t:ahora|9999-99-99T99:99:99Z>",
+                    "notes": null,
+                    "status": "reviewed"
+                  }
+                ]
+              }
+            }
+          ],
+          "añadidas": [
+            {
+              "action": "user_delete",
+              "actor_id": null,
+              "actor_role": "student",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "detail": null,
+              "id": "<nuevo:1>",
+              "ip_address": null,
+              "target_id": "<usuario:beto>",
+              "target_type": "user"
+            }
+          ]
+        },
+        "password_reset_tokens": {
+          "borradas": [
+            "<enlace:caducado>"
+          ]
+        }
+      }
+    },
+    {
+      "caso": "confirmación incorrecta",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "DELETE",
+        "ruta": "/api/v1/users/me",
+        "cuerpo": {
+          "confirmation": "borrar"
+        }
+      },
+      "respuesta": {
+        "estado": 422,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": [
+            {
+              "ctx": {
+                "error": {}
+              },
+              "input": "borrar",
+              "loc": [
+                "body",
+                "confirmation"
+              ],
+              "msg": "Value error, Debes escribir ELIMINAR para confirmar",
+              "type": "value_error"
+            }
+          ]
+        }
+      },
+      "efecto": {}
+    }
+  ]
+}

@@ -1,0 +1,290 @@
+{
+  "ruta": "POST /api/v1/auth/login",
+  "casos": [
+    {
+      "caso": "estudiante",
+      "quien": "anónimo",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/auth/login",
+        "cuerpo": {
+          "email": "ana.ruiz@academia.umb.edu.co",
+          "password": "ClaveSemilla2026!"
+        }
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "access_token": "<jwt exp=<t:ahora+1d|epoch> role=student sub=<usuario:ana> ver=0>",
+          "token_type": "bearer",
+          "user": {
+            "created_at": "<t:-30d 12:00:00|9999-99-99T99:99:99Z>",
+            "display_name": "Ana Ruiz",
+            "email": "ana.ruiz@academia.umb.edu.co",
+            "id": "<usuario:ana>",
+            "role": "student"
+          }
+        }
+      },
+      "efecto": {
+        "audit_logs": {
+          "añadidas": [
+            {
+              "action": "user_login",
+              "actor_id": "<usuario:ana>",
+              "actor_role": "student",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "detail": {
+                "remember_me": false,
+                "role": "student"
+              },
+              "id": "<nuevo:1>",
+              "ip_address": "127.0.0.1",
+              "target_id": "<usuario:ana>",
+              "target_type": "user"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "estudiante que pide que la recuerden",
+      "quien": "anónimo",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/auth/login",
+        "cuerpo": {
+          "email": "ana.ruiz@academia.umb.edu.co",
+          "password": "ClaveSemilla2026!",
+          "remember_me": true
+        }
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "access_token": "<jwt exp=<t:ahora+7d|epoch> role=student sub=<usuario:ana> ver=0>",
+          "token_type": "bearer",
+          "user": {
+            "created_at": "<t:-30d 12:00:00|9999-99-99T99:99:99Z>",
+            "display_name": "Ana Ruiz",
+            "email": "ana.ruiz@academia.umb.edu.co",
+            "id": "<usuario:ana>",
+            "role": "student"
+          }
+        }
+      },
+      "efecto": {
+        "audit_logs": {
+          "añadidas": [
+            {
+              "action": "user_login",
+              "actor_id": "<usuario:ana>",
+              "actor_role": "student",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "detail": {
+                "remember_me": true,
+                "role": "student"
+              },
+              "id": "<nuevo:1>",
+              "ip_address": "127.0.0.1",
+              "target_id": "<usuario:ana>",
+              "target_type": "user"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "admin",
+      "quien": "anónimo",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/auth/login",
+        "cuerpo": {
+          "email": "administracion@academia.umb.edu.co",
+          "password": "ClaveSemilla2026!"
+        }
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "access_token": "<jwt exp=<t:ahora+1d|epoch> role=admin sub=<usuario:admin> ver=0>",
+          "token_type": "bearer",
+          "user": {
+            "created_at": "<t:-90d 12:00:00|9999-99-99T99:99:99Z>",
+            "display_name": "Administración Mabel",
+            "email": "administracion@academia.umb.edu.co",
+            "id": "<usuario:admin>",
+            "role": "admin"
+          }
+        }
+      },
+      "efecto": {
+        "audit_logs": {
+          "añadidas": [
+            {
+              "action": "login",
+              "actor_id": "<usuario:admin>",
+              "actor_role": "admin",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "detail": {
+                "remember_me": false,
+                "role": "admin"
+              },
+              "id": "<nuevo:1>",
+              "ip_address": "127.0.0.1",
+              "target_id": "<usuario:admin>",
+              "target_type": "user"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "revisión clínica",
+      "quien": "anónimo",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/auth/login",
+        "cuerpo": {
+          "email": "revision.bienestar@academia.umb.edu.co",
+          "password": "ClaveSemilla2026!"
+        }
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "access_token": "<jwt exp=<t:ahora+1d|epoch> role=clinical_reviewer sub=<usuario:revisora> ver=0>",
+          "token_type": "bearer",
+          "user": {
+            "created_at": "<t:-60d 12:00:00|9999-99-99T99:99:99Z>",
+            "display_name": "Revisión Bienestar",
+            "email": "revision.bienestar@academia.umb.edu.co",
+            "id": "<usuario:revisora>",
+            "role": "clinical_reviewer"
+          }
+        }
+      },
+      "efecto": {
+        "audit_logs": {
+          "añadidas": [
+            {
+              "action": "user_login",
+              "actor_id": "<usuario:revisora>",
+              "actor_role": "clinical_reviewer",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "detail": {
+                "remember_me": false,
+                "role": "clinical_reviewer"
+              },
+              "id": "<nuevo:1>",
+              "ip_address": "127.0.0.1",
+              "target_id": "<usuario:revisora>",
+              "target_type": "user"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "contraseña incorrecta",
+      "quien": "anónimo",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/auth/login",
+        "cuerpo": {
+          "email": "ana.ruiz@academia.umb.edu.co",
+          "password": "NoEsLaClave1!"
+        }
+      },
+      "respuesta": {
+        "estado": 401,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Credenciales inválidas"
+        }
+      },
+      "efecto": {
+        "audit_logs": {
+          "añadidas": [
+            {
+              "action": "user_login_failed",
+              "actor_id": null,
+              "actor_role": "system",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "detail": {
+                "email_masked": "a***@academia.umb.edu.co"
+              },
+              "id": "<nuevo:1>",
+              "ip_address": "127.0.0.1",
+              "target_id": "<usuario:ana>",
+              "target_type": "user"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "cuenta deshabilitada",
+      "quien": "anónimo",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/auth/login",
+        "cuerpo": {
+          "email": "dario.mejia@academia.umb.edu.co",
+          "password": "ClaveSemilla2026!"
+        }
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Cuenta deshabilitada: Cuenta duplicada de prueba"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "correo desconocido",
+      "quien": "anónimo",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/auth/login",
+        "cuerpo": {
+          "email": "nadie@academia.umb.edu.co",
+          "password": "ClaveSemilla2026!"
+        }
+      },
+      "respuesta": {
+        "estado": 401,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Credenciales inválidas"
+        }
+      },
+      "efecto": {
+        "audit_logs": {
+          "añadidas": [
+            {
+              "action": "user_login_failed",
+              "actor_id": null,
+              "actor_role": "system",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "detail": {
+                "email_masked": "n***@academia.umb.edu.co"
+              },
+              "id": "<nuevo:1>",
+              "ip_address": "127.0.0.1",
+              "target_id": null,
+              "target_type": "user"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

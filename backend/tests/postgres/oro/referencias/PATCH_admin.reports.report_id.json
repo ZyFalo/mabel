@@ -1,0 +1,180 @@
+{
+  "ruta": "PATCH /api/v1/admin/reports/{report_id}",
+  "casos": [
+    {
+      "caso": "estudiante",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "PATCH",
+        "ruta": "/api/v1/admin/reports/<reporte:r1>",
+        "cuerpo": {
+          "notes": "Revisado en la red de contratos.",
+          "status": "triaged"
+        }
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "admin",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "PATCH",
+        "ruta": "/api/v1/admin/reports/<reporte:r1>",
+        "cuerpo": {
+          "notes": "Revisado en la red de contratos.",
+          "status": "triaged"
+        }
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "created_at": "<t:-3d 12:30:00|9999-99-99T99:99:99Z>",
+          "id": "<reporte:r1>",
+          "message_id": "<mensaje:ana-2-a1>",
+          "notes_history": [
+            {
+              "at": "<t:ahora|9999-99-99T99:99:99>",
+              "notes": "Revisado en la red de contratos.",
+              "status": "triaged"
+            }
+          ],
+          "reason": "low_empathy",
+          "reporter_context": "La respuesta me pareció fría.",
+          "reporter_id": "<usuario:ana>",
+          "reporter_id_truncated": "<usuario:ana|8>",
+          "severity": 3,
+          "status": "triaged",
+          "triaged_at": "<t:ahora|9999-99-99T99:99:99Z>"
+        }
+      },
+      "efecto": {
+        "message_reports": {
+          "cambiadas": [
+            {
+              "fila": "<reporte:r1>",
+              "columnas": {
+                "details": [
+                  "La respuesta me pareció fría.",
+                  "La respuesta me pareció fría.\n[<t:ahora|9999-99-99T99:99:99Z>] triaged: Revisado en la red de contratos."
+                ],
+                "status": [
+                  "open",
+                  "triaged"
+                ],
+                "updated_at": [
+                  null,
+                  "<t:ahora|9999-99-99T99:99:99+99:99>"
+                ]
+              }
+            }
+          ]
+        },
+        "audit_logs": {
+          "añadidas": [
+            {
+              "action": "review_report",
+              "actor_id": "<usuario:admin>",
+              "actor_role": "admin",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "detail": {
+                "notes": "Revisado en la red de contratos.",
+                "previous_status": null,
+                "status": "triaged"
+              },
+              "id": "<nuevo:1>",
+              "ip_address": "127.0.0.1",
+              "target_id": "<reporte:r1>",
+              "target_type": "message_report"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "revisión clínica",
+      "quien": "revisor (revisora)",
+      "peticion": {
+        "metodo": "PATCH",
+        "ruta": "/api/v1/admin/reports/<reporte:r1>",
+        "cuerpo": {
+          "notes": "Revisado en la red de contratos.",
+          "status": "triaged"
+        }
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "sin sesión",
+      "quien": "anónimo",
+      "peticion": {
+        "metodo": "PATCH",
+        "ruta": "/api/v1/admin/reports/<reporte:r1>",
+        "cuerpo": {
+          "notes": "Revisado en la red de contratos.",
+          "status": "triaged"
+        }
+      },
+      "respuesta": {
+        "estado": 401,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "No autenticado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "descartar sin nota",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "PATCH",
+        "ruta": "/api/v1/admin/reports/<reporte:r2>",
+        "cuerpo": {
+          "status": "dismissed"
+        }
+      },
+      "respuesta": {
+        "estado": 409,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Transición de estado inválida"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "inexistente",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "PATCH",
+        "ruta": "/api/v1/admin/reports/<inexistente>",
+        "cuerpo": {
+          "status": "resolved"
+        }
+      },
+      "respuesta": {
+        "estado": 404,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Reporte no encontrado"
+        }
+      },
+      "efecto": {}
+    }
+  ]
+}

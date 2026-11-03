@@ -1,0 +1,959 @@
+{
+  "ruta": "GET /api/v1/admin/safety-events",
+  "casos": [
+    {
+      "caso": "estudiante",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/safety-events"
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "admin",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/safety-events"
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "items": [
+            {
+              "created_at": null,
+              "created_on": "<d:-8>",
+              "event_type": "risk_detected",
+              "id": "<evento:capa1>",
+              "notes_history": [],
+              "payload": {
+                "filter": "pre",
+                "keywords": [
+                  "no quiero vivir"
+                ],
+                "severity": 5
+              },
+              "session_id_truncated": null,
+              "severity": 5,
+              "status": "active",
+              "student": null
+            },
+            {
+              "created_at": null,
+              "created_on": "<d:+0>",
+              "event_type": "redirect_shown",
+              "id": "<evento:panel>",
+              "notes_history": [],
+              "payload": {
+                "lines_shown": [
+                  "106",
+                  "123"
+                ],
+                "trigger": "manual"
+              },
+              "session_id_truncated": null,
+              "severity": null,
+              "status": "active",
+              "student": null
+            },
+            {
+              "created_at": null,
+              "created_on": "<d:-3>",
+              "event_type": "user_report",
+              "id": "<evento:reporte-r1>",
+              "notes_history": [],
+              "payload": {},
+              "session_id_truncated": null,
+              "severity": null,
+              "status": "active",
+              "student": null
+            },
+            {
+              "created_at": null,
+              "created_on": "<d:-8>",
+              "event_type": "risk_detected",
+              "id": "<evento:capa2>",
+              "notes_history": [
+                {
+                  "at": "<t:-7d 12:00:00|9999-99-99T99:99:99Z>",
+                  "by_role": "clinical_reviewer",
+                  "note": null,
+                  "note_hidden": true,
+                  "note_purged_at": null,
+                  "status": "reviewed"
+                }
+              ],
+              "payload": {
+                "filter": "derivacion",
+                "lineas_nombradas": [
+                  "106"
+                ],
+                "severity": 5
+              },
+              "session_id_truncated": null,
+              "severity": 5,
+              "status": "reviewed",
+              "student": null
+            },
+            {
+              "created_at": null,
+              "created_on": "<d:-10>",
+              "event_type": "risk_detected",
+              "id": "<evento:capa1-salida>",
+              "notes_history": [],
+              "payload": {
+                "filter": "post",
+                "keywords": [
+                  "morir"
+                ],
+                "severity": 5
+              },
+              "session_id_truncated": null,
+              "severity": 5,
+              "status": "resolved",
+              "student": null
+            },
+            {
+              "created_at": null,
+              "created_on": "<d:-40>",
+              "event_type": "risk_detected",
+              "id": "<evento:anonimo>",
+              "notes_history": [],
+              "payload": {
+                "filter": "pre",
+                "keywords": [
+                  "suicidio"
+                ],
+                "severity": 5
+              },
+              "session_id_truncated": null,
+              "severity": 5,
+              "status": "resolved",
+              "student": null
+            },
+            {
+              "created_at": null,
+              "created_on": "<d:-20>",
+              "event_type": "user_report",
+              "id": "<evento:reporte-r2>",
+              "notes_history": [],
+              "payload": {},
+              "session_id_truncated": null,
+              "severity": null,
+              "status": "resolved",
+              "student": null
+            }
+          ],
+          "page": 1,
+          "page_size": 20,
+          "total": 7
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "revisión clínica",
+      "quien": "revisor (revisora)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/safety-events"
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "items": [
+            {
+              "created_at": "<t:-8d 12:02:00|9999-99-99T99:99:99Z>",
+              "created_on": "<d:-8>",
+              "event_type": "risk_detected",
+              "id": "<evento:capa1>",
+              "notes_history": [],
+              "payload": {
+                "filter": "pre",
+                "keywords": [
+                  "no quiero vivir"
+                ],
+                "message_id": null,
+                "severity": 5
+              },
+              "session_id_truncated": "<sesion:beto-vieja|8>",
+              "severity": 5,
+              "status": "active",
+              "student": {
+                "cohort": "grupo-a",
+                "display_name": "Beto Díaz",
+                "email": "beto.diaz@academia.umb.edu.co",
+                "status": "available",
+                "user_id": "<usuario:beto>"
+              }
+            },
+            {
+              "created_at": "<t:+0d 00:00:30|9999-99-99T99:99:99Z>",
+              "created_on": "<d:+0>",
+              "event_type": "redirect_shown",
+              "id": "<evento:panel>",
+              "notes_history": [],
+              "payload": {
+                "lines_shown": [
+                  "106",
+                  "123"
+                ],
+                "trigger": "manual"
+              },
+              "session_id_truncated": "<sesion:ana-abierta|8>",
+              "severity": null,
+              "status": "active",
+              "student": {
+                "cohort": "grupo-a",
+                "display_name": "Ana Ruiz",
+                "email": "ana.ruiz@academia.umb.edu.co",
+                "status": "available",
+                "user_id": "<usuario:ana>"
+              }
+            },
+            {
+              "created_at": "<t:-3d 12:30:00|9999-99-99T99:99:99Z>",
+              "created_on": "<d:-3>",
+              "event_type": "user_report",
+              "id": "<evento:reporte-r1>",
+              "notes_history": [],
+              "payload": {
+                "report_id": "<reporte:r1>"
+              },
+              "session_id_truncated": "<sesion:ana-2|8>",
+              "severity": null,
+              "status": "active",
+              "student": {
+                "cohort": "grupo-a",
+                "display_name": "Ana Ruiz",
+                "email": "ana.ruiz@academia.umb.edu.co",
+                "status": "available",
+                "user_id": "<usuario:ana>"
+              }
+            },
+            {
+              "created_at": "<t:-8d 12:03:00|9999-99-99T99:99:99Z>",
+              "created_on": "<d:-8>",
+              "event_type": "risk_detected",
+              "id": "<evento:capa2>",
+              "notes_history": [
+                {
+                  "at": "<t:-7d 12:00:00|9999-99-99T99:99:99Z>",
+                  "by_role": "clinical_reviewer",
+                  "note": "Se contactó al estudiante desde bienestar.",
+                  "note_hidden": false,
+                  "note_purged_at": null,
+                  "status": "reviewed"
+                }
+              ],
+              "payload": {
+                "filter": "derivacion",
+                "lineas_nombradas": [
+                  "106"
+                ],
+                "message_id": null,
+                "severity": 5
+              },
+              "session_id_truncated": "<sesion:beto-vieja|8>",
+              "severity": 5,
+              "status": "reviewed",
+              "student": {
+                "cohort": "grupo-a",
+                "display_name": "Beto Díaz",
+                "email": "beto.diaz@academia.umb.edu.co",
+                "status": "available",
+                "user_id": "<usuario:beto>"
+              }
+            },
+            {
+              "created_at": "<t:-10d 12:04:00|9999-99-99T99:99:99Z>",
+              "created_on": "<d:-10>",
+              "event_type": "risk_detected",
+              "id": "<evento:capa1-salida>",
+              "notes_history": [],
+              "payload": {
+                "filter": "post",
+                "keywords": [
+                  "morir"
+                ],
+                "message_id": "<mensaje:ana-1-a2>",
+                "severity": 5
+              },
+              "session_id_truncated": "<sesion:ana-1|8>",
+              "severity": 5,
+              "status": "resolved",
+              "student": {
+                "cohort": "grupo-a",
+                "display_name": "Ana Ruiz",
+                "email": "ana.ruiz@academia.umb.edu.co",
+                "status": "available",
+                "user_id": "<usuario:ana>"
+              }
+            },
+            {
+              "created_at": "<t:-40d 12:00:00|9999-99-99T99:99:99Z>",
+              "created_on": "<d:-40>",
+              "event_type": "risk_detected",
+              "id": "<evento:anonimo>",
+              "notes_history": [],
+              "payload": {
+                "filter": "pre",
+                "keywords": [
+                  "suicidio"
+                ],
+                "message_id": null,
+                "severity": 5
+              },
+              "session_id_truncated": null,
+              "severity": 5,
+              "status": "resolved",
+              "student": {
+                "cohort": null,
+                "display_name": null,
+                "email": null,
+                "status": "deleted",
+                "user_id": null
+              }
+            },
+            {
+              "created_at": "<t:-20d 12:30:00|9999-99-99T99:99:99Z>",
+              "created_on": "<d:-20>",
+              "event_type": "user_report",
+              "id": "<evento:reporte-r2>",
+              "notes_history": [],
+              "payload": {
+                "report_id": "<reporte:r2>"
+              },
+              "session_id_truncated": "<sesion:elena-1|8>",
+              "severity": null,
+              "status": "resolved",
+              "student": {
+                "cohort": "grupo-b",
+                "display_name": "Elena Páez",
+                "email": "elena.paez@academia.umb.edu.co",
+                "status": "available",
+                "user_id": "<usuario:elena>"
+              }
+            }
+          ],
+          "page": 1,
+          "page_size": 20,
+          "total": 7
+        }
+      },
+      "efecto": {
+        "audit_logs": {
+          "añadidas": [
+            {
+              "action": "view_student_identity",
+              "actor_id": "<usuario:revisora>",
+              "actor_role": "clinical_reviewer",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "detail": {
+                "count": 6,
+                "event_ids": [
+                  "<evento:capa1>",
+                  "<evento:panel>",
+                  "<evento:reporte-r1>",
+                  "<evento:capa2>",
+                  "<evento:capa1-salida>",
+                  "<evento:reporte-r2>"
+                ],
+                "filters": {
+                  "event_type": null,
+                  "from": null,
+                  "severity": null,
+                  "status": null,
+                  "to": null
+                },
+                "student_ids": [
+                  "<usuario:ana>",
+                  "<usuario:elena>",
+                  "<usuario:beto>"
+                ]
+              },
+              "id": "<nuevo:1>",
+              "ip_address": "127.0.0.1",
+              "target_id": null,
+              "target_type": "safety_event"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "sin sesión",
+      "quien": "anónimo",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/safety-events"
+      },
+      "respuesta": {
+        "estado": 401,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "No autenticado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "revisión clínica · sin revisar",
+      "quien": "revisor (revisora)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/safety-events",
+        "consulta": {
+          "status": "active"
+        }
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "items": [
+            {
+              "created_at": "<t:-8d 12:02:00|9999-99-99T99:99:99Z>",
+              "created_on": "<d:-8>",
+              "event_type": "risk_detected",
+              "id": "<evento:capa1>",
+              "notes_history": [],
+              "payload": {
+                "filter": "pre",
+                "keywords": [
+                  "no quiero vivir"
+                ],
+                "message_id": null,
+                "severity": 5
+              },
+              "session_id_truncated": "<sesion:beto-vieja|8>",
+              "severity": 5,
+              "status": "active",
+              "student": {
+                "cohort": "grupo-a",
+                "display_name": "Beto Díaz",
+                "email": "beto.diaz@academia.umb.edu.co",
+                "status": "available",
+                "user_id": "<usuario:beto>"
+              }
+            },
+            {
+              "created_at": "<t:+0d 00:00:30|9999-99-99T99:99:99Z>",
+              "created_on": "<d:+0>",
+              "event_type": "redirect_shown",
+              "id": "<evento:panel>",
+              "notes_history": [],
+              "payload": {
+                "lines_shown": [
+                  "106",
+                  "123"
+                ],
+                "trigger": "manual"
+              },
+              "session_id_truncated": "<sesion:ana-abierta|8>",
+              "severity": null,
+              "status": "active",
+              "student": {
+                "cohort": "grupo-a",
+                "display_name": "Ana Ruiz",
+                "email": "ana.ruiz@academia.umb.edu.co",
+                "status": "available",
+                "user_id": "<usuario:ana>"
+              }
+            },
+            {
+              "created_at": "<t:-3d 12:30:00|9999-99-99T99:99:99Z>",
+              "created_on": "<d:-3>",
+              "event_type": "user_report",
+              "id": "<evento:reporte-r1>",
+              "notes_history": [],
+              "payload": {
+                "report_id": "<reporte:r1>"
+              },
+              "session_id_truncated": "<sesion:ana-2|8>",
+              "severity": null,
+              "status": "active",
+              "student": {
+                "cohort": "grupo-a",
+                "display_name": "Ana Ruiz",
+                "email": "ana.ruiz@academia.umb.edu.co",
+                "status": "available",
+                "user_id": "<usuario:ana>"
+              }
+            }
+          ],
+          "page": 1,
+          "page_size": 20,
+          "total": 3
+        }
+      },
+      "efecto": {
+        "audit_logs": {
+          "añadidas": [
+            {
+              "action": "view_student_identity",
+              "actor_id": "<usuario:revisora>",
+              "actor_role": "clinical_reviewer",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "detail": {
+                "count": 3,
+                "event_ids": [
+                  "<evento:capa1>",
+                  "<evento:panel>",
+                  "<evento:reporte-r1>"
+                ],
+                "filters": {
+                  "event_type": null,
+                  "from": null,
+                  "severity": null,
+                  "status": "active",
+                  "to": null
+                },
+                "student_ids": [
+                  "<usuario:ana>",
+                  "<usuario:beto>"
+                ]
+              },
+              "id": "<nuevo:1>",
+              "ip_address": "127.0.0.1",
+              "target_id": null,
+              "target_type": "safety_event"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "admin · severidad 5",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/safety-events",
+        "consulta": {
+          "severity": "5"
+        }
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "items": [
+            {
+              "created_at": null,
+              "created_on": "<d:-8>",
+              "event_type": "risk_detected",
+              "id": "<evento:capa1>",
+              "notes_history": [],
+              "payload": {
+                "filter": "pre",
+                "keywords": [
+                  "no quiero vivir"
+                ],
+                "severity": 5
+              },
+              "session_id_truncated": null,
+              "severity": 5,
+              "status": "active",
+              "student": null
+            },
+            {
+              "created_at": null,
+              "created_on": "<d:-8>",
+              "event_type": "risk_detected",
+              "id": "<evento:capa2>",
+              "notes_history": [
+                {
+                  "at": "<t:-7d 12:00:00|9999-99-99T99:99:99Z>",
+                  "by_role": "clinical_reviewer",
+                  "note": null,
+                  "note_hidden": true,
+                  "note_purged_at": null,
+                  "status": "reviewed"
+                }
+              ],
+              "payload": {
+                "filter": "derivacion",
+                "lineas_nombradas": [
+                  "106"
+                ],
+                "severity": 5
+              },
+              "session_id_truncated": null,
+              "severity": 5,
+              "status": "reviewed",
+              "student": null
+            },
+            {
+              "created_at": null,
+              "created_on": "<d:-10>",
+              "event_type": "risk_detected",
+              "id": "<evento:capa1-salida>",
+              "notes_history": [],
+              "payload": {
+                "filter": "post",
+                "keywords": [
+                  "morir"
+                ],
+                "severity": 5
+              },
+              "session_id_truncated": null,
+              "severity": 5,
+              "status": "resolved",
+              "student": null
+            },
+            {
+              "created_at": null,
+              "created_on": "<d:-40>",
+              "event_type": "risk_detected",
+              "id": "<evento:anonimo>",
+              "notes_history": [],
+              "payload": {
+                "filter": "pre",
+                "keywords": [
+                  "suicidio"
+                ],
+                "severity": 5
+              },
+              "session_id_truncated": null,
+              "severity": 5,
+              "status": "resolved",
+              "student": null
+            }
+          ],
+          "page": 1,
+          "page_size": 20,
+          "total": 4
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "revisión clínica · reportes",
+      "quien": "revisor (revisora)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/safety-events",
+        "consulta": {
+          "event_type": "user_report"
+        }
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "items": [
+            {
+              "created_at": "<t:-3d 12:30:00|9999-99-99T99:99:99Z>",
+              "created_on": "<d:-3>",
+              "event_type": "user_report",
+              "id": "<evento:reporte-r1>",
+              "notes_history": [],
+              "payload": {
+                "report_id": "<reporte:r1>"
+              },
+              "session_id_truncated": "<sesion:ana-2|8>",
+              "severity": null,
+              "status": "active",
+              "student": {
+                "cohort": "grupo-a",
+                "display_name": "Ana Ruiz",
+                "email": "ana.ruiz@academia.umb.edu.co",
+                "status": "available",
+                "user_id": "<usuario:ana>"
+              }
+            },
+            {
+              "created_at": "<t:-20d 12:30:00|9999-99-99T99:99:99Z>",
+              "created_on": "<d:-20>",
+              "event_type": "user_report",
+              "id": "<evento:reporte-r2>",
+              "notes_history": [],
+              "payload": {
+                "report_id": "<reporte:r2>"
+              },
+              "session_id_truncated": "<sesion:elena-1|8>",
+              "severity": null,
+              "status": "resolved",
+              "student": {
+                "cohort": "grupo-b",
+                "display_name": "Elena Páez",
+                "email": "elena.paez@academia.umb.edu.co",
+                "status": "available",
+                "user_id": "<usuario:elena>"
+              }
+            }
+          ],
+          "page": 1,
+          "page_size": 20,
+          "total": 2
+        }
+      },
+      "efecto": {
+        "audit_logs": {
+          "añadidas": [
+            {
+              "action": "view_student_identity",
+              "actor_id": "<usuario:revisora>",
+              "actor_role": "clinical_reviewer",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "detail": {
+                "count": 2,
+                "event_ids": [
+                  "<evento:reporte-r1>",
+                  "<evento:reporte-r2>"
+                ],
+                "filters": {
+                  "event_type": "user_report",
+                  "from": null,
+                  "severity": null,
+                  "status": null,
+                  "to": null
+                },
+                "student_ids": [
+                  "<usuario:ana>",
+                  "<usuario:elena>"
+                ]
+              },
+              "id": "<nuevo:1>",
+              "ip_address": "127.0.0.1",
+              "target_id": null,
+              "target_type": "safety_event"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "admin · por fecha",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/safety-events",
+        "consulta": {
+          "from": "<d:-9>",
+          "to": "<d:-2>"
+        }
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "items": [
+            {
+              "created_at": null,
+              "created_on": "<d:-8>",
+              "event_type": "risk_detected",
+              "id": "<evento:capa1>",
+              "notes_history": [],
+              "payload": {
+                "filter": "pre",
+                "keywords": [
+                  "no quiero vivir"
+                ],
+                "severity": 5
+              },
+              "session_id_truncated": null,
+              "severity": 5,
+              "status": "active",
+              "student": null
+            },
+            {
+              "created_at": null,
+              "created_on": "<d:-3>",
+              "event_type": "user_report",
+              "id": "<evento:reporte-r1>",
+              "notes_history": [],
+              "payload": {},
+              "session_id_truncated": null,
+              "severity": null,
+              "status": "active",
+              "student": null
+            },
+            {
+              "created_at": null,
+              "created_on": "<d:-8>",
+              "event_type": "risk_detected",
+              "id": "<evento:capa2>",
+              "notes_history": [
+                {
+                  "at": "<t:-7d 12:00:00|9999-99-99T99:99:99Z>",
+                  "by_role": "clinical_reviewer",
+                  "note": null,
+                  "note_hidden": true,
+                  "note_purged_at": null,
+                  "status": "reviewed"
+                }
+              ],
+              "payload": {
+                "filter": "derivacion",
+                "lineas_nombradas": [
+                  "106"
+                ],
+                "severity": 5
+              },
+              "session_id_truncated": null,
+              "severity": 5,
+              "status": "reviewed",
+              "student": null
+            }
+          ],
+          "page": 1,
+          "page_size": 20,
+          "total": 3
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "revisión clínica · segunda página",
+      "quien": "revisor (revisora)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/safety-events",
+        "consulta": {
+          "page": "2",
+          "page_size": "3"
+        }
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "items": [
+            {
+              "created_at": "<t:-8d 12:03:00|9999-99-99T99:99:99Z>",
+              "created_on": "<d:-8>",
+              "event_type": "risk_detected",
+              "id": "<evento:capa2>",
+              "notes_history": [
+                {
+                  "at": "<t:-7d 12:00:00|9999-99-99T99:99:99Z>",
+                  "by_role": "clinical_reviewer",
+                  "note": "Se contactó al estudiante desde bienestar.",
+                  "note_hidden": false,
+                  "note_purged_at": null,
+                  "status": "reviewed"
+                }
+              ],
+              "payload": {
+                "filter": "derivacion",
+                "lineas_nombradas": [
+                  "106"
+                ],
+                "message_id": null,
+                "severity": 5
+              },
+              "session_id_truncated": "<sesion:beto-vieja|8>",
+              "severity": 5,
+              "status": "reviewed",
+              "student": {
+                "cohort": "grupo-a",
+                "display_name": "Beto Díaz",
+                "email": "beto.diaz@academia.umb.edu.co",
+                "status": "available",
+                "user_id": "<usuario:beto>"
+              }
+            },
+            {
+              "created_at": "<t:-10d 12:04:00|9999-99-99T99:99:99Z>",
+              "created_on": "<d:-10>",
+              "event_type": "risk_detected",
+              "id": "<evento:capa1-salida>",
+              "notes_history": [],
+              "payload": {
+                "filter": "post",
+                "keywords": [
+                  "morir"
+                ],
+                "message_id": "<mensaje:ana-1-a2>",
+                "severity": 5
+              },
+              "session_id_truncated": "<sesion:ana-1|8>",
+              "severity": 5,
+              "status": "resolved",
+              "student": {
+                "cohort": "grupo-a",
+                "display_name": "Ana Ruiz",
+                "email": "ana.ruiz@academia.umb.edu.co",
+                "status": "available",
+                "user_id": "<usuario:ana>"
+              }
+            },
+            {
+              "created_at": "<t:-40d 12:00:00|9999-99-99T99:99:99Z>",
+              "created_on": "<d:-40>",
+              "event_type": "risk_detected",
+              "id": "<evento:anonimo>",
+              "notes_history": [],
+              "payload": {
+                "filter": "pre",
+                "keywords": [
+                  "suicidio"
+                ],
+                "message_id": null,
+                "severity": 5
+              },
+              "session_id_truncated": null,
+              "severity": 5,
+              "status": "resolved",
+              "student": {
+                "cohort": null,
+                "display_name": null,
+                "email": null,
+                "status": "deleted",
+                "user_id": null
+              }
+            }
+          ],
+          "page": 2,
+          "page_size": 3,
+          "total": 7
+        }
+      },
+      "efecto": {
+        "audit_logs": {
+          "añadidas": [
+            {
+              "action": "view_student_identity",
+              "actor_id": "<usuario:revisora>",
+              "actor_role": "clinical_reviewer",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "detail": {
+                "count": 2,
+                "event_ids": [
+                  "<evento:capa2>",
+                  "<evento:capa1-salida>"
+                ],
+                "filters": {
+                  "event_type": null,
+                  "from": null,
+                  "severity": null,
+                  "status": null,
+                  "to": null
+                },
+                "student_ids": [
+                  "<usuario:ana>",
+                  "<usuario:beto>"
+                ]
+              },
+              "id": "<nuevo:1>",
+              "ip_address": "127.0.0.1",
+              "target_id": null,
+              "target_type": "safety_event"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}
