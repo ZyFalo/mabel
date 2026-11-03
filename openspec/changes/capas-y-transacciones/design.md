@@ -186,8 +186,9 @@ En `repositories/` hay 4 `commit()`. `core/` y `middleware/` no construyen SQL, 
     - `core/limites.py` define `AlmacenDeLimites(Protocol)`:
       - `admitir(clave) -> int | None`: anota si cabe y devuelve `None`; si no cabe, no anota y devuelve los segundos de espera;
       - `olvidar(clave) -> None`.
+      - *Añadido el 2026-11-03 por la revisión de código (hallazgo 4)*: `cabe(clave) -> int | None`, que responde lo mismo que `admitir` sin anotar, y la función `admitir_todos(almacenes, clave)`, que compone varios almacenes solo con el puerto. Sin ellas, `admitir_llamada_al_modelo` llamaba a `Limite._espera` y `Limite._anotar`, los pasos que esta decisión había hecho privados.
     - `Limite` lo implementa en memoria, con el mismo barrido y el mismo tope de claves, y conserva `vaciar()` para `conftest.py`.
-    - `admitir_llamada_al_modelo(usuario_id)` comprueba el día y el minuto, en ese orden, y solo si caben los dos anota los dos. Devuelve cuál frenó y cuánto falta.
+    - `admitir_llamada_al_modelo(usuario_id)` comprueba el día y el minuto, en ese orden, y solo si caben los dos anota los dos (con `admitir_todos`, desde la revisión). Devuelve cuál frenó y cuánto falta.
     - La traducción a HTTP pasa a `app/middleware/limites_http.py`: `demasiados()`, `cuanto()`, los cinco mensajes, el recordatorio del SOS y `comprobar_llamada_al_modelo(usuario_id)`, con la misma firma para `session_router.py`. Los routers llaman a `admitir` en el mismo punto donde hoy llaman a `espera` y `anotar`.
     - *Descartado*: un puerto asíncrono, pensado para un almacén externo. Obligaría a volver asíncrono el gancho `antes_del_modelo` de `ChatService` sin necesidad, y el PO decidió memoria y un proceso. Si algún día el almacén sale del proceso, el puerto pasa a asíncrono y su `admitir` tendrá que ser atómico en el almacén (un `INCR` con caducidad o un `UPDATE … RETURNING`).
     - *Descartado*: una dependencia de FastAPI por ruta. El inicio de sesión necesita el correo del cuerpo y anotar antes de mirar la contraseña.

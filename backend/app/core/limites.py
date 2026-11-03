@@ -46,8 +46,9 @@ sesión admite ANTES de mirar la contraseña y borra la cuenta si acierta.
 Dónde vive cada pieza
 ---------------------
 Aquí, el puerto (`AlmacenDeLimites`), su implementación en memoria (`Limite`),
-los cuatro límites y `admitir_llamada_al_modelo`, sin nada de HTTP: el núcleo no
-importa FastAPI (`tests/test_capas.py`). La respuesta —el 429, sus textos en
+`admitir_todos` (varios límites a la vez, solo con el puerto), los cuatro límites y
+`admitir_llamada_al_modelo`, sin nada de HTTP: el núcleo no importa FastAPI
+(`tests/test_capas.py`). La respuesta —el 429, sus textos en
 español, `Retry-After` y el recordatorio del SOS— se construye en
 `app/middleware/limites_http.py`. El puerto es síncrono a propósito: el PO
 decidió memoria y un proceso (2026-09-23 y 2026-09-26). Si algún día el almacén
@@ -68,7 +69,7 @@ from __future__ import annotations
 import math
 import time
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import timedelta
 from typing import Literal, Protocol
 
@@ -85,10 +86,21 @@ _MAXIMO_DE_CLAVES = 50_000
 
 
 class AlmacenDeLimites(Protocol):
-    """El puerto de un límite: comprobar y anotar a la vez, y olvidar."""
+    """El puerto de un límite: comprobar y anotar a la vez, sondear sin anotar, y olvidar."""
 
     def admitir(self, clave: str) -> int | None:
         """Si cabe, lo anota y devuelve `None`; si no, no anota y devuelve los segundos que faltan."""
+        ...
+
+    def cabe(self, clave: str) -> int | None:
+        """Lo mismo que `admitir`, pero SIN anotar: `None` si otro intento cabría, o los segundos que faltan.
+
+        Existe para componer varios límites en `admitir_todos`, que sondea todos
+        antes de anotar en ninguno. Quien tiene un solo límite usa `admitir`:
+        sondear con `cabe` y anotar después, con un `await` en medio, es el par
+        que `admitir` evita (ARQ2-04b), y `tests/test_admision_conjunta_de_limites.py`
+        impide llamar a `cabe` fuera de este módulo.
+        """
         ...
 
     def olvidar(self, clave: str) -> None:
@@ -132,6 +144,10 @@ class Limite:
             return segundos
         self._anotar(clave, ahora)
         return None
+
+    def cabe(self, clave: str) -> int | None:
+        """Sondea sin anotar: `None` si el intento cabría, o los segundos que faltan (nunca menos de 1)."""
+        return self._espera(clave, self._reloj())
 
     def _espera(self, clave: str, ahora: float) -> int | None:
         """Segundos hasta poder volver a intentarlo, o `None` si ya se puede. No anota."""
@@ -179,21 +195,44 @@ TODOS = (FALLOS_DE_INICIO, RECUPERACIONES, LLAMADAS_POR_MINUTO, LLAMADAS_POR_DIA
 RECORDATORIO_DEL_SOS = "Si necesitas ayuda ahora mismo, pulsa el botón SOS."
 
 
+def admitir_todos(almacenes: Sequence[AlmacenDeLimites], clave: str) -> tuple[int, int] | None:
+    """Admite un intento en VARIOS límites a la vez: cabe en todos y se anota en todos, o no se anota en ninguno.
+
+    Sondea cada almacén en orden con `cabe`; si alguno no deja, devuelve
+    `(posición, segundos)` de ese —el primero de la lista que frena— sin anotar
+    en ninguno: un intento frenado no gasta el cupo de los demás. Si caben todos,
+    anota en todos con `admitir` y devuelve `None`. No espera a nada entre una
+    cosa y otra, así que en el bucle de eventos es una sola operación
+    (ARQ2-04b), que es todo lo que el puerto síncrono promete. Depende solo del
+    puerto: sirve para cualquier almacén que lo cumpla.
+    """
+    for posicion, almacen in enumerate(almacenes):
+        if (segundos := almacen.cabe(clave)) is not None:
+            return posicion, segundos
+    for posicion, almacen in enumerate(almacenes):
+        # Acaba de caber y nadie ha esperado: no debería frenar. Si un almacén
+        # lo hiciera, se dice cuál en vez de darlo por admitido.
+        if (segundos := almacen.admitir(clave)) is not None:
+            return posicion, segundos
+    return None
+
+
+_NOMBRES_DE_LAS_LLAMADAS: tuple[Literal["dia", "minuto"], ...] = ("dia", "minuto")  # en el orden de `admitir_todos`
+
+
 def admitir_llamada_al_modelo(usuario_id: object) -> tuple[Literal["dia", "minuto"], int] | None:
     """Admite una llamada al modelo (un mensaje o un saludo), o dice qué la frena.
 
     Comprueba el día y el minuto, en ese orden, y solo si caben los dos anota
-    los dos: un intento frenado no gasta ninguno de los dos cupos. Devuelve
-    `None` si la admite, o qué límite frenó (`"dia"` o `"minuto"`) y cuántos
-    segundos faltan. Lee los dos límites del módulo en cada llamada, así que
-    una prueba puede sustituirlos.
+    los dos (`admitir_todos`): un intento frenado no gasta ninguno de los dos
+    cupos. Devuelve `None` si la admite, o qué límite frenó (`"dia"` o
+    `"minuto"`) y cuántos segundos faltan. Lee los dos límites del módulo en cada
+    llamada, así que una prueba puede sustituirlos, y depende solo del puerto: no
+    toca los pasos privados de `Limite` (hallazgo 4 de la revisión de código de
+    `capas-y-transacciones`, 2026-11-03).
     """
-    clave = str(usuario_id)
-    dia, minuto = LLAMADAS_POR_DIA, LLAMADAS_POR_MINUTO
-    if (segundos := dia._espera(clave, dia._reloj())) is not None:
-        return "dia", segundos
-    if (segundos := minuto._espera(clave, minuto._reloj())) is not None:
-        return "minuto", segundos
-    minuto._anotar(clave, minuto._reloj())
-    dia._anotar(clave, dia._reloj())
-    return None
+    frenado = admitir_todos((LLAMADAS_POR_DIA, LLAMADAS_POR_MINUTO), str(usuario_id))
+    if frenado is None:
+        return None
+    posicion, segundos = frenado
+    return _NOMBRES_DE_LAS_LLAMADAS[posicion], segundos

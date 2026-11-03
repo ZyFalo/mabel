@@ -1,11 +1,12 @@
 ## ADDED Requirements
 
 ### Requirement: Cada límite se comprueba y se anota en una sola operación
-Los límites de R-4 SHALL exponerse a través de `AlmacenDeLimites` (`backend/app/core/limites.py`), un puerto síncrono con dos operaciones:
+Los límites de R-4 SHALL exponerse a través de `AlmacenDeLimites` (`backend/app/core/limites.py`), un puerto síncrono con tres operaciones:
 - `admitir(clave)` comprueba y anota a la vez: si el intento cabe, lo anota y devuelve `None`; si no cabe, no lo anota y devuelve los segundos que faltan;
+- `cabe(clave)` responde lo mismo sin anotar, solo para que `admitir_todos(almacenes, clave)` componga varios límites (o caben en todos y se anota en todos, o no se anota en ninguno); lo llama únicamente `core/limites.py` (añadida en la revisión de código del 2026-11-03, hallazgo 4: `admitir_llamada_al_modelo` llamaba a los pasos privados de `Limite`);
 - `olvidar(clave)` borra la cuenta de esa clave.
 
-El inicio de sesión, la recuperación y el cambio de contraseña SHALL llamar a `admitir` antes de esperar a su servicio, como hoy llaman a `espera()` y `anotar()`. Las llamadas al modelo (mensajes y saludos) SHALL pasar por `admitir_llamada_al_modelo`, que comprueba el día y el minuto y anota los dos o ninguno. Así, N peticiones simultáneas contra la misma cuenta dejan pasar exactamente el máximo del límite. Umbrales, claves (el correo normalizado o el id del estudiante), memoria del proceso y excepciones son los de hoy: los decidió el PO el 2026-09-23.
+El inicio de sesión, la recuperación y el cambio de contraseña SHALL llamar a `admitir` antes de esperar a su servicio, como hoy llaman a `espera()` y `anotar()`. Las llamadas al modelo (mensajes y saludos) SHALL pasar por `admitir_llamada_al_modelo`, que comprueba el día y el minuto con `admitir_todos` y anota los dos o ninguno. Así, N peticiones simultáneas contra la misma cuenta dejan pasar exactamente el máximo del límite. Umbrales, claves (el correo normalizado o el id del estudiante), memoria del proceso y excepciones son los de hoy: los decidió el PO el 2026-09-23.
 
 #### Scenario: Un intento frenado no cuenta
 - **GIVEN** un límite de 3 intentos cada 30 s con los 3 ya anotados para una clave
