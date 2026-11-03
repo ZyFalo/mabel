@@ -5,6 +5,7 @@ import PanelVacio from '../PanelVacio'
 import BarChartWrapper from '../charts/BarChartWrapper'
 import { CHART_COLORS } from '../charts/chartTheme'
 import { conDecimales } from '../../../utils/formatoDeNumeros'
+import { plural } from '../../../utils/plural'
 import { DateRange } from './tipos'
 import ChartCard from './ChartCard'
 import { RUTA_DE_METRICAS_DE_BIENESTAR } from '../../../api/admin/metricas'
@@ -122,8 +123,7 @@ export default function TabWellbeing({
                 <span className="text-sm text-ink-500">/ 5</span>
               </div>
               <span className="text-xs text-ink-500">
-                {rating.count} calificación
-                {rating.count === 1 ? '' : 'es'} en el rango
+                {plural(rating.count, 'calificación', 'calificaciones')} en el rango
               </span>
             </div>
           ) : (

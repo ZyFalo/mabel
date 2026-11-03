@@ -186,7 +186,8 @@ describe('Las pestañas de Métricas, con lo que el servidor emite', () => {
     montarMetricas('wellbeing')
 
     expect(await screen.findByText('4,25')).toBeInTheDocument()
-    expect(screen.getByText(/^8 calificaci/)).toBeInTheDocument()
+    // El plural, entero: con «calificación» + «es» salía «calificaciónes».
+    expect(screen.getByText('8 calificaciones en el rango')).toBeInTheDocument()
   })
 
   it('Rendimiento: la proporción bajo 20 s con las series del servidor', async () => {
