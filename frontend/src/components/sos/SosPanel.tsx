@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Heart, Phone, X } from 'lucide-react'
-import apiClient from '../../api/client'
+import { leerLineasDeAyuda, registrarPanelMostrado } from '../../api/sos'
 import Scrollable from '../ui/Scrollable'
 import { useDialogoModal } from '../../hooks/useDialogoModal'
 import { lineasUsables, type LineaDeCrisis } from '../../utils/lineasMarcables'
@@ -65,18 +65,15 @@ export default function SosPanel({ open, trigger, sessionId, onClose }: SosPanel
     const registrar = (mostradas: HotlineEntry[]) => {
       if (registeredRef.current) return
       registeredRef.current = true
-      apiClient
-        .post('/safety-events', {
-          event_type: 'redirect_shown',
-          payload: { trigger, lines_shown: mostradas.map((n) => n.name) },
-          session_id: sessionId || null,
-        })
-        .catch(() => {})
+      registrarPanelMostrado(
+        trigger,
+        mostradas.map((n) => n.name),
+        sessionId || null,
+      ).catch(() => {})
     }
 
-    apiClient
-      .get('/system-config/sos')
-      .then((res) => {
+    leerLineasDeAyuda()
+      .then((config) => {
         if (!vigente) return
         // Se filtra ANTES de pintar, no en el render: así una línea
         // inservible tampoco entra en `lines_shown`. Si tras filtrar no
@@ -90,7 +87,7 @@ export default function SosPanel({ open, trigger, sessionId, onClose }: SosPanel
         // es la del chat (`lineasUsables`, la misma que `_lineas_usables`):
         // hasta el 2026-09-26 aquí se exigían siete dígitos o más, y el panel
         // descartaba la 123, la 106 y la 155 que Mabel sí nombraba.
-        const usable = lineasUsables(res.data?.hotline_numbers)
+        const usable = lineasUsables(config?.hotline_numbers)
         const mostradas = usable.length ? usable : FALLBACK_NUMBERS
         setNumbers(mostradas)
         registrar(mostradas)

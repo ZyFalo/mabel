@@ -8,7 +8,7 @@ import {
   avisoDelSaludoFallido,
   leerSaludoDelFlujo,
   pedirSaludo,
-} from '../chatStore'
+} from '../../api/saludo'
 
 /**
  * El saludo llega en un stream de eventos con latido (cambio `saludo-con-latido`).

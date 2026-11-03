@@ -12,7 +12,7 @@ import SessionSearchModal from '../chat/SessionSearchModal'
 import ListaDeSesiones from './barraLateral/ListaDeSesiones'
 import PieDeLaBarra from './barraLateral/PieDeLaBarra'
 import ConfirmDeleteSessionModal from '../chat/ConfirmDeleteSessionModal'
-import apiClient from '../../api/client'
+import { eliminarSesion, ocultarSesion } from '../../api/sesiones'
 import type { TabId as SettingsTabId } from '../../types/studentOutlet'
 import { COLLAPSE_DURATION, SIDEBAR_COLLAPSED, SIDEBAR_EXPANDED } from './barraLateral/constantes'
 import { SessionItem, getInitials, groupByDate, nombrePorDefecto } from './barraLateral/ayudas'
@@ -82,7 +82,7 @@ export default function StudentSidebarV3({
     // en BD. Re-fetch para reflejar la lista nueva (con índice parcial
     // del backend, no debería traerla más).
     try {
-      await apiClient.patch(`/sessions/${s.id}/hide`)
+      await ocultarSesion(s.id)
       addToast({
         type: 'success',
         message: 'Conversación quitada de tu barra lateral',
@@ -132,7 +132,7 @@ export default function StudentSidebarV3({
     if (!pendingDelete) return
     setSubmittingDelete(true)
     try {
-      await apiClient.delete(`/sessions/${pendingDelete.id}`)
+      await eliminarSesion(pendingDelete.id)
       addToast({
         type: 'success',
         message: 'Conversación eliminada definitivamente',

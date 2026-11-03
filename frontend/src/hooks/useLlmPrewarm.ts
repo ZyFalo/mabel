@@ -38,7 +38,7 @@
  */
 import { useCallback, useEffect, useState } from 'react'
 import { AxiosError } from 'axios'
-import apiClient from '../api/client'
+import { leerSaludDelModelo } from '../api/salud'
 
 export type LlmStatus = 'unknown' | 'warm' | 'cold' | 'down'
 /**
@@ -90,14 +90,14 @@ export default function useLlmPrewarm(options: UseLlmPrewarmOptions = {}): UseLl
       const silent = opts.silent ?? false
       if (!silent) setChecking(true)
       try {
-        const res = await apiClient.get('/llm/health', { timeout: 20000 })
+        const salud = await leerSaludDelModelo(20000)
         if (cancelled) return
-        const s = (res.data?.status as LlmStatus) || 'unknown'
+        const s: string = salud?.status || 'unknown'
         setStatus(s === 'warm' || s === 'cold' || s === 'down' ? s : 'unknown')
         // Desde el 2026-10-17 el backend manda, al administrador, el nombre que
         // declara la ficha del motor (`provider_label`). Si no llega, dejamos
         // null para que el chip no muestre sufijo.
-        const nombre = res.data?.provider_label
+        const nombre = salud?.provider_label
         if (typeof nombre === 'string' && nombre.trim()) {
           setProvider(nombre)
         }

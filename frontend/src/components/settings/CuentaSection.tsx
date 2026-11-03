@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Lock, User, Trash2 } from 'lucide-react'
 import { useAuthStore } from '../../stores/authStore'
 import { useToastStore } from '../../stores/toastStore'
-import apiClient from '../../api/client'
+import { cambiarNombre } from '../../api/cuenta'
 import { formatApiError } from '../../utils/apiError'
 import Input from './primitives/Input'
 import PrimaryButton from './primitives/PrimaryButton'
@@ -41,8 +41,7 @@ export default function CuentaSection({
     if (!nombreValido || !hayCambios || guardando) return
     setGuardando(true)
     try {
-      const { data } = await apiClient.patch('/users/me', { display_name: nombreLimpio })
-      setUser(data)
+      setUser(await cambiarNombre(nombreLimpio))
       addToast({ type: 'success', message: 'Nombre actualizado' })
     } catch (e) {
       addToast({ type: 'error', message: formatApiError(e, 'No pudimos guardar tu nombre') })

@@ -1616,9 +1616,28 @@ El cliente ya no escribe a mano la forma de lo que responde el servidor: la toma
 
 **Qué rompe `tsc` desde ahora.** Un campo que el servidor renombra o quita, donde se use con su tipo generado. Un rol nuevo sin etiqueta (`ROLE_LABEL` y `ROLE_LABEL_COMPACT` llevan `satisfies Record<RolDeActor, string>`), sin casa (`ROLE_HOME`) o sin reconocer al hidratar la sesión (`ROLES_RECONOCIDOS` en `authStore`). Un motivo de reporte nuevo sin etiqueta (`satisfies Record<MotivoDeReporte, string>`). Un estado de evento nuevo sin nombre ni tono (`EstadoDeEvento` es el alias generado). Los mapas siguen indexándose con cualquier texto, porque lo que llega de una fila antigua o de un servidor más nuevo cae en su función de respaldo (`formatRole`, `nombreDelEstado`…).
 
-**Qué falta, a propósito.** Las llamadas siguen saliendo de páginas y componentes con `apiClient` y sus tipos escritos a mano (`Dashboard.tsx`, `Metrics.tsx`, la ficha del usuario…): migrarlas a funciones por dominio en `api/` y prohibir importar `apiClient` fuera de ahí (`no-restricted-imports`) espera a que entre la partición de `pages/` y `components/` (⑪), que se hace a la vez y tocaría los mismos archivos (tareas 8.2 a 10.1 de `openspec/changes/contratos-en-las-fronteras/tasks.md`).
-
 Pruebas: `api/__pruebas__/eventos-del-chat.test.ts` (lee el casete del servidor, `backend/tests/datos/sobre_del_chat.json`, y cada evento sale con la forma que le da el discriminador del servidor; más los cierres con riesgo, los parciales y lo que se ignora) y `api/__pruebas__/capa-de-api.test.ts` (lo generado son solo tipos; `types/admin.ts` ya no declara interfaces; los mapas usan los alias generados).
+
+## Las llamadas a la API, por dominio (`api/*.ts`; cambio `contratos-en-las-fronteras`, 2026-11-03)
+
+Una página, un componente, un almacén o un hook **no escriben rutas ni importan `apiClient`**: llaman a una función del módulo de su dominio, que usa el cliente y devuelve los datos con el tipo del contrato (`api/tipos.ts`). Las rutas, los parámetros y las cabeceras son los de siempre; quien llama sigue decidiendo qué hace con un error (los módulos no lo capturan, para que el 401, el 403 de consentimiento y el 409 lleguen intactos). Una función cuya respuesta nadie lee devuelve `void` y no toca `res.data`.
+
+| Módulo | Qué recoge |
+|---|---|
+| `sesiones.ts` | `GET/POST /sessions`, `GET /sessions/{id}`, los mensajes, renombrar, terminar, guardar el check-in, ocultar, eliminar, la valoración. Las usan `chatStore`, `CheckIn`, `HeartRating`, la barra lateral y `SessionDetail` |
+| `saludo.ts` | `POST /sessions/{id}/greeting`: `pedirSaludo`, `leerSaludoDelFlujo`, `SaludoSinRespuesta` y `avisoDelSaludoFallido` (salieron de `chatStore`; `Chat`, `Voice` y su prueba importan de aquí) |
+| `reportes.ts` | reportar un mensaje y consultar si ya se reportó |
+| `cuenta.ts` | iniciar sesión, registrarse, recuperar y cambiar la contraseña, cambiar el nombre |
+| `consentimiento.ts` | la versión vigente, la situación de la cuenta, aceptar, reaceptar, reducir el alcance, revocar |
+| `preferencias.ts` | leer y guardar las preferencias |
+| `controlDeDatos.ts` | apagar y reactivar el historial, borrar las conversaciones, eliminar la cuenta, la exportación ARCO (JSON y CSV) |
+| `sos.ts` | las líneas de ayuda y el registro de que se mostró el panel |
+| `salud.ts` | `/llm/health`, para el chip del chat |
+| `institucion.ts` | `GET /system-config/institution`, pública |
+
+Lo único que se importa de `api/client` fuera de `api/` son sus dos funciones de sesión, `atenderErrorDeSesion` (la usa `chatStore`, cuyo `fetch` del stream no pasa por axios) y `setOnSessionExpired` (la usa `App`). `api/__pruebas__/capa-de-api.test.ts` recorre el código y falla, nombrando el archivo, si otro importa el cliente; la lista de los que todavía lo hacen solo puede bajar.
+
+**Qué falta, a propósito.** El lado del panel (`api/admin/*.ts`) y la regla `no-restricted-imports` de ESLint; mientras tanto, `PENDIENTES` en esa prueba nombra los archivos del panel que aún llaman con `apiClient` (tareas 9.1 a 10.1 de `openspec/changes/contratos-en-las-fronteras/tasks.md`).
 
 ## Diagrama de dependencias (alto nivel)
 

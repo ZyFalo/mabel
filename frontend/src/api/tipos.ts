@@ -42,6 +42,44 @@ export type MetricasTecnicas = Esquemas['MetricasTecnicas']
 export type MetricasDeSeguridad = Esquemas['MetricasDeSeguridad']
 export type SaludDelModelo = Esquemas['SaludDelModelo']
 
+// --- El estudiante: conversaciones, reportes, cuenta y consentimiento ---
+
+export type SesionEnLista = Esquemas['SessionResponse']
+export type SesionCreada = Esquemas['CreateSessionResponse']
+export type SesionConDetalle = Esquemas['SessionDetailResponse']
+export type DatosDeSesionNueva = Esquemas['CreateSessionRequest']
+export type CheckinDeSesion = Esquemas['CheckinPayload']
+/** Lo que se puede enfocar en un check-in: los valores que el servidor admite en `focus`. */
+export type EnfoqueDelCheckin = Extract<
+  NonNullable<Esquemas['CheckinPayload']['focus']>,
+  readonly unknown[]
+>[number]
+export type MensajeGuardado = Esquemas['MessageResponse']
+export type ValoracionDeSesion = Esquemas['SessionRatingResponse']
+export type DatosDeReporte = Esquemas['CreateReportRequest']
+export type ReporteCreado = Esquemas['ReportResponse']
+export type ComprobacionDeReporte = Esquemas['ReportCheckResponse']
+
+export type SesionIniciada = Esquemas['LoginResponse']
+export type DatosDeInicioDeSesion = Esquemas['LoginRequest']
+export type DatosDeRegistro = Esquemas['RegisterRequest']
+export type ComprobacionDelEnlace = Esquemas['TokenValidationResponse']
+export type ContrasenaCambiada = Esquemas['ChangePasswordResponse']
+
+export type VersionDelConsentimiento = Esquemas['ConsentVersionResponse']
+/** Lo que dice `GET /users/me/consent-status`: el estado, la versión, el alcance y qué pasa al apagar el historial. */
+export type SituacionDelConsentimiento = Esquemas['ConsentStatusResponse']
+export type AlcanceDelConsentimiento = Esquemas['ScopeEnum']
+
+export type Preferencias = Esquemas['PreferencesResponse']
+export type CambioDePreferencias = Esquemas['UpdatePreferencesRequest']
+
+export type HistorialApagado = Esquemas['HistoryToggleOffResponse']
+export type MensajesBorrados = Esquemas['DeleteHistoryResponse']
+
+export type ConfiguracionDelSos = Esquemas['SosConfigResponse']
+export type InstitucionPublica = Esquemas['InstitucionPublicaResponse']
+
 // --- Los eventos del stream del chat (`backend/app/schemas/chat.py`) ---
 
 export type EventoDeFirma = Esquemas['FirmaEvent']

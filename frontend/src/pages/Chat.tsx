@@ -4,12 +4,11 @@ import { useShallow } from 'zustand/react/shallow'
 import SessionHeader from '../components/chat/SessionHeader'
 import HeartRating from '../components/chat/HeartRating'
 import type { StudentOutletContext } from '../types/studentOutlet'
+import { avisoDelSaludoFallido, pedirSaludo } from '../api/saludo'
 import {
   MensajeNoEnviado,
   TurnoSinRespuesta,
-  avisoDelSaludoFallido,
   esSaludoSinGuardar,
-  pedirSaludo,
   useChatStore,
 } from '../stores/chatStore'
 import { usePreferencesStore } from '../stores/preferencesStore'

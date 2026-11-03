@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import apiClient from '../api/client'
+import { leerSituacionDelConsentimiento } from '../api/consentimiento'
+import { apagarElHistorial, reactivarElHistorial } from '../api/controlDeDatos'
+import { leerPreferencias } from '../api/preferencias'
 import { usePreferencesStore } from '../stores/preferencesStore'
 import { useToastStore } from '../stores/toastStore'
 import { useChatStore } from '../stores/chatStore'
@@ -54,12 +56,11 @@ export function useHistorialYAlcance(open: boolean) {
   const ultimaPeticionDelAlcanceRef = useRef(0)
   const pedirAlcance = useCallback(() => {
     const esta = ++ultimaPeticionDelAlcanceRef.current
-    apiClient
-      .get('/users/me/consent-status', { timeout: READ_REQUEST_TIMEOUT_SECONDS * 1000 })
-      .then((res) => {
+    leerSituacionDelConsentimiento(READ_REQUEST_TIMEOUT_SECONDS * 1000)
+      .then((situacion) => {
         if (esta !== ultimaPeticionDelAlcanceRef.current) return
-        setConsentScope(res.data?.scope ?? null)
-        const alApagar = res.data?.al_apagar_historial
+        setConsentScope(situacion?.scope ?? null)
+        const alApagar = situacion?.al_apagar_historial
         if (alApagar === 'soft_hide' || alApagar === 'hard_delete') {
           setAlApagarHistorial(alApagar)
           setComprobacionDelAlcance('lista')
@@ -99,8 +100,7 @@ export function useHistorialYAlcance(open: boolean) {
       return
     }
     // Going ON — llamada directa.
-    apiClient
-      .post('/users/me/history/toggle-on')
+    reactivarElHistorial()
       .then(async () => {
         setSaveHistory(true)
         // code-review #8 (2026-05-23): re-hidratar el preferencesStore
@@ -108,8 +108,7 @@ export function useHistorialYAlcance(open: boolean) {
         // el cambio. Sin esto, otros componentes que leen del store
         // ven el valor stale (false) hasta el próximo reload.
         try {
-          const res = await apiClient.get('/preferences/me')
-          usePreferencesStore.setState({ preferences: res.data })
+          usePreferencesStore.setState({ preferences: await leerPreferencias() })
         } catch {
           // No critico — el local state ya es correcto, el store se
           // re-hidrata en el proximo loadPreferences global.
@@ -130,12 +129,7 @@ export function useHistorialYAlcance(open: boolean) {
   async function handleConfirmHideHistory() {
     setHideHistorySubmitting(true)
     try {
-      const res = await apiClient.post('/users/me/history/toggle-off')
-      const data = res.data as {
-        behavior: 'soft_hide' | 'hard_delete'
-        affected_sessions: number
-        deleted_messages: number
-      }
+      const data = await apagarElHistorial()
       setSaveHistory(false)
       setShowHideHistory(false)
       addToast({
@@ -152,8 +146,7 @@ export function useHistorialYAlcance(open: boolean) {
       // save_history quede coherente con el backend en el resto de
       // componentes que lo consumen.
       try {
-        const prefRes = await apiClient.get('/preferences/me')
-        usePreferencesStore.setState({ preferences: prefRes.data })
+        usePreferencesStore.setState({ preferences: await leerPreferencias() })
       } catch {
         // ignored — local setSaveHistory ya es correcto
       }

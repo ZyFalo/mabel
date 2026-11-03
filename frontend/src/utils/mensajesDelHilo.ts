@@ -1,4 +1,4 @@
-import apiClient from '../api/client'
+import { consultarReporte } from '../api/reportes'
 
 export function formatTime(dateStr: string) {
   return new Date(dateStr).toLocaleTimeString('es-CO', {
@@ -30,16 +30,14 @@ export async function loadReportedIds(
   const assistantMsgs = messages.filter((m) => m.role === 'assistant' && estaGuardado(m.id))
   if (assistantMsgs.length === 0) return { reported: new Set(), failed: new Set() }
 
-  const results = await Promise.allSettled(
-    assistantMsgs.map((m) => apiClient.get(`/messages/${m.id}/reports/check`)),
-  )
+  const results = await Promise.allSettled(assistantMsgs.map((m) => consultarReporte(m.id)))
 
   const reported = new Set<string>()
   const failed = new Set<string>()
   results.forEach((result, i) => {
     if (result.status === 'rejected') {
       failed.add(assistantMsgs[i].id)
-    } else if (result.value.data.already_reported) {
+    } else if (result.value.already_reported) {
       reported.add(assistantMsgs[i].id)
     }
   })

@@ -1,7 +1,7 @@
 import { FormEvent, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { User, Mail, Lock, ArrowRight, ArrowLeft } from 'lucide-react'
-import apiClient from '../api/client'
+import { registrarCuenta } from '../api/cuenta'
 import { formatApiError } from '../utils/apiError'
 import AuthShell from '../components/auth/AuthShell'
 import Input from '../components/settings/primitives/Input'
@@ -67,7 +67,7 @@ export default function Register() {
       // guardada — si no, la pantalla siguiente mostraría un correo que
       // no es literalmente el de la cuenta.
       const email = form.email.trim().toLowerCase()
-      await apiClient.post('/auth/register', {
+      await registrarCuenta({
         email,
         password: form.password,
         display_name: form.display_name.trim(),

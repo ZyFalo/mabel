@@ -1,7 +1,7 @@
 import { useId, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { AlertTriangle, X } from 'lucide-react'
-import apiClient from '../../api/client'
+import { eliminarCuenta } from '../../api/controlDeDatos'
 import { useToastStore } from '../../stores/toastStore'
 import { useAuthStore } from '../../stores/authStore'
 import { borrarBorrador } from '../../utils/sesionEnElDispositivo'
@@ -33,7 +33,7 @@ export default function DeleteAccountModal({ open, onClose }: DeleteAccountModal
   async function handleDelete() {
     setDeleting(true)
     try {
-      await apiClient.delete('/users/me', { data: { confirmation } })
+      await eliminarCuenta(confirmation)
       // La misma salida que el botón de cerrar sesión: reinicia el store,
       // borra el token y el usuario, y vacía lo que el navegador guardó del
       // historial. Antes solo se vaciaba el almacenamiento y el store seguía

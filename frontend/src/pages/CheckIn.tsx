@@ -9,7 +9,8 @@ import LlmStatusChip from '../components/chat/LlmStatusChip'
 import useLlmPrewarm from '../hooks/useLlmPrewarm'
 import useReservaBajoElPie from '../hooks/useReservaBajoElPie'
 import type { StudentOutletContext } from '../types/studentOutlet'
-import apiClient from '../api/client'
+import { guardarCheckin, leerSesion } from '../api/sesiones'
+import type { CheckinDeSesion, EnfoqueDelCheckin } from '../api/tipos'
 import { useChatStore } from '../stores/chatStore'
 import { useToastStore } from '../stores/toastStore'
 import {
@@ -93,16 +94,15 @@ export default function CheckIn() {
   useEffect(() => {
     if (isDraft || !id) return
     let cancelado = false
-    apiClient
-      .get(`/sessions/${encodeURIComponent(id)}`)
-      .then((res) => {
+    leerSesion(id)
+      .then((sesion) => {
         if (cancelado) return
         // Se mira `checkin_completed_at` y no si el payload trae algo: un
         // check-in respondido dejando todo en blanco existe igual, y
         // tratarlo como inexistente le diría al estudiante que está
         // respondiendo por primera vez algo que ya respondió.
-        setYaHabiaCheckin(!!res.data?.checkin_completed_at)
-        const p = (res.data?.checkin_payload ?? {}) as Record<string, unknown>
+        setYaHabiaCheckin(!!sesion?.checkin_completed_at)
+        const p = sesion?.checkin_payload ?? {}
         // `moodLevelFromValue` redondea al nivel más cercano: los
         // check-ins antiguos se hicieron con un deslizador de 0 a 10 y
         // pueden traer un 7 que hoy no corresponde a ninguna carita.
@@ -210,8 +210,8 @@ export default function CheckIn() {
    * chat directo (equivalente a "Omitir") — evitamos persistir un
    * `checkin_payload: {}` que solo ensuciaría las métricas.
    */
-  function buildPayload(): Record<string, unknown> {
-    const p: Record<string, unknown> = {}
+  function buildPayload(): CheckinDeSesion {
+    const p: CheckinDeSesion = {}
     if (mood) p.mood = mood.value
     if (energy) p.energy = energy.value
     if (stress) p.stress = stress.value
@@ -220,7 +220,9 @@ export default function CheckIn() {
     if (horas !== null) p.sleep = horas
     if (loneliness) p.loneliness = loneliness.value
     if (focus.length > 0) {
-      p.focus = focus
+      // Un check-in antiguo puede traer un tema que ya no existe; el servidor lo rechazaría
+      // con un 422, como antes de tener tipos.
+      p.focus = focus as EnfoqueDelCheckin[]
       if (focus.includes('Otro') && focusOther.trim()) {
         p.focus_other = focusOther.trim()
       }
@@ -256,7 +258,7 @@ export default function CheckIn() {
       } else {
         // Modo edit (legacy / sesiones huérfanas pre-2026-05-23 con
         // checkin_opt_in=true sin completar). PATCH normal.
-        await apiClient.patch(`/sessions/${id}`, { checkin_payload: payload })
+        await guardarCheckin(id, payload)
         navigate(`/session/${id}/chat`, { state: forwardState })
       }
     } catch {

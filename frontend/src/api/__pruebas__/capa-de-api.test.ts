@@ -50,3 +50,94 @@ describe('La capa de tipos de la API', () => {
     expect(codigo(sesion)).toMatch(/\} satisfies Record<UserRole, true>/)
   })
 })
+
+/**
+ * Las llamadas a la API viven en `src/api/` (cambio `contratos-en-las-fronteras`, D10).
+ *
+ * Una página, un componente, un almacén o un hook no escriben rutas ni importan el
+ * `apiClient`: llaman a una función de su módulo de dominio (`sesiones.ts`,
+ * `admin/usuarios.ts`…), que usa el cliente y devuelve datos con los tipos del
+ * contrato. Así las rutas no se dispersan por 49 archivos y un cambio del servidor
+ * rompe `tsc` en un solo sitio. Lo único que se importa de `api/client` fuera de la
+ * capa son sus dos funciones de sesión (`atenderErrorDeSesion`, `setOnSessionExpired`).
+ *
+ * Lo comprueba también `no-restricted-imports` en `eslint.config.js`; esta prueba lo
+ * hace sin depender de la configuración del linter y nombra el archivo.
+ */
+const FUERA_DE_LA_CAPA = import.meta.glob(
+  [
+    '../../**/*.{ts,tsx}',
+    '!../../api/**',
+    '!../../**/__pruebas__/**',
+    '!../../**/*.{test,spec}.{ts,tsx}',
+    '!../../test/**',
+  ],
+  { query: '?raw', import: 'default', eager: true },
+) as Record<string, string>
+
+/** Lo que `api/client` exporta además del cliente: se puede importar desde cualquier sitio. */
+const DE_SESION = new Set(['atenderErrorDeSesion', 'setOnSessionExpired'])
+
+/** Los archivos que todavía importan el cliente. Solo baja; el cambio lo deja vacío. */
+const PENDIENTES: string[] = [
+  'src/components/admin/BulkActionModal.tsx',
+  'src/components/admin/ChangeEmailModal.tsx',
+  'src/components/admin/ChangeRoleModal.tsx',
+  'src/components/admin/CreateReviewerModal.tsx',
+  'src/components/admin/DisableUserModal.tsx',
+  'src/components/admin/EnableUserModal.tsx',
+  'src/components/admin/ExportCsvButton.tsx',
+  'src/components/admin/SeccionDelModelo.tsx',
+  'src/components/admin/StudentFilePanel.tsx',
+  'src/components/admin/UserDetailDrawer.tsx',
+  'src/components/admin/config/ConsentSection.tsx',
+  'src/components/admin/config/GuardrailsSection.tsx',
+  'src/components/admin/config/HotlinesSection.tsx',
+  'src/components/admin/config/SystemStatusSection.tsx',
+  'src/components/admin/eventos/ActionsForm.tsx',
+  'src/components/admin/metricas/useTabFetch.ts',
+  'src/components/admin/usuario/CohortField.tsx',
+  'src/hooks/useListadoAdmin.ts',
+  'src/pages/admin/Config.tsx',
+  'src/pages/admin/Dashboard.tsx',
+  'src/pages/admin/Metrics.tsx',
+  'src/pages/admin/Reports.tsx',
+  'src/pages/admin/Users.tsx',
+  'src/stores/adminStore.ts',
+]
+
+/** Los archivos fuera de `api/` que importan algo de `api/client` aparte de lo de sesión. */
+function archivosQueImportanElCliente(): string[] {
+  const importa = /import\s+(?:type\s+)?([^;'"]*?)\s+from\s+['"][^'"]*\/api\/client['"]/g
+  const archivos: string[] = []
+  for (const [ruta, fuente] of Object.entries(FUERA_DE_LA_CAPA)) {
+    for (const m of codigo(fuente).matchAll(importa)) {
+      const clausula = m[1]
+      const nombres = (clausula.match(/\{([^}]*)\}/)?.[1] ?? '')
+        .split(',')
+        .map((n) => n.trim())
+        .filter(Boolean)
+      const fueraDeLlaves = clausula
+        .replace(/\{[^}]*\}/, '')
+        .replace(/,/g, '')
+        .trim()
+      if (fueraDeLlaves !== '' || nombres.some((n) => !DE_SESION.has(n))) {
+        archivos.push(ruta.replace('../../', 'src/'))
+        break
+      }
+    }
+  }
+  return archivos.sort()
+}
+
+describe('La capa de llamadas a la API', () => {
+  it('fuera de src/api/ nadie importa el apiClient', () => {
+    const importadores = archivosQueImportanElCliente()
+    expect(importadores.filter((a) => !PENDIENTES.includes(a))).toEqual([])
+  })
+
+  it('la lista de pendientes solo baja: cada archivo que nombra sigue importando el cliente', () => {
+    const importadores = archivosQueImportanElCliente()
+    expect(PENDIENTES.filter((a) => !importadores.includes(a))).toEqual([])
+  })
+})

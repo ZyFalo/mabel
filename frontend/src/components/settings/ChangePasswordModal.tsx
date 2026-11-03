@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { Lock, Mail, X } from 'lucide-react'
-import apiClient from '../../api/client'
+import { cambiarContrasena, pedirEnlaceDeRecuperacion } from '../../api/cuenta'
 import { formatApiError } from '../../utils/apiError'
 import { useAuthStore } from '../../stores/authStore'
 import { useToastStore } from '../../stores/toastStore'
@@ -137,7 +137,7 @@ function ChangePasswordDialog({ onClose }: Pick<ChangePasswordModalProps, 'onClo
     setErrorEnlace('')
     setEnviando(true)
     try {
-      await apiClient.post('/auth/forgot-password', { email }, { timeout: PLAZO_DE_LA_PETICION_MS })
+      await pedirEnlaceDeRecuperacion(email, PLAZO_DE_LA_PETICION_MS)
       setVista('enviado')
     } catch (err: unknown) {
       // El envío responde igual exista el correo o no, así que aquí solo
@@ -168,18 +168,14 @@ function ChangePasswordDialog({ onClose }: Pick<ChangePasswordModalProps, 'onClo
     setError('')
     setSaving(true)
     try {
-      const res = await apiClient.put<{ access_token?: unknown }>(
-        '/auth/change-password',
-        { current_password: currentPassword, new_password: newPassword },
-        { timeout: PLAZO_DE_LA_PETICION_MS },
-      )
+      const cambio = await cambiarContrasena(currentPassword, newPassword, PLAZO_DE_LA_PETICION_MS)
       // Cambiarla cierra todas las sesiones de la cuenta, también la de este
       // token (SEG-07, 2026-10-17). El servidor manda uno nuevo para este
       // dispositivo, que vence cuando vencía el anterior; sin guardarlo, la
       // petición siguiente sería un 401 y la persona saldría de la aplicación
       // justo después de cambiarla. Sin token en la respuesta —un servidor
       // anterior—, se queda el que había.
-      const nuevo = res.data?.access_token
+      const nuevo: unknown = cambio?.access_token
       if (typeof nuevo === 'string' && nuevo) setToken(nuevo)
       addToast({ type: 'success', message: 'Contraseña actualizada' })
       onClose()

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Heart } from 'lucide-react'
-import apiClient from '../../api/client'
+import { guardarValoracion, leerValoracion } from '../../api/sesiones'
 import { useToastStore } from '../../stores/toastStore'
 
 /**
@@ -24,13 +24,11 @@ export default function HeartRating({ sessionId }: { sessionId: string }) {
   useEffect(() => {
     let cancelled = false
     setLoading(true)
-    apiClient
-      .get(`/sessions/${sessionId}/rating`)
-      .then((res) => {
+    leerValoracion(sessionId)
+      .then((valoracion) => {
         if (cancelled) return
         // El backend devuelve `null` si nunca se califico.
-        const data = res.data as { rating?: number } | null
-        setRating(data?.rating ?? null)
+        setRating(valoracion?.rating ?? null)
       })
       .catch(() => {
         // Falla silenciosa: el banner aparece como "sin calificar" y el
@@ -56,7 +54,7 @@ export default function HeartRating({ sessionId }: { sessionId: string }) {
     setRating(value) // optimistic
     setSaving(true)
     try {
-      await apiClient.put(`/sessions/${sessionId}/rating`, { rating: value })
+      await guardarValoracion(sessionId, value)
       addToast({
         type: 'success',
         message: previous == null ? 'Gracias por tu calificación' : 'Calificación actualizada',

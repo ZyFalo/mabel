@@ -1,7 +1,7 @@
 import { FormEvent, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Mail, ArrowLeft, ArrowRight, Check } from 'lucide-react'
-import apiClient from '../api/client'
+import { pedirEnlaceDeRecuperacion } from '../api/cuenta'
 import { estadoDeError, formatApiError } from '../utils/apiError'
 import AuthShell from '../components/auth/AuthShell'
 import EscudoDeBienvenida from '../components/auth/EscudoDeBienvenida'
@@ -20,7 +20,7 @@ export default function ForgotPassword() {
     setLoading(true)
     setError('')
     try {
-      await apiClient.post('/auth/forgot-password', { email })
+      await pedirEnlaceDeRecuperacion(email)
       setSent(true)
     } catch (err) {
       // El 429 (R-4) sí se enseña: el límite cuenta igual exista el correo

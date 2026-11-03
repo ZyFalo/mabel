@@ -1,7 +1,7 @@
 import { FormEvent, useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Mail, Lock, ArrowRight, ArrowLeft } from 'lucide-react'
-import apiClient from '../api/client'
+import { iniciarSesion } from '../api/cuenta'
 import { formatApiError } from '../utils/apiError'
 import { useAuthStore } from '../stores/authStore'
 import { useIsPWA } from '../hooks/useIsPWA'
@@ -63,15 +63,15 @@ export default function Login() {
       // refresh tokens (decisión PO: no introducir refresh tokens en
       // esta iteración).
       const payload = isPWA ? { ...form, remember_me: true } : form
-      const res = await apiClient.post('/auth/login', payload)
-      login(res.data.access_token, res.data.user)
+      const sesion = await iniciarSesion(payload)
+      login(sesion.access_token, sesion.user)
       // El aterrizaje sale del MISMO mapa que usa RoleGuard para
       // redirigir (`ROLE_HOME`). Con el ternario anterior —admin a
       // /admin, todo lo demás a /home— el revisor clínico caía en la
       // zona de estudiante y el guardia lo rebotaba acto seguido: un
       // parpadeo justo después de teclear la contraseña. Dos listas de
       // roles en dos archivos acaban divergiendo; una sola, no.
-      navigate(homeForRole(res.data.user.role), { replace: true })
+      navigate(homeForRole(sesion.user.role), { replace: true })
     } catch (err: unknown) {
       const response = (err as { response?: { status?: number; data?: { detail?: unknown } } })
         ?.response

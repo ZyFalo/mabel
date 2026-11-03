@@ -18,12 +18,11 @@ import { AlertCircle } from 'lucide-react'
 import { salirDeUnaConversacionInaccesible } from '../utils/guardianDeConversacion'
 import { formatApiError } from '../utils/apiError'
 import { useConversacionEnPantalla } from '../hooks/useConversacionEnPantalla'
+import { avisoDelSaludoFallido, pedirSaludo } from '../api/saludo'
 import {
   MensajeNoEnviado,
   TurnoSinRespuesta,
-  avisoDelSaludoFallido,
   esSaludoSinGuardar,
-  pedirSaludo,
   useChatStore,
 } from '../stores/chatStore'
 import { useToastStore } from '../stores/toastStore'

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useOutletContext, useParams } from 'react-router-dom'
 import { useShallow } from 'zustand/react/shallow'
-import apiClient from '../api/client'
+import { eliminarSesion } from '../api/sesiones'
 import ConfirmDeleteSessionModal from '../components/chat/ConfirmDeleteSessionModal'
 import HeartRating from '../components/chat/HeartRating'
 import { useToastStore } from '../stores/toastStore'
@@ -144,7 +144,7 @@ export default function SessionDetail() {
     if (!id) return
     setDeleteSubmitting(true)
     try {
-      await apiClient.delete(`/sessions/${id}`)
+      await eliminarSesion(id)
       addToast({
         type: 'success',
         message: 'Conversación eliminada definitivamente',

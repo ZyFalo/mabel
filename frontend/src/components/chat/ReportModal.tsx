@@ -1,6 +1,7 @@
 import { useId, useRef, useState } from 'react'
 import { X } from 'lucide-react'
-import apiClient from '../../api/client'
+import { reportarMensaje } from '../../api/reportes'
+import type { DatosDeReporte, MotivoDeReporte } from '../../api/tipos'
 import { useToastStore } from '../../stores/toastStore'
 import { SEVERITY_LABELS, severityLong, SeverityLevel } from '../../utils/severity'
 import { useDialogoModal } from '../../hooks/useDialogoModal'
@@ -28,7 +29,7 @@ export default function ReportModal({ messageId, onClose, onReported }: ReportMo
   useDialogoModal(true, panelRef, onClose)
 
   const addToast = useToastStore((s) => s.addToast)
-  const [reason, setReason] = useState<string | null>(null)
+  const [reason, setReason] = useState<MotivoDeReporte | null>(null)
   const [severity, setSeverity] = useState<number | null>(null)
   const [details, setDetails] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -37,11 +38,11 @@ export default function ReportModal({ messageId, onClose, onReported }: ReportMo
     if (!reason) return
     setSubmitting(true)
     try {
-      const body: Record<string, unknown> = { reason }
+      const body: DatosDeReporte = { reason }
       if (severity !== null) body.severity = severity
       if (details.trim()) body.details = details.trim()
 
-      await apiClient.post(`/messages/${messageId}/reports`, body)
+      await reportarMensaje(messageId, body)
       addToast({ type: 'success', message: 'Reporte enviado' })
       onReported(messageId)
     } catch (err: unknown) {
