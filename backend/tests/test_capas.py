@@ -70,7 +70,7 @@ TECHO_DE_CONSULTAS: dict[str, int] = {
 
 TECHO_DE_ESCRITURAS: dict[str, int] = {
     "services/admin/config_service.py": 3,
-    "services/admin/users_service.py": 4,
+    "services/admin/users_service.py": 3,
     "services/chat_service.py": 1,
     "services/history_service.py": 4,
 }

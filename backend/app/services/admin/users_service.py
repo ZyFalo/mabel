@@ -37,7 +37,6 @@ from app.models.consent import Consent
 from app.models.consent_version import ConsentVersion
 from app.models.message import Message
 from app.models.message_report import MessageReport
-from app.models.password_reset_token import PasswordResetToken
 from app.models.preference import Preference
 from app.models.safety_event import SafetyEvent
 from app.models.session import Session as SessionModel
@@ -761,12 +760,13 @@ class AdminUsersService:
         )
 
         crudo, token_hash = nuevo_token_de_contrasena()
-        self.db.add(
-            PasswordResetToken(
-                user_id=user.id,
-                token_hash=token_hash,
-                expires_at=datetime.now(UTC) + timedelta(hours=HORAS_DEL_ENLACE_DE_ALTA),
-            )
+        # Por su repositorio, la única vía de escritura de esa tabla: solo hace flush, y el
+        # commit de abajo confirma la cuenta, su fila y el enlace juntos (hallazgo de la
+        # revisión de `capas-y-transacciones`, 2026-11-03; antes, `self.db.add` a mano).
+        await PasswordResetRepository(self.db).create(
+            user_id=user.id,
+            token_hash=token_hash,
+            expires_at=datetime.now(UTC) + timedelta(hours=HORAS_DEL_ENLACE_DE_ALTA),
         )
 
         await self.db.commit()
