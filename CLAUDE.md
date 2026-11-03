@@ -11,7 +11,7 @@ This file provides guidance to Claude Code (claude.ai/code) and any other AI con
 
 **Current phase**: Fases 1-8 implemented and merged to `master` (pilotable + admin panel + retention cron). Fase 9 (avatar 3D) closed as a design decision (PO decision 3, 2026-10-13): the 2D layered avatar is final, and 3D is future work of the thesis. Fase 10 (testing/deployment polish) pending. See `docs/FASES_IMPLEMENTACION.md`.
 
-**Branches** (renamed 2026-09-08): `master` is the default branch — it replaced `main`, which was deleted from the remote. `release/testing` for validation, `feat/*` for development. Any Railway service or clone still pointing at `main` must be repointed.
+**Branches** (renamed 2026-09-08): `master` is the default branch — it replaced `main`, which was deleted from the remote. `release/testing` for validation, `feat/*` for development. **During the pilot `master` is frozen at the `v1.0.0` tag** (decision 88, 2026-11-03): work, including the ⑨ ⑩ ⑪ ⑯ refactors, is validated and merged into `release/testing` and ships after the pilot as 1.1.0; never merge into `master` meanwhile. An urgent production fix branches from `master` and is merged back into `release/testing`. Any Railway service or clone still pointing at `main` must be repointed.
 
 **Hosting**: hybrid Railway + Modal.com (NOT 100% local as earlier drafts said).
 - Backend (FastAPI), Frontend (built SPA), Postgres → Railway (container PaaS).

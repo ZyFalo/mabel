@@ -5,7 +5,7 @@
 ## 1. Dónde está hoy
 
 - **En producción** corre la versión **1.0.0** en `soymabel.com` (rama `master`). El motor activo es Mabel-Gemma4 v1, servido en Modal. Qué se desplegó y por qué: [`PLAN_DE_CIERRE_2026-10-13.md`](PLAN_DE_CIERRE_2026-10-13.md), §7 (estado) y §2 (decisiones, hasta la 87).
-- **`release/testing`** va por delante de `master` solo con documentación y pruebas. Lo validado allí pasa a `master` por olas.
+- **`master` está congelado en la etiqueta `v1.0.0`** durante el piloto (decisión 88, 2026-11-03). Los refactors de arquitectura y estilo (⑨ ⑩ ⑪ ⑯) se validan e integran en `release/testing` y salen después del piloto como 1.1.0. Un arreglo urgente de producción sale de una rama desde `master` y vuelve después a `release/testing`.
 - **El piloto no ha empezado.** Lo que falta antes de invitar a los estudiantes está en la sección 2 y lo hace el PO.
 
 ## 2. Antes del piloto
@@ -36,7 +36,7 @@
 
 - **Entorno local**: [`LOCAL_DEV_SETUP.md`](LOCAL_DEV_SETUP.md).
 - **Pruebas y CI**: [`TESTING_STRATEGY.md`](TESTING_STRATEGY.md). Las e2e corren a demanda, nunca en cada push (§4.4 y §5).
-- **Desplegar**: lo validado en `release/testing` pasa a `master`, y Railway lo despliega solo. Si no lo hace: [`DEPLOY_RUNBOOK.md`](DEPLOY_RUNBOOK.md) §6.0.
+- **Desplegar**: lo validado en `release/testing` pasa a `master`, y Railway lo despliega solo; durante el piloto, no (decisión 88). Si Railway no despliega: [`DEPLOY_RUNBOOK.md`](DEPLOY_RUNBOOK.md) §6.0.
 - **Entregar el repositorio** a otra persona: se clona, no se copia la carpeta ([`DEPLOY_RUNBOOK.md`](DEPLOY_RUNBOOK.md) §8.bis).
 - **Cambiar de modelo**: [`COMO_CONECTAR_OTRO_MODELO.md`](COMO_CONECTAR_OTRO_MODELO.md). **Llevarlo a otra universidad**: [`COMO_ADAPTAR_A_OTRA_UNIVERSIDAD.md`](COMO_ADAPTAR_A_OTRA_UNIVERSIDAD.md).
 
