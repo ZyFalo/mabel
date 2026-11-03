@@ -1,11 +1,12 @@
-import apiClient from '../../../api/client'
+import { cambiarEstadoDeEvento } from '../../../api/admin/eventos'
+import type { EstadoAlQuePasaUnEvento } from '../../../api/tipos'
 import { useToastStore } from '../../../stores/toastStore'
 import { nombreDelEstado } from '../../../constants/estadosDeEventos'
 import { DIAS_DEL_TEXTO_DE_UNA_NOTA } from '../../../constants/notasDeRevision'
 import { useAuthStore } from '../../../stores/authStore'
 import { formatApiError } from '../../../utils/apiError'
 import FormularioDeEstado from '../FormularioDeEstado'
-import type { EventStatus, SafetyEventAdminItem } from './tipos'
+import type { SafetyEventAdminItem } from './tipos'
 import { ACTION_LABELS, TRANSITIONS } from './vocabulario'
 
 interface ActionFormProps {
@@ -24,17 +25,14 @@ export default function ActionsForm({ current, eventId, onSuccess }: ActionFormP
 
   const allowed = TRANSITIONS[current] ?? []
 
-  async function guardar(selectedTarget: EventStatus, notes: string | undefined) {
+  async function guardar(selectedTarget: EstadoAlQuePasaUnEvento, notes: string | undefined) {
     try {
-      const res = await apiClient.patch<SafetyEventAdminItem>(`/admin/safety-events/${eventId}`, {
-        status: selectedTarget,
-        notes,
-      })
+      const evento = await cambiarEstadoDeEvento(eventId, selectedTarget, notes)
       addToast({
         type: 'success',
         message: `Evento marcado como «${nombreDelEstado(selectedTarget)}».`,
       })
-      onSuccess(res.data ?? null)
+      onSuccess(evento ?? null)
     } catch (err: unknown) {
       // `formatApiError` en vez de leer `detail` a pelo: en un 422 ese campo
       // es un ARRAY de objetos y meterlo en un nodo de texto de React tumba

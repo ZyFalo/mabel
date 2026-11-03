@@ -1607,7 +1607,7 @@ El cliente ya no escribe a mano la forma de lo que responde el servidor: la toma
 
 **Qué rompe `tsc` desde ahora.** Un campo que el servidor renombra o quita, donde se use con su tipo generado. Un rol nuevo sin etiqueta (`ROLE_LABEL` y `ROLE_LABEL_COMPACT` llevan `satisfies Record<RolDeActor, string>`), sin casa (`ROLE_HOME`) o sin reconocer al hidratar la sesión (`ROLES_RECONOCIDOS` en `authStore`). Un motivo de reporte nuevo sin etiqueta (`satisfies Record<MotivoDeReporte, string>`). Un estado de evento nuevo sin nombre ni tono (`EstadoDeEvento` es el alias generado). Los mapas siguen indexándose con cualquier texto, porque lo que llega de una fila antigua o de un servidor más nuevo cae en su función de respaldo (`formatRole`, `nombreDelEstado`…).
 
-Pruebas: `api/__pruebas__/eventos-del-chat.test.ts` (lee el casete del servidor, `backend/tests/datos/sobre_del_chat.json`, y cada evento sale con la forma que le da el discriminador del servidor; más los cierres con riesgo, los parciales y lo que se ignora) y `api/__pruebas__/capa-de-api.test.ts` (lo generado son solo tipos; no vuelve a declararse ningún tipo de respuesta de los retirados; los mapas usan los alias generados; nadie fuera de `api/` importa el cliente) y `api/__pruebas__/llamadas-del-estudiante.test.ts` y `llamadas-del-panel.test.ts` (método, ruta, cuerpo, opciones y retorno de cada función).
+Pruebas: `api/__pruebas__/eventos-del-chat.test.ts` (lee el casete del servidor, `backend/tests/datos/sobre_del_chat.json`, y cada evento sale con la forma que le da el discriminador del servidor; más los cierres con riesgo, los parciales y lo que se ignora) y `api/__pruebas__/capa-de-api.test.ts` (lo generado son solo tipos; no vuelve a declararse ningún tipo de respuesta de los retirados; los mapas usan los alias generados; nadie fuera de `api/` importa el cliente) y `api/__pruebas__/llamadas-del-estudiante.test.ts` y `llamadas-del-panel.test.ts` (método, ruta, cuerpo, opciones y retorno de cada función, y que su ruta es una del contrato: `contrato.ts` lee `generado/openapi.json`).
 
 ## Las llamadas a la API, por dominio (`api/*.ts`; cambio `contratos-en-las-fronteras`, 2026-11-03)
 
@@ -1626,11 +1626,16 @@ Una página, un componente, un almacén o un hook **no escriben rutas ni importa
 | `salud.ts` | `/llm/health`, para el chip del chat |
 | `institucion.ts` | `GET /system-config/institution`, pública |
 | `admin/listados.ts` | `leerListado<T>(ruta, parámetros)`: el `GET` paginado de los cuatro listados del panel, que lee `useListadoAdmin` (conserva su firma: cada página le pasa su ruta y el tipo generado de su listado) |
+| `admin/reportes.ts` | la cola de reportes del panel: la página suelta que piden las tarjetas y el cambio de estado; y las rutas del listado y del CSV, que pasan las páginas al hook y al botón de exportar |
+| `admin/eventos.ts` | la cola de crisis: el cambio de estado, el recuento de pendientes de revisión clínica y las rutas del listado y del CSV |
+| `admin/bitacora.ts` | las rutas del listado y del CSV de la bitácora, que no tiene más llamada que esas |
+| `admin/exportaciones.ts` | `descargarCsv(ruta, parámetros)`: el archivo CSV de las cuatro exportaciones, que sigue siendo una descarga |
+| `admin/metricas.ts` | el Resumen (`/admin/dashboard`) y la ruta del CSV de métricas |
 | `admin/usuarios.ts` | los grupos, la ficha de una cuenta, deshabilitar, reactivar, cambiar el rol, el correo y el grupo, el grupo en lote, las acciones en lote y el alta de revisión clínica |
 
 Lo único que se importa de `api/client` fuera de `api/` son sus dos funciones de sesión, `atenderErrorDeSesion` (la usa `chatStore`, cuyo `fetch` del stream no pasa por axios) y `setOnSessionExpired` (la usa `App`). `api/__pruebas__/capa-de-api.test.ts` recorre el código y falla, nombrando el archivo, si otro importa el cliente; la lista de los que todavía lo hacen solo puede bajar.
 
-**Qué falta, a propósito.** Del panel, los reportes, los eventos de seguridad, las métricas, la configuración y la bitácora (`api/admin/*.ts`), y la regla `no-restricted-imports` de ESLint; mientras tanto, `PENDIENTES` en esa prueba nombra los archivos que aún llaman con `apiClient` (tareas 9.3 a 10.1 de `openspec/changes/contratos-en-las-fronteras/tasks.md`).
+**Qué falta, a propósito.** Las cuatro pestañas de Métricas, la configuración (su módulo de `api/admin/`) y la regla `no-restricted-imports` de ESLint; mientras tanto, `PENDIENTES` en esa prueba nombra los archivos que aún llaman con `apiClient` (tareas 9.4 a 10.1 de `openspec/changes/contratos-en-las-fronteras/tasks.md`).
 
 ## Diagrama de dependencias (alto nivel)
 

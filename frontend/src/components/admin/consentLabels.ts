@@ -7,6 +7,7 @@
  * duplicado ya provocó que la ficha mostrara el alcance en crudo
  * (`uso_mejora_anon`) mientras el panel lateral lo traducía.
  */
+import type { AlcanceDelConsentimiento, EstadoDeConsentimiento } from '../../api/tipos'
 
 /**
  * Los cuatro valores que puede devolver el backend en `consent_status`
@@ -20,7 +21,7 @@ export const CONSENT_STATUS_LABEL: Record<string, string> = {
   no_consent: 'Sin consentimiento',
   revoked: 'Revocado',
   new_version_required: 'Nueva versión requerida',
-}
+} satisfies Record<EstadoDeConsentimiento, string>
 
 /** `consents.scope` está restringido por CHECK a estos dos valores. */
 export const CONSENT_SCOPE_LABEL: Record<string, string> = {
@@ -29,7 +30,7 @@ export const CONSENT_SCOPE_LABEL: Record<string, string> = {
   // que de verdad distingue las dos opciones: si entra o no en el estudio.
   solo_uso: 'Sin participar en el estudio',
   uso_mejora_anon: 'Participa en el estudio',
-}
+} satisfies Record<AlcanceDelConsentimiento, string>
 
 /** true cuando el usuario no tiene consentimiento registrado. */
 export function hasNoConsent(status: string | null | undefined): boolean {

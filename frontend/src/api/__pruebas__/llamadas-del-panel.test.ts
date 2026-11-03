@@ -1,7 +1,24 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import apiClient from '../client'
+import { rutaEstaEnElContrato } from './contrato'
+import { RUTA_DE_LA_BITACORA, RUTA_DEL_CSV_DE_LA_BITACORA } from '../admin/bitacora'
+import { descargarCsv } from '../admin/exportaciones'
+import {
+  RUTA_DE_EVENTOS,
+  RUTA_DEL_CSV_DE_EVENTOS,
+  cambiarEstadoDeEvento,
+  contarEventosSinRevisar,
+} from '../admin/eventos'
+import { RUTA_DEL_CSV_DE_METRICAS, leerResumenDelPanel } from '../admin/metricas'
+import {
+  RUTA_DE_REPORTES,
+  RUTA_DEL_CSV_DE_REPORTES,
+  cambiarEstadoDeReporte,
+  leerPaginaDeReportes,
+} from '../admin/reportes'
 import { leerListado } from '../admin/listados'
 import {
+  RUTA_DE_USUARIOS,
   aplicarAccionEnLote,
   asignarGrupoAUsuario,
   asignarGrupoEnLote,
@@ -166,6 +183,73 @@ const CASOS: Caso[] = [
     ],
     devuelveDatos: true,
   },
+  // admin/reportes.ts
+  {
+    funcion: 'leerPaginaDeReportes',
+    llamar: () => leerPaginaDeReportes({ status: 'open', page: 1, page_size: 1 }),
+    metodo: 'get',
+    args: ['/admin/reports', { params: { status: 'open', page: 1, page_size: 1 } }],
+    devuelveDatos: true,
+  },
+  {
+    funcion: 'leerPaginaDeReportes sin estado',
+    llamar: () => leerPaginaDeReportes({ page: 1, page_size: 100 }),
+    metodo: 'get',
+    args: ['/admin/reports', { params: { page: 1, page_size: 100 } }],
+    devuelveDatos: true,
+  },
+  {
+    funcion: 'cambiarEstadoDeReporte',
+    llamar: () => cambiarEstadoDeReporte('r1', 'triaged', 'Empiezo a revisarlo'),
+    metodo: 'patch',
+    args: ['/admin/reports/r1', { status: 'triaged', notes: 'Empiezo a revisarlo' }],
+    devuelveDatos: true,
+  },
+  // admin/eventos.ts
+  {
+    funcion: 'contarEventosSinRevisar',
+    llamar: () => contarEventosSinRevisar(),
+    metodo: 'get',
+    args: ['/admin/safety-events/pending-count'],
+    devuelveDatos: true,
+  },
+  {
+    funcion: 'cambiarEstadoDeEvento',
+    llamar: () => cambiarEstadoDeEvento('e1', 'reviewed', undefined),
+    metodo: 'patch',
+    args: ['/admin/safety-events/e1', { status: 'reviewed', notes: undefined }],
+    devuelveDatos: true,
+  },
+  {
+    funcion: 'cambiarEstadoDeEvento con nota',
+    llamar: () => cambiarEstadoDeEvento('e1', 'resolved', 'Se contactó a la persona'),
+    metodo: 'patch',
+    args: ['/admin/safety-events/e1', { status: 'resolved', notes: 'Se contactó a la persona' }],
+    devuelveDatos: true,
+  },
+  // admin/metricas.ts
+  {
+    funcion: 'leerResumenDelPanel',
+    llamar: () => leerResumenDelPanel(),
+    metodo: 'get',
+    args: ['/admin/dashboard'],
+    devuelveDatos: true,
+  },
+  // admin/exportaciones.ts
+  {
+    funcion: 'descargarCsv',
+    llamar: () => descargarCsv('/admin/reports/export.csv', { status: 'open' }),
+    metodo: 'get',
+    args: ['/admin/reports/export.csv', { params: { status: 'open' }, responseType: 'blob' }],
+    devuelveDatos: true,
+  },
+  {
+    funcion: 'descargarCsv sin filtros',
+    llamar: () => descargarCsv('/admin/logs/export.csv', undefined),
+    metodo: 'get',
+    args: ['/admin/logs/export.csv', { params: undefined, responseType: 'blob' }],
+    devuelveDatos: true,
+  },
 ]
 
 describe('Las llamadas del panel, una por función', () => {
@@ -183,6 +267,26 @@ describe('Las llamadas del panel, una por función', () => {
     expect(apiClient[caso.metodo]).toHaveBeenCalledWith(...caso.args)
     // Los datos de la respuesta, o nada: una función cuya respuesta nadie lee no la toca.
     expect(devuelto).toEqual(caso.devuelveDatos ? datos : undefined)
+  })
+
+  it.each(CASOS)('$funcion pide una ruta que está en el contrato', (caso) => {
+    // La ruta se escribe a mano en cada función: una errata solo se vería usando la pantalla.
+    expect(rutaEstaEnElContrato(caso.metodo, String(caso.args[0]))).toBe(true)
+  })
+
+  it('las rutas que las páginas piden al hook y al botón de exportar son las del contrato', () => {
+    // Las pasan `Users`, `Reportes`, la cola de crisis, la bitácora y Métricas: no las escriben ellas.
+    for (const ruta of [RUTA_DE_USUARIOS, RUTA_DE_REPORTES, RUTA_DE_EVENTOS, RUTA_DE_LA_BITACORA]) {
+      expect(rutaEstaEnElContrato('get', ruta), ruta).toBe(true)
+    }
+    for (const ruta of [
+      RUTA_DEL_CSV_DE_REPORTES,
+      RUTA_DEL_CSV_DE_EVENTOS,
+      RUTA_DEL_CSV_DE_LA_BITACORA,
+      RUTA_DEL_CSV_DE_METRICAS,
+    ]) {
+      expect(rutaEstaEnElContrato('get', ruta), ruta).toBe(true)
+    }
   })
 
   it('un error de la petición llega a quien llama, sin capturar', async () => {

@@ -19,6 +19,9 @@ import type {
   RolAsignable,
 } from '../tipos'
 
+/** El listado paginado de cuentas, que pide `useListadoAdmin`. */
+export const RUTA_DE_USUARIOS = '/admin/users'
+
 /** Los grupos que existen, para el filtro y el desplegable. */
 export async function leerGrupos(): Promise<string[]> {
   const res = await apiClient.get<string[]>('/admin/users/cohorts')

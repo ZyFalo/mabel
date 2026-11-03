@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Download } from 'lucide-react'
-import apiClient from '../../api/client'
+import { descargarCsv } from '../../api/admin/exportaciones'
 
 interface ExportCsvButtonProps {
   url: string
@@ -47,11 +47,8 @@ export default function ExportCsvButton({
   async function handleClick() {
     setLoading(true)
     try {
-      const res = await apiClient.get(url, {
-        params: sanitizeParams(params),
-        responseType: 'blob',
-      })
-      const blob = new Blob([res.data], { type: 'text/csv;charset=utf-8;' })
+      const csv = await descargarCsv(url, sanitizeParams(params))
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
       const blobUrl = window.URL.createObjectURL(blob)
       const anchor = document.createElement('a')
       anchor.href = blobUrl

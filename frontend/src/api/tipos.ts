@@ -91,6 +91,22 @@ export type AltaDeRevision = Esquemas['CreateClinicalReviewerResponse']
 /** Los roles que el panel puede dar: el estudiante y la revisión clínica. */
 export type RolAsignable = Esquemas['ChangeUserRoleRequest']['role']
 
+// --- El panel: reportes, eventos de seguridad y bitácora ---
+
+export type ReporteDelPanel = Esquemas['ReportAdminItem']
+export type ListadoDeReportes = Esquemas['PaginatedResponse_ReportAdminItem_']
+export type NotaDeReporte = Esquemas['ReportNoteEntry']
+/** Los estados a los que se puede pasar un reporte desde el panel. */
+export type EstadoAlQuePasaUnReporte = Esquemas['ReportStatusUpdate']['status']
+export type EventoDelPanel = Esquemas['SafetyEventAdminItem']
+export type ListadoDeEventos = Esquemas['PaginatedResponse_SafetyEventAdminItem_']
+export type NotaDeEvento = Esquemas['SafetyEventNote']
+export type EstudianteDelEvento = Esquemas['SafetyEventStudent']
+/** Los estados a los que se puede pasar un evento desde el panel. */
+export type EstadoAlQuePasaUnEvento = Esquemas['SafetyEventStatusUpdate']['status']
+export type FilaDeBitacora = Esquemas['AuditLogItem']
+export type ListadoDeBitacora = Esquemas['PaginatedResponse_AuditLogItem_']
+
 // --- Los eventos del stream del chat (`backend/app/schemas/chat.py`) ---
 
 export type EventoDeFirma = Esquemas['FirmaEvent']

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { UserPlus } from 'lucide-react'
-import { asignarGrupoEnLote, leerGrupos } from '../../api/admin/usuarios'
+import { RUTA_DE_USUARIOS, asignarGrupoEnLote, leerGrupos } from '../../api/admin/usuarios'
 import type { ListadoDeUsuarios } from '../../api/tipos'
 import DataTable, { DataTableColumn } from '../../components/admin/DataTable'
 import Pagination from '../../components/admin/Pagination'
@@ -136,7 +136,7 @@ export default function Users() {
     error: errorMsg,
     recargar: fetchUsers,
   } = useListadoAdmin<ListadoDeUsuarios>({
-    ruta: '/admin/users',
+    ruta: RUTA_DE_USUARIOS,
     construirParametros,
     mensajeDeError: 'No se pudo cargar la lista de usuarios.',
   })

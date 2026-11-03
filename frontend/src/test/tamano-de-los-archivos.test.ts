@@ -75,9 +75,9 @@ const TECHOS: Record<string, { techo: number; motivo: string }> = {
       'Pantalla de lectura de una conversación cerrada, fuera de la lista de este cambio; el trinquete impide que crezca hasta que se parta.',
   },
   'pages/admin/Reports.tsx': {
-    techo: 818,
+    techo: 790,
     motivo:
-      'Listado de reportes con su ficha; ya comparte FormularioDeEstado con la cola de crisis (884 a 818). Su siguiente corte (columnas y ficha) queda para después.',
+      'Listado de reportes con su ficha; ya comparte FormularioDeEstado con la cola de crisis (884 a 818) y sus llamadas y tipos salieron a api/ (818 a 783). Su siguiente corte (columnas y ficha) queda para después.',
   },
   'pages/admin/Dashboard.tsx': {
     techo: 790,

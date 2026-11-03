@@ -1,3 +1,4 @@
+import type { EstadoAlQuePasaUnEvento } from '../../../api/tipos'
 import type { EventStatus } from './tipos'
 
 /**
@@ -44,7 +45,7 @@ export const PAYLOAD_FILTER_LABEL: Record<string, string> = {
 // copias, un mapa para `Chip` y otro con los colores en crudo para la píldora
 // pequeña de la línea de tiempo, que ahora es `Chip tamano="compacto"` (⑬).
 
-export const TRANSITIONS: Record<string, EventStatus[]> = {
+export const TRANSITIONS: Record<string, EstadoAlQuePasaUnEvento[]> = {
   active: ['reviewed'],
   reviewed: ['resolved'],
   resolved: [],

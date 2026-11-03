@@ -38,7 +38,9 @@ describe('La capa de tipos de la API', () => {
     // respuestas de un modal…). Si vuelve alguno, vuelve una copia que puede divergir.
     const declaradas = Object.entries(FUERA_DE_LA_CAPA).flatMap(([ruta, fuente]) =>
       TIPOS_RETIRADOS.filter((nombre) =>
-        new RegExp(`\\b(?:interface|type)\\s+${nombre}\\b`).test(codigo(fuente)),
+        new RegExp(`\\binterface\\s+${nombre}\\b|\\btype\\s+${nombre}\\s*=\\s*\\{`).test(
+          codigo(fuente),
+        ),
       ).map((nombre) => `${ruta.replace('../../', 'src/')}: ${nombre}`),
     )
     expect(declaradas).toEqual([])
@@ -90,6 +92,15 @@ const TIPOS_RETIRADOS = [
   'RespuestaDelAlta',
   'ExportData',
   'ConsentStatusValue',
+  'SafetyEventAdminItem',
+  'SafetyEventNoteEntry',
+  'SafetyEventStudent',
+  'SafetyEventsListResponse',
+  'ReportAdminItem',
+  'ReportsListResponse',
+  'ReportNoteEntry',
+  'AuditLogItem',
+  'AuditLogsResponse',
 ]
 
 /** Lo que `api/client` exporta además del cliente: se puede importar desde cualquier sitio. */
@@ -97,19 +108,15 @@ const DE_SESION = new Set(['atenderErrorDeSesion', 'setOnSessionExpired'])
 
 /** Los archivos que todavía importan el cliente. Solo baja; el cambio lo deja vacío. */
 const PENDIENTES: string[] = [
-  'src/components/admin/ExportCsvButton.tsx',
   'src/components/admin/SeccionDelModelo.tsx',
   'src/components/admin/config/ConsentSection.tsx',
   'src/components/admin/config/GuardrailsSection.tsx',
   'src/components/admin/config/HotlinesSection.tsx',
   'src/components/admin/config/SystemStatusSection.tsx',
-  'src/components/admin/eventos/ActionsForm.tsx',
   'src/components/admin/metricas/useTabFetch.ts',
   'src/pages/admin/Config.tsx',
   'src/pages/admin/Dashboard.tsx',
   'src/pages/admin/Metrics.tsx',
-  'src/pages/admin/Reports.tsx',
-  'src/stores/adminStore.ts',
 ]
 
 /** Los archivos fuera de `api/` que importan algo de `api/client` aparte de lo de sesión. */

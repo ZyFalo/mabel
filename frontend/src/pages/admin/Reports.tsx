@@ -1,6 +1,18 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import apiClient from '../../api/client'
+import {
+  RUTA_DE_REPORTES,
+  RUTA_DEL_CSV_DE_REPORTES,
+  cambiarEstadoDeReporte,
+  leerPaginaDeReportes,
+} from '../../api/admin/reportes'
+import type {
+  EstadoAlQuePasaUnReporte,
+  EstadoDeReporte,
+  ListadoDeReportes,
+  MotivoDeReporte,
+  ReporteDelPanel,
+} from '../../api/tipos'
 import DataTable, { DataTableColumn } from '../../components/admin/DataTable'
 import FilterBar from '../../components/admin/FilterBar'
 import Pagination from '../../components/admin/Pagination'
@@ -21,49 +33,9 @@ import { formatApiError } from '../../utils/apiError'
 import { SEVERITY_LABELS } from '../../utils/severity'
 import { REPORT_REASON_LABEL } from '../../constants/reportReasons'
 
-type ReportStatus = 'open' | 'triaged' | 'resolved' | 'dismissed'
-type ReportReason = 'hallucination' | 'harmful' | 'privacy' | 'low_empathy' | 'other'
-
-type StatusFilter = 'todos' | ReportStatus
-type ReasonFilter = 'todos' | ReportReason
+type StatusFilter = 'todos' | EstadoDeReporte
+type ReasonFilter = 'todos' | MotivoDeReporte
 type SeverityFilter = 'todos' | '1' | '2' | '3' | '4' | '5'
-
-interface ReportNoteEntry {
-  // Backend `_split_details` parses lines `[ISO_timestamp] <status>: <notes>`
-  // and emits these three fields per admin transition. The previous schema
-  // also had `admin_id` / `admin_id_truncated` but the parser never
-  // populated them (the source `message_reports.details` blob has no
-  // author info), so the JSX always fell back to the literal "admin" —
-  // misleading attribution. Removed to align types with reality.
-  notes?: string | null
-  status?: string | null
-  at?: string | null
-}
-
-interface ReportAdminItem {
-  id: string
-  message_id: string
-  reporter_id: string
-  reporter_id_truncated: string
-  reason: ReportReason | string
-  severity: number | null
-  status: ReportStatus | string
-  created_at: string
-  triaged_at: string | null
-  // Free-text context written by the reporting student at filing time.
-  // Surfaced separately from admin notes so the UI does not mis-attribute
-  // the student's words as a moderator note.
-  reporter_context?: string | null
-  // Chronological notes added by admins on each status transition.
-  notes_history?: ReportNoteEntry[] | null
-}
-
-interface ReportsListResponse {
-  items: ReportAdminItem[]
-  total: number
-  page: number
-  page_size: number
-}
 
 interface FiltersState {
   reason: ReasonFilter
@@ -104,14 +76,14 @@ const COLOR_DEL_MOTIVO: Record<string, ColorDeChip> = {
   privacy: 'azul',
   low_empathy: 'marca',
   other: 'gris',
-}
+} satisfies Record<MotivoDeReporte, ColorDeChip>
 
 const STATUS_LABELS: Record<string, string> = {
   open: 'Sin atender',
   triaged: 'En revisión',
   resolved: 'Resuelto',
   dismissed: 'Descartado',
-}
+} satisfies Record<EstadoDeReporte, string>
 
 // Qué reclama cada estado de quien atiende la bandeja: sin atender es rojo,
 // en revisión ámbar, resuelto verde, descartado gris. El vocabulario es de
@@ -122,7 +94,7 @@ const TONO_POR_ESTADO: Record<string, 'pendiente' | 'enCurso' | 'resuelto' | 'ne
   triaged: 'enCurso',
   resolved: 'resuelto',
   dismissed: 'neutro',
-}
+} satisfies Record<EstadoDeReporte, 'pendiente' | 'enCurso' | 'resuelto' | 'neutro'>
 
 // Mirror of backend `_ALLOWED_TRANSITIONS` in `reports_service.py`. Keep in
 // sync: backend rejects any out-of-machine transition with HTTP 409.
@@ -130,14 +102,14 @@ const TONO_POR_ESTADO: Record<string, 'pendiente' | 'enCurso' | 'resuelto' | 'ne
 // false positives) can be closed without an explicit triage step.
 // Resolving still requires prior triage because it implies corrective
 // action was taken.
-const TRANSITIONS: Record<string, ReportStatus[]> = {
+const TRANSITIONS: Record<string, EstadoAlQuePasaUnReporte[]> = {
   open: ['triaged', 'dismissed'],
   triaged: ['resolved', 'dismissed'],
   resolved: [],
   dismissed: [],
 }
 
-const ACTION_LABELS: Record<ReportStatus, string> = {
+const ACTION_LABELS: Record<EstadoDeReporte, string> = {
   open: 'Reabrir',
   triaged: 'Empezar a revisar',
   resolved: 'Marcar como resuelto',
@@ -147,7 +119,7 @@ const ACTION_LABELS: Record<ReportStatus, string> = {
 // Cada paso pide una nota distinta, así que el texto de ayuda del cuadro
 // cambia con él: al empezar a revisar se resume qué pasó; al resolver, qué
 // se hizo; al descartar, por qué no procede; al reabrir, qué ha cambiado.
-const NOTE_PLACEHOLDERS: Record<ReportStatus, string> = {
+const NOTE_PLACEHOLDERS: Record<EstadoDeReporte, string> = {
   triaged:
     '¿Qué motiva el reporte? ¿La gravedad que eligió el estudiante te parece acertada? ¿Hay que corregir algo o es una falsa alarma?',
   resolved:
@@ -157,7 +129,7 @@ const NOTE_PLACEHOLDERS: Record<ReportStatus, string> = {
   open: '¿Qué ha cambiado desde que se cerró? Una evidencia nueva, o algo que no se tuvo en cuenta.',
 }
 
-const NOTE_HELPER: Record<ReportStatus, string> = {
+const NOTE_HELPER: Record<EstadoDeReporte, string> = {
   triaged: 'La nota queda guardada en el historial del reporte y no se puede borrar.',
   resolved: 'La nota queda como cierre del reporte.',
   dismissed: 'La nota explica por qué el reporte no sigue adelante.',
@@ -191,7 +163,7 @@ const ROTULO_DE_BLOQUE = 'text-[11px] font-semibold uppercase tracking-wider tex
 interface ActionFormProps {
   current: string
   reportId: string
-  onSuccess: (updated: ReportAdminItem | null) => void
+  onSuccess: (updated: ReporteDelPanel | null) => void
 }
 
 function ActionsForm({ current, reportId, onSuccess }: ActionFormProps) {
@@ -199,17 +171,14 @@ function ActionsForm({ current, reportId, onSuccess }: ActionFormProps) {
 
   const allowed = TRANSITIONS[current] ?? []
 
-  async function guardar(selectedTarget: ReportStatus, notes: string | undefined) {
+  async function guardar(selectedTarget: EstadoAlQuePasaUnReporte, notes: string | undefined) {
     try {
-      const res = await apiClient.patch<ReportAdminItem>(`/admin/reports/${reportId}`, {
-        status: selectedTarget,
-        notes,
-      })
+      const reporte = await cambiarEstadoDeReporte(reportId, selectedTarget, notes)
       addToast({
         type: 'success',
         message: `Reporte actualizado a "${STATUS_LABELS[selectedTarget] ?? selectedTarget}".`,
       })
-      onSuccess(res.data ?? null)
+      onSuccess(reporte ?? null)
     } catch (err: unknown) {
       const status = (err as { response?: { status?: number } })?.response?.status
       // `formatApiError` y no `err.response.data.detail`: ese campo es
@@ -250,8 +219,8 @@ function ExpandedDetail({
   row,
   onUpdated,
 }: {
-  row: ReportAdminItem
-  onUpdated: (updated: ReportAdminItem | null) => void
+  row: ReporteDelPanel
+  onUpdated: (updated: ReporteDelPanel | null) => void
 }) {
   const history = row.notes_history ?? []
   // El orden es el de lo que se viene a hacer (cambio `repaso-del-panel`,
@@ -411,8 +380,8 @@ export default function Reports() {
     error: errorMsg,
     recargar: fetchReports,
     fusionar: fusionarReportes,
-  } = useListadoAdmin<ReportsListResponse>({
-    ruta: '/admin/reports',
+  } = useListadoAdmin<ListadoDeReportes>({
+    ruta: RUTA_DE_REPORTES,
     construirParametros,
     mensajeDeError: 'No se pudo cargar el listado de reportes.',
   })
@@ -434,15 +403,11 @@ export default function Reports() {
    */
   const fetchIndicators = useCallback(async () => {
     try {
-      const [openRes, recentRes] = await Promise.all([
-        apiClient.get<ReportsListResponse>('/admin/reports', {
-          params: { status: 'open', page: 1, page_size: 1 },
-        }),
-        apiClient.get<ReportsListResponse>('/admin/reports', {
-          params: { page: 1, page_size: 100 },
-        }),
+      const [abiertos, recientes] = await Promise.all([
+        leerPaginaDeReportes({ status: 'open', page: 1, page_size: 1 }),
+        leerPaginaDeReportes({ page: 1, page_size: 100 }),
       ])
-      const items = recentRes.data?.items ?? []
+      const items = recientes?.items ?? []
       // «Hoy» es el día de Bogotá, el que corta el servidor, no el del navegador.
       const hoy = diaEnBogota(new Date())
       const reviewedToday = items.filter(
@@ -460,11 +425,11 @@ export default function Reports() {
         avgMs = total / triaged.length
       }
       setIndicators({
-        pending: openRes.data?.total ?? null,
+        pending: abiertos?.total ?? null,
         reviewedToday,
         avgMs,
         failed: false,
-        partial: (recentRes.data?.total ?? 0) > items.length,
+        partial: (recientes?.total ?? 0) > items.length,
       })
     } catch {
       setIndicators({
@@ -503,7 +468,7 @@ export default function Reports() {
     setPage(1)
   }
 
-  function handleRowUpdated(updated: ReportAdminItem | null) {
+  function handleRowUpdated(updated: ReporteDelPanel | null) {
     // Las dos cosas, y en este orden. La recarga trae los totales y el resto
     // de la página; la fusión pinta AHORA la fila que el servidor acaba de
     // confirmar, que es justo donde está mirando quien pulsó.
@@ -522,7 +487,7 @@ export default function Reports() {
     }
   }
 
-  const columns: DataTableColumn<ReportAdminItem>[] = useMemo(
+  const columns: DataTableColumn<ReporteDelPanel>[] = useMemo(
     () => [
       {
         key: 'created_at',
@@ -634,7 +599,7 @@ export default function Reports() {
         descripcion="Respuestas de Mabel que los estudiantes marcaron como problemáticas, para revisarlas y cerrarlas."
         acciones={
           <ExportCsvButton
-            url="/admin/reports/export.csv"
+            url={RUTA_DEL_CSV_DE_REPORTES}
             params={exportParams}
             filename={`reportes-${new Date().toISOString().slice(0, 10)}.csv`}
             onError={(msg) => addToast({ type: 'error', message: msg })}
@@ -779,7 +744,7 @@ export default function Reports() {
       )}
 
       {/* Table */}
-      <DataTable<ReportAdminItem>
+      <DataTable<ReporteDelPanel>
         columns={columns}
         rows={data?.items ?? []}
         loading={loading}

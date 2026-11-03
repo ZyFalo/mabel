@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import apiClient from '../client'
+import { rutaEstaEnElContrato } from './contrato'
 import {
   eliminarSesion,
   guardarCheckin,
@@ -400,6 +401,11 @@ describe('Las llamadas del estudiante, una por función', () => {
     expect(apiClient[caso.metodo]).toHaveBeenCalledWith(...caso.args)
     // Los datos de la respuesta, o nada: una función cuya respuesta nadie lee no la toca.
     expect(devuelto).toEqual(caso.devuelveDatos ? datos : undefined)
+  })
+
+  it.each(CASOS)('$funcion pide una ruta que está en el contrato', (caso) => {
+    // La ruta se escribe a mano en cada función: una errata solo se vería usando la pantalla.
+    expect(rutaEstaEnElContrato(caso.metodo, String(caso.args[0]))).toBe(true)
   })
 
   it('un error de la petición llega a quien llama, sin capturar', async () => {

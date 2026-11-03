@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useMemo, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
 import apiClient from '../../api/client'
+import { RUTA_DEL_CSV_DE_METRICAS } from '../../api/admin/metricas'
 import ExportCsvButton from '../../components/admin/ExportCsvButton'
 import InfoHint from '../../components/admin/InfoHint'
 import FilterBar from '../../components/admin/FilterBar'
@@ -209,7 +210,7 @@ export default function Metrics() {
             </button>
             {activeTab !== 'wellbeing' && (
               <ExportCsvButton
-                url="/admin/metrics/export.csv"
+                url={RUTA_DEL_CSV_DE_METRICAS}
                 params={{
                   tab: activeTab,
                   from: range.from,

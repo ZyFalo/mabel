@@ -1,4 +1,5 @@
 import { useCallback, useId, useMemo, useState } from 'react'
+import { RUTA_DE_EVENTOS, RUTA_DEL_CSV_DE_EVENTOS } from '../../api/admin/eventos'
 import DataTable, { DataTableColumn } from '../../components/admin/DataTable'
 import FilterBar from '../../components/admin/FilterBar'
 import Pagination from '../../components/admin/Pagination'
@@ -98,7 +99,7 @@ export default function SafetyEvents() {
     recargar: fetchEvents,
     fusionar: fusionarEventos,
   } = useListadoAdmin<SafetyEventsListResponse>({
-    ruta: '/admin/safety-events',
+    ruta: RUTA_DE_EVENTOS,
     construirParametros,
     mensajeDeError: 'No se pudo cargar la lista de eventos de seguridad.',
   })
@@ -407,7 +408,7 @@ export default function SafetyEvents() {
         acciones={
           isClinicalReviewer ? undefined : (
             <ExportCsvButton
-              url="/admin/safety-events/export.csv"
+              url={RUTA_DEL_CSV_DE_EVENTOS}
               params={exportParams}
               filename={`safety-events-${new Date().toISOString().slice(0, 10)}.csv`}
               onError={(msg) => addToast({ type: 'error', message: msg })}
