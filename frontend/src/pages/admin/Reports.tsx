@@ -10,6 +10,7 @@ import InfoHint from '../../components/admin/InfoHint'
 import BannerDeError from '../../components/admin/BannerDeError'
 import RangoDeFechas from '../../components/admin/RangoDeFechas'
 import Chip, { type ColorDeChip } from '../../components/admin/Chip'
+import FormularioDeEstado from '../../components/admin/FormularioDeEstado'
 import PaginaDelPanel, { CabeceraDePagina } from '../../components/admin/PaginaDelPanel'
 import { DistintivoDeSeveridad } from '../../components/admin/Severidad'
 import { useToastStore } from '../../stores/toastStore'
@@ -19,7 +20,6 @@ import { conDecimales } from '../../utils/formatoDeNumeros'
 import { formatApiError } from '../../utils/apiError'
 import { SEVERITY_LABELS } from '../../utils/severity'
 import { REPORT_REASON_LABEL } from '../../constants/reportReasons'
-import { NOTA_DE_REVISION_MAX } from '../../constants/notasDeRevision'
 
 type ReportStatus = 'open' | 'triaged' | 'resolved' | 'dismissed'
 type ReportReason = 'hallucination' | 'harmful' | 'privacy' | 'low_empathy' | 'other'
@@ -196,19 +196,14 @@ interface ActionFormProps {
 
 function ActionsForm({ current, reportId, onSuccess }: ActionFormProps) {
   const addToast = useToastStore((s) => s.addToast)
-  const [selectedTarget, setSelectedTarget] = useState<ReportStatus | null>(null)
-  const [notes, setNotes] = useState('')
-  const [submitting, setSubmitting] = useState(false)
 
   const allowed = TRANSITIONS[current] ?? []
 
-  async function handleSubmit() {
-    if (!selectedTarget || submitting) return
-    setSubmitting(true)
+  async function guardar(selectedTarget: ReportStatus, notes: string | undefined) {
     try {
       const res = await apiClient.patch<ReportAdminItem>(`/admin/reports/${reportId}`, {
         status: selectedTarget,
-        notes: notes.trim() || undefined,
+        notes,
       })
       addToast({
         type: 'success',
@@ -227,88 +222,27 @@ function ActionsForm({ current, reportId, onSuccess }: ActionFormProps) {
           ? 'Ese cambio de estado no es posible desde el estado actual. Vuelve a cargar la página: es probable que otra persona haya movido el reporte mientras tanto.'
           : 'No se pudo actualizar el reporte.'
       addToast({ type: 'error', message: formatApiError(err, fallback) })
-    } finally {
-      setSubmitting(false)
     }
   }
 
-  if (allowed.length === 0) {
-    return (
-      <div className="text-[12px] text-text-primary/60">
-        Este reporte ya está cerrado. No hay más acciones disponibles.
-      </div>
-    )
-  }
-
+  // El formulario es el mismo que el de la cola de crisis (`FormularioDeEstado`);
+  // aquí va el vocabulario de Reportes.
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-[11px] font-semibold uppercase tracking-wider text-text-primary/60 mr-1">
-          Cambiar estado
-        </span>
-        {allowed.map((target) => {
-          const active = selectedTarget === target
-          return (
-            <button
-              key={target}
-              type="button"
-              onClick={() => setSelectedTarget(active ? null : target)}
-              className={[
-                'inline-flex items-center px-3 py-1.5 rounded-md text-xs font-medium border transition-colors',
-                active
-                  ? 'bg-primary text-white border-primary shadow-sm'
-                  : 'bg-white text-text-primary border-gray-300 hover:bg-gray-50 hover:border-primary/40',
-              ].join(' ')}
-              aria-pressed={active}
-            >
-              {ACTION_LABELS[target]}
-            </button>
-          )
-        })}
-      </div>
-
-      {selectedTarget && (
-        <div className="flex flex-col gap-2 bg-white border border-gray-200 rounded-md p-3">
-          <label
-            htmlFor={`notes-${reportId}`}
-            className="text-[11px] font-semibold uppercase tracking-wider text-text-primary/60"
-          >
-            Notas para "{ACTION_LABELS[selectedTarget]}" (opcional)
-          </label>
-          <textarea
-            id={`notes-${reportId}`}
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            rows={3}
-            maxLength={NOTA_DE_REVISION_MAX}
-            placeholder={NOTE_PLACEHOLDERS[selectedTarget]}
-            className="border border-gray-300 rounded-md px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary resize-y"
-          />
-          <p className="text-[11px] text-ink-500 italic">{NOTE_HELPER[selectedTarget]}</p>
-          <div className="flex items-center justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedTarget(null)
-                setNotes('')
-              }}
-              className="text-xs text-text-primary/70 hover:text-text-primary px-3 py-1.5"
-              disabled={submitting}
-            >
-              Cancelar
-            </button>
-            <button
-              type="button"
-              onClick={handleSubmit}
-              disabled={submitting}
-              className="inline-flex items-center px-3 py-1.5 rounded-md text-xs font-semibold bg-primary text-white hover:bg-primary/90 disabled:opacity-60 disabled:cursor-not-allowed transition-colors"
-            >
-              {submitting ? 'Guardando…' : 'Confirmar'}
-            </button>
-          </div>
+    <FormularioDeEstado
+      id={reportId}
+      permitidos={allowed}
+      etiquetaDeAccion={ACTION_LABELS}
+      cerrado={
+        <div className="text-[12px] text-text-primary/60">
+          Este reporte ya está cerrado. No hay más acciones disponibles.
         </div>
-      )}
-    </div>
+      }
+      rotuloDeLasNotas={(estado) => <>Notas para "{ACTION_LABELS[estado]}" (opcional)</>}
+      marcaDeLaNota={(estado) => NOTE_PLACEHOLDERS[estado]}
+      ayuda={(estado) => <p className="text-[11px] text-ink-500 italic">{NOTE_HELPER[estado]}</p>}
+      textoDeGuardando="Guardando…"
+      guardar={guardar}
+    />
   )
 }
 

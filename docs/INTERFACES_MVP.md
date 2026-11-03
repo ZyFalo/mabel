@@ -224,7 +224,7 @@
 
 ### #25 — Panel de safety events
 - **Ruta**: `/admin/safety-events`
-- **Archivo**: `frontend/src/pages/admin/SafetyEvents.tsx`
+- **Archivo**: `frontend/src/pages/admin/SafetyEvents.tsx` (la página; sus piezas, en `frontend/src/components/admin/eventos/`)
 - **Componentes**: `admin/DataTable`, `admin/FilterBar`, `admin/Pagination`, `admin/ExportCsvButton`.
 - **Cumple D-03/D-05**: NO muestra contenido de `messages.content`, sólo `safety_flags`, severidad, `session_id` truncado y acciones de ciclo de vida.
 
