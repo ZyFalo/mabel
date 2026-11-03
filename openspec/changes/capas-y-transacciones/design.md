@@ -151,7 +151,7 @@ En `repositories/` hay 4 `commit()`. `core/` y `middleware/` no construyen SQL, 
    - *Descartado*: dejar las tres de los routers. Sin ellas no hay invariante «ningún router construye SQL».
 
 7. **Las valoraciones: `SessionRatingRepository` y `SessionRatingService`, en inglés, como `SessionRating` y sus esquemas.**
-   - **El repositorio** (`get_for_user(session_id, user_id)`, `create(...)`, `update_rating(row, rating)`) solo hace `flush`.
+   - **El repositorio** (`get_for_user(session_id, user_id)` y `upsert(session_id, user_id, rating)`) no confirma. ~~`create(...)` y `update_rating(row, rating)`~~ **Revisado el 2026-11-03** (hallazgo 2 de la revisión de código): `upsert` es un solo `INSERT … ON CONFLICT (session_id, user_id) DO UPDATE … RETURNING`, porque «leer y, si no hay, insertar» daba un 500 con dos primeras valoraciones simultáneas.
    - **El servicio** carga la sesión con `SessionRepository.get_by_id(session_id, include_hidden=True)`, como hoy (sin filtro de ocultas). Después comprueba la propiedad con los centinelas `SESSION_NOT_FOUND` y `ACCESS_DENIED`, escribe la bitácora solo si el valor cambia y confirma una vez.
    - **El router** traduce los centinelas por igualdad, en la línea de A-8, a los mismos 404 y 403 con los mismos textos, y responde con el mismo `SessionRatingResponse`.
    - **Si ⑪ `archivos-grandes` entró antes**, `get_rating` y `rate` van en su `SessionService` y no se crea `SessionRatingService`. El repositorio, las pruebas y el contrato no cambian.

@@ -43,6 +43,14 @@ class SessionRatingService:
         activas y terminadas, porque el estudiante puede ajustar su valoración al
         releer la conversación.
 
+        La escritura es un `INSERT … ON CONFLICT DO UPDATE` (`SessionRatingRepository.upsert`),
+        no «leer y, si no hay, insertar»: dos primeras valoraciones a la vez
+        —un doble clic en los corazones— terminan las dos bien, con la última como
+        valor, y no la segunda con un 500 (hallazgo 2 de la revisión de código de
+        `capas-y-transacciones`, 2026-11-03). El valor anterior se lee antes, solo
+        para la bitácora: si dos primeras valoraciones llegan juntas, la segunda no
+        ve lo que escribió la primera y su fila dice `previous_rating: null`.
+
         La bitácora recibe `session_rated` con el valor anterior solo si el valor
         cambia: la interfaz puede repetir el `PUT` con el mismo número, y esas
         repeticiones no son acciones. La valoración y su fila se confirman con un
@@ -50,12 +58,9 @@ class SessionRatingService:
         """
         await self._sesion_propia(session_id, user_id)
         existente = await self.rating_repo.get_for_user(session_id, user_id)
-        anterior: int | None = None
-        if existente is None:
-            fila = await self.rating_repo.create(session_id=session_id, user_id=user_id, rating=rating)
-        else:
-            anterior = existente.rating
-            fila = await self.rating_repo.update_rating(existente, rating)
+        # Antes del `upsert`: `populate_existing` actualiza esta misma fila en memoria.
+        anterior = existente.rating if existente is not None else None
+        fila = await self.rating_repo.upsert(session_id, user_id, rating)
 
         if anterior != rating:
             await audit_log_action(

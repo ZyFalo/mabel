@@ -393,7 +393,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 - **Response 200** (`SessionRatingResponse`)
 - **Errores**: 404, 403.
 - **Audit log**: `action="session_rated"`, `details={rating, previous_rating}` SOLO cuando el valor cambia (no se loguea re-PUT del mismo valor).
-- **Notas**: idempotente vía UNIQUE(session_id, user_id). Funciona en sesiones activas y finalizadas, y también en una oculta. La valoración y su fila de bitácora se confirman con un único commit, en el servicio (D-12).
+- **Notas**: idempotente vía UNIQUE(session_id, user_id): se escribe con un `INSERT … ON CONFLICT DO UPDATE`, así que dos `PUT` simultáneos (un doble clic) terminan los dos en 200 con una sola fila (hasta el 2026-11-03 el segundo daba 500). Funciona en sesiones activas y finalizadas, y también en una oculta. La valoración y su fila de bitácora se confirman con un único commit, en el servicio (D-12).
 - **Implementación**: `session_router.upsert_session_rating`, que delega en `SessionRatingService.rate` (desde el 2026-11-03, A-3 de `capas-y-transacciones`; antes el SQL y el commit vivían en la ruta). Pruebas: `tests/test_valoracion_de_sesiones.py`.
 
 ---

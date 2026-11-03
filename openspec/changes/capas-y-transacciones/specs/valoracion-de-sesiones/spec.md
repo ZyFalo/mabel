@@ -26,7 +26,7 @@
 - **Verificado por**: mutación M10 del diseño
 
 ### Requirement: Cada valoración se guarda con su rastro en una sola transacción
-El `PUT` SHALL crear la valoración (1 a 5) si el estudiante no tenía una para esa conversación, y cambiar su valor y su `updated_at` si ya la tenía, sin duplicar filas. Solo cuando el valor cambia, SHALL escribir en la bitácora `session_rated` con `{rating, previous_rating}`. La valoración y su fila de bitácora SHALL confirmarse con un único `commit()` de ese servicio, a través de `SessionRatingRepository`, que solo hace `flush`. El `GET` SHALL devolver `null` si el estudiante no la valoró nunca. Una conversación propia oculta se valora igual que una visible, como antes de este cambio.
+El `PUT` SHALL crear la valoración (1 a 5) si el estudiante no tenía una para esa conversación, y cambiar su valor y su `updated_at` si ya la tenía, sin duplicar filas, con una sola sentencia `INSERT … ON CONFLICT DO UPDATE` para que dos primeras valoraciones simultáneas terminen las dos bien (añadido en la revisión de código del 2026-11-03, hallazgo 2). Solo cuando el valor cambia, SHALL escribir en la bitácora `session_rated` con `{rating, previous_rating}`. La valoración y su fila de bitácora SHALL confirmarse con un único `commit()` de ese servicio, a través de `SessionRatingRepository`, que solo hace `flush`. El `GET` SHALL devolver `null` si el estudiante no la valoró nunca. Una conversación propia oculta se valora igual que una visible, como antes de este cambio.
 
 #### Scenario: Sin valorar
 - **WHEN** el estudiante pide la valoración de una conversación suya que nunca valoró
@@ -49,6 +49,12 @@ El `PUT` SHALL crear la valoración (1 a 5) si el estudiante no tenía una para 
 - **WHEN** el estudiante vuelve a enviar 4
 - **THEN** responde con la valoración y no escribe ninguna fila de bitácora
 - **Verificado por**: `backend/tests/test_valoracion_de_sesiones.py::test_repetir_el_mismo_valor_no_escribe_bitacora`
+
+#### Scenario: Dos primeras valoraciones a la vez
+- **GIVEN** una conversación sin valorar y dos peticiones `PUT` simultáneas que ya leyeron que no hay valoración
+- **WHEN** las dos se resuelven
+- **THEN** ninguna falla, queda una sola fila con el valor de la última, y cada petición devuelve el valor que escribió
+- **Verificado por**: `backend/tests/postgres/test_valoracion_concurrente_en_postgres.py::test_dos_primeras_valoraciones_a_la_vez_dan_una_sola_fila_y_ninguna_falla` y, sin base, `backend/tests/test_valoracion_de_sesiones.py::test_la_valoracion_se_escribe_con_un_solo_insert_on_conflict`
 
 #### Scenario: Conversación oculta
 - **GIVEN** una conversación propia oculta (`hidden_at` escrito)

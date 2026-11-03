@@ -31,6 +31,8 @@ from typing import Any
 
 import httpx
 import pytest
+from sqlalchemy.dialects import postgresql
+from sqlalchemy.sql.dml import Insert
 
 from app.core.database import get_db
 from app.main import app
@@ -48,12 +50,27 @@ from tests.support import FakeResult, _entidad, cumple_el_where, make_user
 AL_INSERTAR = datetime(2026, 11, 3, 15, 0, tzinfo=UTC)
 
 
+class _UnaFila:
+    """El `Result` de un `INSERT … RETURNING` de una fila: solo lo que lee el repositorio."""
+
+    def __init__(self, fila: Any) -> None:
+        self._fila = fila
+
+    def scalar_one(self) -> Any:
+        return self._fila
+
+
 class _BaseDeValoraciones:
     """Una sesión de base de datos con conversaciones y valoraciones.
 
     Sirve `sessions` y `session_ratings` evaluando el WHERE de verdad: una
     consulta que perdiera el filtro por persona devolvería la valoración de
     otra. Cualquier otra sentencia es un fallo ruidoso, no un resultado vacío.
+
+    Desde la revisión de código del 2026-11-03 (H2) la valoración se escribe con
+    un `INSERT … ON CONFLICT (session_id, user_id) DO UPDATE … RETURNING`: el doble
+    lo aplica como lo haría la base, creando la fila o cambiando la que ya hay (y su
+    `updated_at`), y la devuelve.
     """
 
     def __init__(self, sesiones: list[Session], valoraciones: list[SessionRating] | None = None) -> None:
@@ -75,8 +92,32 @@ class _BaseDeValoraciones:
     def commits(self) -> int:
         return self.orden.count("commit")
 
+    def _insertar_o_cambiar(self, stmt: Insert) -> _UnaFila:
+        """El `INSERT … ON CONFLICT DO UPDATE … RETURNING` de una valoración, aplicado a las listas."""
+        valores = stmt.compile(dialect=postgresql.dialect()).params
+        existente = next(
+            (
+                v
+                for v in self.todas_las_valoraciones
+                if (v.session_id, v.user_id) == (valores["session_id"], valores["user_id"])
+            ),
+            None,
+        )
+        if existente is not None:
+            existente.rating = valores["rating"]
+            existente.updated_at = AL_INSERTAR
+            return _UnaFila(existente)
+        nueva = SessionRating(
+            id=uuid.uuid4(), session_id=valores["session_id"], user_id=valores["user_id"], rating=valores["rating"]
+        )
+        self.added.append(nueva)
+        self.orden.append("nueva SessionRating")
+        return _UnaFila(nueva)
+
     async def execute(self, stmt: Any) -> FakeResult:
         self.sentencias.append(stmt)
+        if isinstance(stmt, Insert) and stmt.table.name == SessionRating.__tablename__:
+            return self._insertar_o_cambiar(stmt)
         entidad = _entidad(stmt)
         if entidad is Session:
             return FakeResult([f for f in self.sesiones if cumple_el_where(stmt.whereclause, f)])
@@ -246,6 +287,28 @@ async def test_valorar_crea_y_anota_en_la_bitacora(montar, estudiante):
     assert registro.target_id == propia.id
     assert registro.detail == {"rating": 4, "previous_rating": None}
     assert registro.ip_address == "127.0.0.1"
+
+
+async def test_la_valoracion_se_escribe_con_un_solo_insert_on_conflict(montar, estudiante):
+    """H2 de la revisión (2026-11-03): crear y cambiar son la MISMA sentencia, y no hay carrera entre leer y escribir.
+
+    Con «leer y, si no hay, insertar», dos primeras valoraciones a la vez (un doble clic en
+    los corazones) leían las dos «no hay» y la segunda chocaba con
+    `uq_session_ratings_session_user`: un 500. La carrera real, con dos conexiones, está en
+    `tests/postgres/test_valoracion_concurrente_en_postgres.py`.
+    """
+    propia = conversacion(estudiante)
+    base = montar(_BaseDeValoraciones([propia], [valoracion(propia, 2)]))
+
+    respuesta = await pedir("PUT", propia.id, 5)
+
+    assert respuesta.status_code == 200, respuesta.text
+    inserciones = [s for s in base.sentencias if isinstance(s, Insert)]
+    assert len(inserciones) == 1, "la valoración no se escribe con una sola sentencia"
+    sql = str(inserciones[0].compile(dialect=postgresql.dialect()))
+    assert "ON CONFLICT (session_id, user_id) DO UPDATE" in sql, sql
+    assert "RETURNING" in sql, sql
+    assert not [o for o in base.added if isinstance(o, SessionRating)], "además se añadió la fila a mano con `add`"
 
 
 async def test_valorar_confirma_una_vez_con_su_bitacora(montar, estudiante):
