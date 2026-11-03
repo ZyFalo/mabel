@@ -25,4 +25,3 @@ httpx>=0.27,<1
 # scipy y python-multipart salieron con la importación y la pestaña «Estudio»
 # (`retiro-del-estudio`, 2026-10-18), y numpy se queda porque Uso lo usa.
 numpy>=2.0,<3
-ruff>=0.8,<1
