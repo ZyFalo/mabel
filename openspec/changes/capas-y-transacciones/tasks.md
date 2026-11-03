@@ -104,22 +104,25 @@
 
 ## 6. La elegibilidad en un repositorio y las consultas de `users` (A-2b)
 
-- [ ] 6.1 Preparar la siembra y el volcado:
+- [x] 6.1 Preparar la siembra y el volcado:
   - la siembra determinista, `backend/tests/postgres/siembra_de_investigacion.py`: el elegible y las tres personas no elegibles, con datos en todas las superficies;
   - `backend/scripts/volcar_superficies_de_investigacion.py`, que se niega a correr si la base no es local o su nombre no lleva «prueba» o «test», y usa reloj y clave de seudónimos fijos.
 
   Volcar **antes**, con el código previo a este grupo, y guardar los volcados y su `sha256` en la carpeta del equipo. Comprobar con `test_despliegue.py` que el guion queda fuera de la imagen.
-- [ ] 6.2 Escribir las pruebas semánticas:
+  **2026-11-03**: la siembra crea su propia base (una plantilla por módulo y una copia por prueba), así que no depende de lo que haya en la base compartida. Dos volcados seguidos de antes, idénticos. `test_despliegue.py` en verde: el guion queda fuera por la lista de permitidos.
+- [x] 6.2 Escribir las pruebas semánticas:
   - `backend/tests/test_superficies_de_investigacion.py`, con el recorrido de la expresión `WHERE` por superficie, una consulta por petición y `test_solo_el_repositorio_consulta_la_elegibilidad`. Esta última cae hoy porque `consent_eligibility.py` sigue en `services/`; las demás pasan hoy;
   - `backend/tests/postgres/test_superficies_de_investigacion_en_postgres.py`, con la invariancia y las cifras operativas, que pasan hoy;
   - en `test_capas.py`, `test_ningun_router_construye_sql_ni_escribe_con_el_orm` pasa a estricta y cae con las 3 consultas de `users` de los routers.
 
   Anotar cuál cae y con qué mensaje.
-- [ ] 6.3 Crear `repositories/research_eligibility_repository.py` como dice la decisión 3 del diseño. Inyectarlo en `AdminMetricsService`, cambiar sus 7 llamadas y que los dos guiones de la tesis lo construyan sobre su sesión (`AdminStudyImportService` ya no existe). Borrar `services/consent_eligibility.py`, corregir sus importadores y quitar su techo de `test_capas.py`. En `test_research_eligibility.py` solo cambian la importación y la forma de llamar; el diff no puede tocar ninguna aserción. Las 12 pruebas que sustituían `get_research_eligible_user_ids` por su nombre pasan a sustituir `ResearchEligibilityRepository.eligible_user_ids`, con los mismos dobles. Volcar **después** y comparar con `cmp`.
-- [ ] 6.4 Pasar a `UserRepository` las 3 consultas de routers y las 11 de `users_service.py`, con la misma sentencia y los métodos de la decisión 6 (con la adaptación de `design.md`, «Actualización del 2026-11-03»). En `test_capas.py`, `users_service.py` baja a 13 consultas y salen los techos de los routers. Volcar **después** y comparar con `cmp`.
-- [ ] 6.5 Suites completas, con y sin `PRUEBAS_POSTGRES_URL`. Las e2e del panel (Métricas, Usuarios y Bitácora; Importación ya no existe) las corre el orquestador.
-- [ ] 6.6 Mutaciones M22 a M28 y las de `test_research_eligibility.py` sobre el repositorio nuevo (las M9a y M9c de ⑧ ya no aplican: su detector se retiró con el estudio). Restaurar y comprobar con `cmp`. Citar en esta tarea los `sha256` de los volcados de antes y de después.
-- [ ] 6.7 En el mismo commit, la documentación:
+  **2026-11-03**: sobre el código de antes caían `test_solo_el_repositorio_consulta_la_elegibilidad` («la regla de elegibilidad sigue en services/») y la estricta de los routers («un router construye SQL o escribe con la sesión», con los dos del panel); las 12 de las superficies, la de una consulta por petición y las 14 de PostgreSQL pasaban.
+- [x] 6.3 Crear `repositories/research_eligibility_repository.py` como dice la decisión 3 del diseño. Inyectarlo en `AdminMetricsService`, cambiar sus 7 llamadas y que los dos guiones de la tesis lo construyan sobre su sesión (`AdminStudyImportService` ya no existe). Borrar `services/consent_eligibility.py`, corregir sus importadores y quitar su techo de `test_capas.py`. En `test_research_eligibility.py` solo cambian la importación y la forma de llamar; el diff no puede tocar ninguna aserción. Las 12 pruebas que sustituían `get_research_eligible_user_ids` por su nombre pasan a sustituir `ResearchEligibilityRepository.eligible_user_ids`, con los mismos dobles. Volcar **después** y comparar con `cmp`.
+- [x] 6.4 Pasar a `UserRepository` las 3 consultas de routers y las 11 de `users_service.py`, con la misma sentencia y los métodos de la decisión 6 (con la adaptación de `design.md`, «Actualización del 2026-11-03»). En `test_capas.py`, `users_service.py` baja a 13 consultas y salen los techos de los routers. Volcar **después** y comparar con `cmp`.
+- [x] 6.5 Suites completas, con y sin `PRUEBAS_POSTGRES_URL`. Las e2e del panel (Métricas, Usuarios y Bitácora; Importación ya no existe) las corre el orquestador.
+- [x] 6.6 Mutaciones M22 a M28 y las de `test_research_eligibility.py` sobre el repositorio nuevo (las M9a y M9c de ⑧ ya no aplican: su detector se retiró con el estudio). Restaurar y comprobar con `cmp`. Citar en esta tarea los `sha256` de los volcados de antes y de después.
+  **2026-11-03**: los tres volcados (antes, tras 6.3 y tras 6.4) son idénticos byte a byte, `sha256` `b88971a5052a6732cf49bdfe0b69987cf400da221db44a067019eb5772794ab6` (8 541 bytes). Las mutaciones, en el mensaje del commit del grupo.
+- [x] 6.7 En el mismo commit, la documentación:
   - `docs/BACKEND_SERVICES.md`: §1, los recuentos finales; §3, métricas e importación; §5, el repositorio nuevo y los métodos de `UserRepository`;
   - `docs/ADMIN_PANEL.md` y `docs/DB_SCHEMA.md`, donde citan `consent_eligibility`;
   - `CLAUDE.md`: «`consent_eligibility` asserts `role == "student"`», con la ruta nueva;
@@ -131,7 +134,7 @@
 
 > **2026-11-03** (decisión 88): producción queda congelada en la 1.0.0. Este cambio se commitea en su rama, el orquestador lo integra en `release/testing` y corre las e2e, y sale con la 1.1.0 después del piloto; hasta entonces no hay paso a `master` ni comprobación en producción (7.3 a 7.6).
 
-- [ ] 7.1 Suites completas en el checkout del cambio:
+- [ ] 7.1 Suites completas en el checkout del cambio (**2026-11-03**, rebasado sobre `71bef7d`: pytest 7054 pasan, 207 saltadas y 29 xfail; PostgreSQL 205 pasan y 2 saltadas, con la red de contratos sin regenerar; ruff y su formato limpios; `verify_docs` en 0; cada commit de grupo pasa la suite sin base por sí solo. El cliente no cambia salvo la e2e nueva, y las e2e las corre el orquestador):
   - pytest sin y con `PRUEBAS_POSTGRES_URL` y `ruff check app tests scripts`;
   - vitest, tsc, ESLint con techo de 20 avisos y build;
   - **la serie e2e completa** contra el backend del cambio, porque toca el inicio de sesión que usan todas, las preferencias, las valoraciones y el panel.

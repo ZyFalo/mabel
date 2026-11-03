@@ -135,7 +135,7 @@ class TestLoQueSaleEnElCsv:
         async def todos_elegibles(columna):
             return true()
 
-        servicio.research_user_id_filter = todos_elegibles
+        servicio.eligibility.research_user_id_filter = todos_elegibles
 
         (fila,) = await filas_del_csv(servicio.export_csv("safety", None, None))
 

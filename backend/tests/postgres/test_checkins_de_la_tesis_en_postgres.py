@@ -18,6 +18,7 @@ from sqlalchemy import delete
 from app.core.fechas import BOGOTA
 from app.models.session import Session as SessionModel
 from app.models.user import User
+from app.repositories.research_eligibility_repository import ResearchEligibilityRepository
 from scripts import checkins_de_la_tesis as checkins
 
 pytestmark = pytest.mark.postgres
@@ -79,7 +80,7 @@ async def test_por_participante_en_orden_y_solo_quien_entra(fabrica, monkeypatch
     async def elegibles(db):
         return [ana.id, beto.id]
 
-    monkeypatch.setattr(checkins, "get_research_eligible_user_ids", elegibles)
+    monkeypatch.setattr(ResearchEligibilityRepository, "eligible_user_ids", elegibles)
     try:
         async with fabrica() as db:
             filas = await checkins.checkins_de_la_tesis(db, sorteo=_Igual())

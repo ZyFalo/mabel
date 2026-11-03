@@ -26,7 +26,7 @@ Qué hace
 --------
 Para un rango de fechas (días de Bogotá, los dos incluidos), y contando solo
 los eventos y las respuestas de Mabel de quien entra en la investigación en el
-momento de lanzarlo (`consent_eligibility.get_research_eligible_user_ids`):
+momento de lanzarlo (`ResearchEligibilityRepository.eligible_user_ids`):
 
 - eventos por tipo, en totales del rango;
 - la tasa de respuestas con señal de riesgo, sobre las conversaciones que
@@ -66,14 +66,14 @@ from app.core.fechas import fin_del_dia_en_bogota, inicio_del_dia_en_bogota
 from app.models.message import Message, no_es_un_saludo
 from app.models.safety_event import SafetyEvent
 from app.models.session import Session as SessionModel
-from app.services.consent_eligibility import get_research_eligible_user_ids
+from app.repositories.research_eligibility_repository import ResearchEligibilityRepository
 
 CUANTAS_CLAVES = 10
 
 
 async def cifras_de_seguridad(db: AsyncSession, desde: date, hasta: date) -> dict[str, Any]:
     """Las cifras de seguridad del rango, solo de quien entra en la investigación."""
-    elegibles = await get_research_eligible_user_ids(db)
+    elegibles = await ResearchEligibilityRepository(db).eligible_user_ids()
     inicio = inicio_del_dia_en_bogota(desde)
     fin = fin_del_dia_en_bogota(hasta)
     del_rango = (SafetyEvent.created_at >= inicio, SafetyEvent.created_at <= fin)

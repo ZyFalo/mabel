@@ -34,7 +34,7 @@ from sqlalchemy.dialects import postgresql
 
 from app.core.anonimizacion import EVENTOS, INVESTIGACION, seudonimo
 from app.core.config import settings
-from app.services.admin import metrics_service
+from app.repositories.research_eligibility_repository import ResearchEligibilityRepository
 from app.services.admin.metrics_service import AdminMetricsService
 from tests.test_eventos_sin_llaves import (
     ADMIN,
@@ -196,7 +196,7 @@ async def _consultas_de_seguridad(monkeypatch, elegibles: list[uuid.UUID]) -> li
     async def conjunto(db):
         return elegibles
 
-    monkeypatch.setattr(metrics_service, "get_research_eligible_user_ids", conjunto)
+    monkeypatch.setattr(ResearchEligibilityRepository, "eligible_user_ids", conjunto)
     db = _SesionQueGuardaTodo()
     servicio = AdminMetricsService(db)
     await servicio.metrics_safety(None, None)

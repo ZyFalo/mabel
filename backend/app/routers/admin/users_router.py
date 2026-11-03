@@ -28,12 +28,12 @@ from datetime import date
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.middleware.auth import require_admin, require_admin_or_reviewer
 from app.models.user import User
+from app.repositories.user_repository import UserRepository
 from app.schemas.admin import (
     BulkCohortRequest,
     BulkCohortResponse,
@@ -128,9 +128,8 @@ async def list_distinct_cohorts(
     path-resolution order matches the literal segment first instead of
     treating "cohorts" as a uuid (which would 422).
     """
-    stmt = select(User.cohort).where(User.cohort.is_not(None)).distinct().order_by(User.cohort)
-    result = await db.execute(stmt)
-    return [c for (c,) in result.all() if c]
+    # La consulta vive en `UserRepository` desde el 2026-11-03 (ningún router construye SQL).
+    return await UserRepository(db).list_distinct_cohorts()
 
 
 @router.post("/bulk-action", response_model=BulkUserActionResponse)

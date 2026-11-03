@@ -44,6 +44,7 @@ from app.models.session import Session as SessionModel
 from app.models.user import User
 from app.repositories.consent_repository import LATEST_CONSENT_ORDER
 from app.repositories.password_reset_repository import PasswordResetRepository
+from app.repositories.user_repository import UserRepository
 from app.schemas.admin import UserAdminDetail, UserAdminListItem
 from app.services.audit_service import anonimizar_bitacora, audit_log_action
 from app.services.auth_service import AuthService, nuevo_token_de_contrasena
@@ -112,6 +113,8 @@ class AdminUsersService:
 
     def __init__(self, db: AsyncSession):
         self.db = db
+        # Las búsquedas de cuentas por id o por correo (decisión 6 de `capas-y-transacciones`).
+        self.user_repo = UserRepository(db)
 
     # ----- internal helpers -------------------------------------------------
 
@@ -326,8 +329,7 @@ class AdminUsersService:
         "admin", así que la bitácora no habría podido distinguir quién
         consultó una ficha.
         """
-        user_result = await self.db.execute(select(User).where(User.id == user_id))
-        user = user_result.scalar_one_or_none()
+        user = await self.user_repo.get_by_id(user_id)
         if user is None:
             return None
 
@@ -492,8 +494,7 @@ class AdminUsersService:
           - la comparación de duplicados va en minúsculas porque el validador
             normaliza, pero lo ya guardado en producción no pasó por él.
         """
-        result = await self.db.execute(select(User).where(User.id == user_id))
-        user = result.scalar_one_or_none()
+        user = await self.user_repo.get_by_id(user_id)
         if user is None or user.deleted_at is not None:
             raise ValueError("USER_NOT_FOUND")
         if user.role in _STAFF_ROLES:
@@ -503,8 +504,7 @@ class AdminUsersService:
         if (user.email or "").lower() == nuevo:
             raise ValueError("EMAIL_UNCHANGED")
 
-        ocupado = await self.db.execute(select(User).where(func.lower(User.email) == nuevo, User.id != user_id))
-        if ocupado.scalar_one_or_none() is not None:
+        if await self.user_repo.get_by_email_excluding(nuevo, user_id) is not None:
             raise ValueError("EMAIL_ALREADY_EXISTS")
 
         anterior = user.email
@@ -547,8 +547,7 @@ class AdminUsersService:
         admin_id: uuid.UUID,
         ip: str | None = None,
     ) -> User:
-        result = await self.db.execute(select(User).where(User.id == user_id))
-        user = result.scalar_one_or_none()
+        user = await self.user_repo.get_by_id(user_id)
         if user is None:
             raise ValueError("USER_NOT_FOUND")
         if user.role in _STAFF_ROLES:
@@ -591,8 +590,7 @@ class AdminUsersService:
         own audit_log row so the timeline of disable/enable cycles is
         preserved.
         """
-        result = await self.db.execute(select(User).where(User.id == user_id))
-        user = result.scalar_one_or_none()
+        user = await self.user_repo.get_by_id(user_id)
         if user is None:
             raise ValueError("USER_NOT_FOUND")
         if user.disabled_at is None:
@@ -649,8 +647,7 @@ class AdminUsersService:
         - `ROLE_UNCHANGED`: sin esto, repetir la acción escribiría una
           concesión falsa en la bitácora con una justificación nueva.
         """
-        result = await self.db.execute(select(User).where(User.id == user_id))
-        user = result.scalar_one_or_none()
+        user = await self.user_repo.get_by_id(user_id)
         if user is None:
             raise ValueError("USER_NOT_FOUND")
         if user.id == admin_id:
@@ -729,8 +726,7 @@ class AdminUsersService:
         # En minúsculas, como `change_user_email`: lo ya guardado en producción
         # no pasó por el validador. `all()` y no `scalar_one_or_none()`: si dos
         # filas viejas difieren solo en mayúsculas, sigue siendo «ya existe».
-        ocupado = await self.db.execute(select(User).where(func.lower(User.email) == correo))
-        if ocupado.scalars().all():
+        if await self.user_repo.list_by_email_lower(correo):
             raise ValueError("EMAIL_ALREADY_EXISTS")
 
         # bcrypt en un hilo, como en el resto de la aplicación (E-2).
@@ -799,8 +795,7 @@ class AdminUsersService:
         and `audit_logs.target_id` is a plain UUID column with no FK so it
         keeps the deleted user's id forever (Evo 005b pattern).
         """
-        result = await self.db.execute(select(User).where(User.id == user_id))
-        user = result.scalar_one_or_none()
+        user = await self.user_repo.get_by_id(user_id)
         if user is None:
             raise ValueError("USER_NOT_FOUND")
         if user.role in _STAFF_ROLES:
@@ -877,8 +872,7 @@ class AdminUsersService:
                 "not_found": [],
             }
 
-        result = await self.db.execute(select(User).where(User.id.in_(user_ids)))
-        found: dict[uuid.UUID, User] = {u.id: u for u in result.scalars().all()}
+        found: dict[uuid.UUID, User] = {u.id: u for u in await self.user_repo.get_by_ids(user_ids)}
 
         not_found = [uid for uid in user_ids if uid not in found]
         skipped_admin: list[uuid.UUID] = []
@@ -1001,8 +995,7 @@ class AdminUsersService:
         ip: str | None = None,
     ) -> User:
         """Set or clear `users.cohort`. Writes audit_logs + commits atomically (D-12)."""
-        result = await self.db.execute(select(User).where(User.id == user_id))
-        user = result.scalar_one_or_none()
+        user = await self.user_repo.get_by_id(user_id)
         if user is None:
             raise ValueError("USER_NOT_FOUND")
         if user.role in _STAFF_ROLES:
@@ -1012,7 +1005,7 @@ class AdminUsersService:
             # Faltaba aquí, y solo aquí: el endpoint masivo la devolvía en
             # `skipped_admin` mientras el individual respondía 200 y la
             # etiquetaba. No contamina los datos de la tesis —
-            # `get_research_eligible_user_ids` filtra además por
+            # `ResearchEligibilityRepository.eligible_user_ids` filtra además por
             # `role == 'student'`— pero sí el panel: `dashboard_kpis(cohort=…)`
             # cuenta por `User.cohort` sin mirar el rol, así que un miembro
             # del personal etiquetado infla el total de esa cohorte.
@@ -1069,8 +1062,7 @@ class AdminUsersService:
                 "skipped_admin": [],
             }
 
-        result = await self.db.execute(select(User).where(User.id.in_(user_ids)))
-        found: dict[uuid.UUID, User] = {u.id: u for u in result.scalars().all()}
+        found: dict[uuid.UUID, User] = {u.id: u for u in await self.user_repo.get_by_ids(user_ids)}
 
         not_found = [uid for uid in user_ids if uid not in found]
         skipped_admin: list[uuid.UUID] = []

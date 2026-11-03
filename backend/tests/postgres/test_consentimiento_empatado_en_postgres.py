@@ -3,7 +3,7 @@
 Qué protege. «El último consentimiento» de un estudiante lo leen cinco consultas: el acceso
 (`require_consent`, por `ConsentRepository.get_latest_by_user`), el listado y la ficha del
 panel (`AdminUsersService._get_latest_consents`), la elegibilidad para la investigación
-(`get_research_eligible_user_ids`), la exportación de sus datos (`AccountService.export_data`)
+(`ResearchEligibilityRepository.eligible_user_ids`), la exportación de sus datos (`AccountService.export_data`)
 y el borrado de su historial (`HistoryService._get_active_scope`). Dos consentimientos con la
 misma `accepted_at` —`CURRENT_TIMESTAMP` es la hora de inicio de la transacción, así que dos
 aceptaciones escritas en la misma transacción empatan al microsegundo— los desempata el plan de
@@ -36,10 +36,10 @@ from app.models.audit_log import AuditLog
 from app.models.consent import Consent
 from app.models.consent_version import ConsentVersion
 from app.models.user import User
+from app.repositories.research_eligibility_repository import ResearchEligibilityRepository
 from app.repositories.user_repository import UserRepository
 from app.services.account_service import AccountService
 from app.services.admin.users_service import AdminUsersService
-from app.services.consent_eligibility import get_research_eligible_user_ids
 from app.services.history_service import HistoryService
 
 pytestmark = pytest.mark.postgres
@@ -139,7 +139,7 @@ async def test_todas_las_lecturas_ven_el_mismo_consentimiento(
         ficha = await AdminUsersService(db).get_user_detail(estudiante.id, admin.id, "admin")
     en_la_puerta = await _en_la_puerta(fabrica, estudiante)
     async with fabrica() as db:
-        elegible = estudiante.id in await get_research_eligible_user_ids(db)
+        elegible = estudiante.id in await ResearchEligibilityRepository(db).eligible_user_ids()
     async with fabrica() as db:
         alcance_del_historial = await HistoryService(db)._get_active_scope(estudiante.id)
     async with fabrica() as db:

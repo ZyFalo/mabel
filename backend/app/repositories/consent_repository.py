@@ -9,7 +9,7 @@ from app.models.consent import Consent
 # empatan, el de `id` mayor. Es la ÚNICA regla, y la usan todas sus lecturas: el
 # acceso del estudiante (`get_latest_by_user`, que lee `require_consent`), el
 # listado y la ficha del panel (`AdminUsersService._get_latest_consents`), la
-# elegibilidad para la investigación (`get_research_eligible_user_ids`), la
+# elegibilidad para la investigación (`ResearchEligibilityRepository.eligible_user_ids`), la
 # exportación de sus datos (`AccountService.export_data`) y el borrado de su
 # historial (`HistoryService._get_active_scope`). Cada una filtra lo suyo (las dos
 # últimas, solo los no revocados) y ordena con esto.

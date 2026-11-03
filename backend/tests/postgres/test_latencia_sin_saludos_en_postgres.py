@@ -23,7 +23,7 @@ from app.core.fechas import BOGOTA
 from app.models.message import Message
 from app.models.session import Session as SessionModel
 from app.models.user import User
-from app.services.admin import metrics_service
+from app.repositories.research_eligibility_repository import ResearchEligibilityRepository
 from app.services.admin.metrics_service import AdminMetricsService
 from scripts import medir_latencias_del_estudio as guion
 
@@ -94,7 +94,7 @@ async def test_las_cifras_del_panel_no_cuentan_el_saludo(fabrica, monkeypatch):
     async def elegibles(db):
         return [persona.id]
 
-    monkeypatch.setattr(metrics_service, "get_research_eligible_user_ids", elegibles)
+    monkeypatch.setattr(ResearchEligibilityRepository, "eligible_user_ids", elegibles)
     try:
         async with fabrica() as db:
             servicio = AdminMetricsService(db)

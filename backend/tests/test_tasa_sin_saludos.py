@@ -30,6 +30,7 @@ import uuid
 from datetime import date
 from pathlib import Path
 
+from app.repositories.research_eligibility_repository import ResearchEligibilityRepository
 from app.services.admin.metrics_service import AdminMetricsService
 from scripts import cifras_de_seguridad_de_la_tesis as cifras
 from tests.test_latencia_sin_saludos import PREDICADO, _SesionQueCompila
@@ -55,7 +56,7 @@ async def _lo_que_pregunta_el_guion(monkeypatch) -> list[str]:
     async def elegibles(db):
         return [PARTICIPANTE]
 
-    monkeypatch.setattr(cifras, "get_research_eligible_user_ids", elegibles)
+    monkeypatch.setattr(ResearchEligibilityRepository, "eligible_user_ids", elegibles)
     db = _SesionQueCompila()
     await cifras.cifras_de_seguridad(db, date(2026, 11, 1), date(2026, 12, 15))
     return db.sentencias

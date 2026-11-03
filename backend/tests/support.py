@@ -498,7 +498,7 @@ class FakeAsyncSession:
 class CapturingSession:
     """Sesión que solo captura el `select` y devuelve filas preparadas.
 
-    Para `get_research_eligible_user_ids`, que no lee objetos ORM sino
+    Para `ResearchEligibilityRepository.eligible_user_ids`, que no lee objetos ORM sino
     tuplas: `result.all()` devuelve `[(uuid,), ...]`. Guardar la sentencia
     permite compilarla y afirmar sobre el SQL que de verdad se emite.
     """

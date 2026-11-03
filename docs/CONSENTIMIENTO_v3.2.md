@@ -324,7 +324,7 @@ Esta tabla es la razón de ser del documento: que no vuelva a haber un texto que
 | 5 | En la tesis, solo los eventos de quien participa | `backend/scripts/cifras_de_seguridad_de_la_tesis.py` |
 | 6 | Ningún panel muestra el contenido | `tests/test_admin_no_message_content.py` lo impide en los esquemas |
 | 6 | Del reporte se ve el motivo y el comentario, no la conversación | `services/admin/reports_service.py` (D-03) |
-| 7 | «Solo para acompañarte» no limita el acceso, y elegirlo después saca lo anterior | `consent_eligibility.py`: el último alcance elegido decide el estudio, no el acceso |
+| 7 | «Solo para acompañarte» no limita el acceso, y elegirlo después saca lo anterior | `research_eligibility_repository.py` (hasta el 2026-11-03, `consent_eligibility.py`): el último alcance elegido decide el estudio, no el acceso |
 | 6, 7 | † La aplicación no carga resultados del estudio ni evalúa respuestas de Mabel | Sin la página «Cargar datos del estudio», sin la pestaña Estudio y sin las tablas `survey_responses` y `empathy_ratings` (decisión 63; cliente y servidor salen juntos) |
 | 9 | La exportación entrega perfil, consentimiento, preferencias y recuentos | `account_service.export_data` |
 | 9 | † Borrar todas las conversaciones desde Ajustes | `DELETE /users/me/messages` con «CONFIRMAR» (A4, grupo 5) |

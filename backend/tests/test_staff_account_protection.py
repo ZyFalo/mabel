@@ -346,7 +346,7 @@ class TestCohorte:
         individualmente — que es justo el camino que usa la interfaz.
 
         Por qué importaba aunque no contaminara la tesis:
-        `get_research_eligible_user_ids` filtra además por `role ==
+        `ResearchEligibilityRepository.eligible_user_ids` filtra además por `role ==
         'student'`, así que la cuenta nunca entraba en las agregaciones del
         estudio. Pero `dashboard_kpis(cohort=…)` cuenta por `User.cohort`
         sin mirar el rol, así que un miembro del personal etiquetado inflaba

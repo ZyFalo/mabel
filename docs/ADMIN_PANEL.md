@@ -620,7 +620,7 @@ Los endpoints retirados eran `GET /queue`, `POST /`, `GET /rated`,
 
 1. **Nadie podía usarlo.** Medición en producción: 0 filas en `empathy_ratings`,
    0 cohortes asignadas y 0 consentimientos con alcance de investigación
-   (`uso_mejora_anon`). El filtro de elegibilidad de `consent_eligibility.py`
+   (`uso_mejora_anon`). El filtro de elegibilidad de `research_eligibility_repository.py`
    dejaba la cola permanentemente vacía.
 2. **«Cargar más» descartaba el trabajo del evaluador.** El botón refetcheaba
    la cola con `ORDER BY random()` y reemplazaba el estado local, perdiendo los
@@ -1380,7 +1380,7 @@ Captura común: `actor_id`, `actor_role`, `action`, `target_type`, `target_id`, 
 
 ### 12.5 Consent-scope eligibility (research vs operacional)
 
-El campo `consents.scope` (`solo_uso` | `uso_mejora_anon`) dejó de ser decorativo: define qué datos entran a las superficies de investigación. Single source of truth: `backend/app/services/consent_eligibility.py` (`get_research_eligible_user_ids`).
+El campo `consents.scope` (`solo_uso` | `uso_mejora_anon`) dejó de ser decorativo: define qué datos entran a las superficies de investigación. Single source of truth: `backend/app/repositories/research_eligibility_repository.py` (`ResearchEligibilityRepository.eligible_user_ids`; hasta el 2026-11-03, la función `get_research_eligible_user_ids` del módulo `consent_eligibility` de los servicios).
 
 **Regla:** un usuario es research-eligible si su última fila no-revocada en `consents` tiene `scope = 'uso_mejora_anon'`. NO se exige que esa fila pertenezca a la `consent_version` activa actual — así, publicar una nueva versión no vacía el dashboard mientras los usuarios re-aceptan.
 

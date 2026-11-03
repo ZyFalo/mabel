@@ -51,14 +51,11 @@ REGLA = "muévela a un repositorio (docs/BACKEND_SERVICES.md §1)"
 # ---------------------------------------------------------------------------
 
 TECHO_DE_CONSULTAS: dict[str, int] = {
-    "routers/admin/audit_logs_router.py": 2,
-    "routers/admin/users_router.py": 1,
     "services/account_service.py": 5,
     "services/admin/config_service.py": 4,
     "services/admin/metrics_service.py": 31,
-    "services/admin/users_service.py": 24,
+    "services/admin/users_service.py": 13,
     "services/audit_service.py": 1,
-    "services/consent_eligibility.py": 2,
     "services/history_service.py": 7,
     "services/notas_de_revision.py": 2,
 }
@@ -220,6 +217,23 @@ def test_el_sql_fuera_de_los_repositorios_no_crece():
         REGLA,
     )
     assert not errores, "\n".join(errores)
+
+
+def test_ningun_router_construye_sql_ni_escribe_con_el_orm():
+    """Toda lectura y escritura de la base pasa por un servicio o un repositorio (decisión 2).
+
+    Una regla nítida en vez de un techo: «un router no toca la base» se revisa
+    mejor que un número.
+    """
+    con_sql = sorted(
+        f"{ruta}: {r.consultas} consultas y {r.escrituras} escrituras con la sesión"
+        for ruta, r in _modulos("routers").items()
+        if r.consultas or r.escrituras
+    )
+    assert not con_sql, (
+        "un router construye SQL o escribe con la sesión; llévalo a un servicio o a un repositorio:\n"
+        + ("\n".join(con_sql))
+    )
 
 
 def test_los_routers_no_ganan_commits():

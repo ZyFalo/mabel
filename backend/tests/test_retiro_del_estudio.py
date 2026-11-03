@@ -35,6 +35,7 @@ from app.core.database import get_db
 from app.main import app
 from app.middleware.auth import require_admin
 from app.models import Base
+from app.repositories.research_eligibility_repository import ResearchEligibilityRepository
 from app.routers.admin import metrics_router
 from app.services import audit_service
 from app.services.admin import metrics_service
@@ -138,7 +139,7 @@ class TestElCsvDeEstudio:
         async def conjunto(db):
             return []
 
-        monkeypatch.setattr(metrics_service, "get_research_eligible_user_ids", conjunto)
+        monkeypatch.setattr(ResearchEligibilityRepository, "eligible_user_ids", conjunto)
         servicio = AdminMetricsService(_SesionQueGuardaTodo())
 
         filas = [fila async for fila in servicio.export_csv("study", None, None)]
@@ -154,7 +155,7 @@ class TestElResumen:
         async def conjunto(db):
             return []
 
-        monkeypatch.setattr(metrics_service, "get_research_eligible_user_ids", conjunto)
+        monkeypatch.setattr(ResearchEligibilityRepository, "eligible_user_ids", conjunto)
         db = _SesionQueGuardaTodo()
 
         resumen = await AdminMetricsService(db).dashboard_kpis()
@@ -168,7 +169,7 @@ class TestElResumen:
         async def conjunto(db):
             return []
 
-        monkeypatch.setattr(metrics_service, "get_research_eligible_user_ids", conjunto)
+        monkeypatch.setattr(ResearchEligibilityRepository, "eligible_user_ids", conjunto)
 
         resumen = await AdminMetricsService(_SesionQueGuardaTodo()).dashboard_kpis(cohort="un-grupo")
 
@@ -421,7 +422,7 @@ class TestLoQueSeQueda:
         async def conjunto(db):
             return []
 
-        monkeypatch.setattr(metrics_service, "get_research_eligible_user_ids", conjunto)
+        monkeypatch.setattr(ResearchEligibilityRepository, "eligible_user_ids", conjunto)
 
         resumen = await AdminMetricsService(_SesionQueGuardaTodo()).dashboard_kpis()
 

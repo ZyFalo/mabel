@@ -28,8 +28,8 @@ from app.models.safety_event import SafetyEvent
 from app.models.session import Session as SessionModel
 from app.models.session_rating import SessionRating
 from app.models.user import User
+from app.repositories.research_eligibility_repository import ResearchEligibilityRepository
 from app.routers.admin import metrics_router
-from app.services.admin import metrics_service
 from app.services.admin.metrics_service import AdminMetricsService
 from tests.support import make_user
 
@@ -206,7 +206,7 @@ async def test_con_filas_de_verdad_cada_ruta_responde_lo_mismo_que_antes(fabrica
     async def elegibles(db):
         return [p.id for p in filas["personas"]]
 
-    monkeypatch.setattr(metrics_service, "get_research_eligible_user_ids", elegibles)
+    monkeypatch.setattr(ResearchEligibilityRepository, "eligible_user_ids", elegibles)
 
     grabado: dict[str, dict] = {}
     for metodo in ("dashboard_kpis", "metrics_usage", "metrics_wellbeing", "metrics_technical", "metrics_safety"):

@@ -668,7 +668,7 @@ def metricas_con(eventos) -> AdminMetricsService:
     async def todos_elegibles(columna):
         return true()
 
-    servicio.research_user_id_filter = todos_elegibles
+    servicio.eligibility.research_user_id_filter = todos_elegibles
     return servicio
 
 

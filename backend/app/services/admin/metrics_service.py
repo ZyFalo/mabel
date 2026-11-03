@@ -20,7 +20,6 @@ la tesis. El Resumen tampoco lleva el SUS.
 
 from __future__ import annotations
 
-import uuid
 from collections.abc import AsyncGenerator
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
@@ -43,8 +42,8 @@ from app.models.message_report import MessageReport
 from app.models.safety_event import SafetyEvent
 from app.models.session import Session as SessionModel
 from app.models.user import User
+from app.repositories.research_eligibility_repository import ResearchEligibilityRepository
 from app.services.admin.safety_events_service import extract_severity
-from app.services.consent_eligibility import get_research_eligible_user_ids
 
 # Pilot study runs in Bogotá. All admin "today / last 30 days / per-day bucket"
 # semantics MUST be anchored to America/Bogota — anchoring to UTC produces a
@@ -133,32 +132,14 @@ def _bogota_date_of(col):
 
 
 class AdminMetricsService:
-    def __init__(self, db: AsyncSession) -> None:
+    def __init__(self, db: AsyncSession, eligibility: ResearchEligibilityRepository | None = None) -> None:
         self.db = db
-        # Lazy cache of research-eligible user_ids for the current request.
-        # We resolve it once (single SQL roundtrip) and re-use across
-        # every method that pulls research/analytics data, so a single
-        # dashboard load doesn't fire 10× the same eligibility query.
-        # ``None`` means "not yet loaded"; an empty list means "no
-        # eligible users" and is intentionally distinct from "not yet
-        # loaded" so we can short-circuit correctly.
-        self._eligible_ids_cache: list[uuid.UUID] | None = None
-
-    async def _research_eligible_ids(self) -> list[uuid.UUID]:
-        """Lazy-load and cache the research-eligible user_id list."""
-        if self._eligible_ids_cache is None:
-            self._eligible_ids_cache = await get_research_eligible_user_ids(self.db)
-        return self._eligible_ids_cache
-
-    async def research_user_id_filter(self, user_id_col):
-        """Return an ``in_`` predicate against any user_id column.
-
-        Lets callers without a ``User`` join still apply the eligibility
-        constraint (e.g. queries on ``SessionModel`` that only need
-        ``SessionModel.user_id``). Same empty-list semantics.
-        """
-        ids = await self._research_eligible_ids()
-        return user_id_col.in_(ids)
+        # Who enters the thesis: the rule lives in a repository (change
+        # `capas-y-transacciones`, decision 3, 2026-11-03; until then it lived
+        # in the module `services/consent_eligibility` and its cache here). One
+        # instance per request, so a dashboard load that asks for the filter on
+        # several surfaces fires a single eligibility query.
+        self.eligibility = eligibility or ResearchEligibilityRepository(db)
 
     # -----------------------------------------------------------------------
     # Dashboard
@@ -267,7 +248,7 @@ class AdminMetricsService:
         # sin tener que entrar al tab Bienestar.
         from app.models.session_rating import SessionRating
 
-        eligible_rating_filter = await self.research_user_id_filter(SessionRating.user_id)
+        eligible_rating_filter = await self.eligibility.research_user_id_filter(SessionRating.user_id)
         rating_avg_stmt = select(func.avg(SessionRating.rating), func.count()).where(
             SessionRating.created_at >= thirty_days_ago,
             SessionRating.created_at <= now,
@@ -371,10 +352,10 @@ class AdminMetricsService:
     ) -> dict[str, Any]:
         # RESEARCH SURFACE — Tab A "Uso" describes participation patterns
         # used in the thesis chapter. All four sub-aggregates restrict to
-        # research-eligible users (see consent_eligibility.py).
+        # research-eligible users (see research_eligibility_repository.py).
         from_d, to_d = _date_range(from_date, to_date)
         from_dt, to_dt = _to_dt(from_d), _to_dt(to_d, end=True)
-        eligible_user_filter = await self.research_user_id_filter(SessionModel.user_id)
+        eligible_user_filter = await self.eligibility.research_user_id_filter(SessionModel.user_id)
 
         # Active users per day (distinct user_id in sessions, Bogotá-day buckets)
         day_col = _bogota_day_trunc(SessionModel.started_at).label("day")
@@ -513,7 +494,7 @@ class AdminMetricsService:
         """
         from app.models.session_rating import SessionRating
 
-        eligible_user_filter = await self.research_user_id_filter(SessionRating.user_id)
+        eligible_user_filter = await self.eligibility.research_user_id_filter(SessionRating.user_id)
         base_filters = (
             SessionRating.created_at >= from_dt,
             SessionRating.created_at <= to_dt,
@@ -566,7 +547,7 @@ class AdminMetricsService:
         # research-eligible ids (Message itself has no user_id column).
         from_d, to_d = _date_range(from_date, to_date)
         from_dt, to_dt = _to_dt(from_d), _to_dt(to_d, end=True)
-        eligible_user_filter = await self.research_user_id_filter(SessionModel.user_id)
+        eligible_user_filter = await self.eligibility.research_user_id_filter(SessionModel.user_id)
 
         def _apply_msg_cohort(stmt):
             # ALWAYS join through SessionModel (required for the
@@ -846,7 +827,7 @@ class AdminMetricsService:
         # Sin filtro para la pestaña Seguridad (cambio `eventos-sueltos`): su
         # CSV es operativo, y nada de lo que exporta depende de quién entra en
         # la investigación.
-        eligible_session_filter = await self.research_user_id_filter(SessionModel.user_id)
+        eligible_session_filter = await self.eligibility.research_user_id_filter(SessionModel.user_id)
 
         if tab == "usage":
             yield ["date", "session_id_hash", "user_id_hash", "started_at", "ended_at", "messages_count"]
@@ -988,10 +969,10 @@ class AdminMetricsService:
         return int(value) if value is not None else 0
 
     async def _sessions_per_day(self, from_dt: datetime, to_dt: datetime, cohort: str | None = None) -> list[dict]:
-        # RESEARCH SURFACE — see consent_eligibility.py matrix. Only
+        # RESEARCH SURFACE — see the matrix in research_eligibility_repository.py. Only
         # sessions from users who opted into `uso_mejora_anon` count.
         day_col = _bogota_day_trunc(SessionModel.started_at).label("day")
-        eligible_filter = await self.research_user_id_filter(SessionModel.user_id)
+        eligible_filter = await self.eligibility.research_user_id_filter(SessionModel.user_id)
         stmt = (
             select(day_col, func.count().label("count"))
             .where(
@@ -1014,7 +995,7 @@ class AdminMetricsService:
         # user_id, then constrain on SessionModel.user_id. Sin el saludo
         # (`no_es_un_saludo`).
         day_col = _bogota_day_trunc(Message.created_at).label("day")
-        eligible_filter = await self.research_user_id_filter(SessionModel.user_id)
+        eligible_filter = await self.eligibility.research_user_id_filter(SessionModel.user_id)
         stmt = (
             select(day_col, func.avg(Message.latency_ms).label("avg_ms"))
             .join(SessionModel, Message.session_id == SessionModel.id)

@@ -17,6 +17,7 @@ from datetime import date
 
 from sqlalchemy.dialects import postgresql
 
+from app.repositories.research_eligibility_repository import ResearchEligibilityRepository
 from scripts import cifras_de_seguridad_de_la_tesis as cifras
 from tests.test_eventos_sin_llaves import _ResultadoVacio
 
@@ -36,7 +37,7 @@ async def _lanzar(monkeypatch) -> tuple[dict, list[str]]:
     async def elegibles(db):
         return [PARTICIPANTE]
 
-    monkeypatch.setattr(cifras, "get_research_eligible_user_ids", elegibles)
+    monkeypatch.setattr(ResearchEligibilityRepository, "eligible_user_ids", elegibles)
     base = _Base()
     salida = await cifras.cifras_de_seguridad(base, date(2026, 11, 1), date(2026, 12, 15))
     return salida, base.sql

@@ -40,7 +40,6 @@ from datetime import UTC, date, datetime
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import StreamingResponse
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.anonimizacion import BITACORA, exigir_clave, seudonimo
@@ -50,6 +49,7 @@ from app.core.fechas import fin_del_dia_en_bogota, inicio_del_dia_en_bogota
 from app.middleware.auth import require_admin
 from app.models.user import User
 from app.repositories.audit_log_repository import LOTE_DE_EXPORTACION, AuditLogRepository
+from app.repositories.user_repository import UserRepository
 from app.schemas.admin import AuditLogItem, PaginatedResponse
 from app.schemas.vocabularios import RolDeActor
 from app.services.admin.bitacora_para_el_administrador import (
@@ -115,16 +115,13 @@ async def _resolve_actor_filter(db: AsyncSession, raw: str | None) -> list[uuid.
         return [uuid.UUID(value)]
     except ValueError:
         pass
-    result = await db.execute(select(User.id).where(User.email.ilike(f"%{value.lower()}%")))
-    return [row[0] for row in result.all()]
+    # La búsqueda vive en `UserRepository` desde el 2026-11-03 (ningún router construye SQL).
+    return await UserRepository(db).find_ids_by_email_fragment(value)
 
 
 async def _resolve_actor_emails(db: AsyncSession, actor_ids: set[uuid.UUID]) -> dict[uuid.UUID, str]:
     """Batch lookup actor emails for masking (single query, no N+1)."""
-    if not actor_ids:
-        return {}
-    result = await db.execute(select(User.id, User.email).where(User.id.in_(actor_ids)))
-    return {row.id: row.email for row in result}
+    return await UserRepository(db).get_emails_by_ids(actor_ids)
 
 
 @router.get("", response_model=PaginatedResponse[AuditLogItem])
