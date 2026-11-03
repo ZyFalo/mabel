@@ -1,0 +1,5 @@
+# Commits que solo cambian el formato: git blame los salta.
+# Configúralo una vez por clon: git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# ⑯ hito 1: ruff format y Prettier sobre todo el código (2026-11-03, decisión 88)
+daea764501bba0bb21a5cc63c3b9cdc761afb368
