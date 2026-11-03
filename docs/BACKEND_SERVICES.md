@@ -1148,7 +1148,7 @@ Lo que entra por un host de `REDIRECT_HOSTS` va a `CANONICAL_HOST` (301 en `GET`
 
 ### Health
 
-`GET /api/v1/health → {"status": "ok", "version": "1.0.0"}`. La versión sale de `APP_VERSION` (`app/core/config.py`), que usa también `FastAPI(version=…)`; una prueba la compara con `frontend/package.json` (decisión 26 del PO, 2026-10-17).
+`GET /api/v1/health → {"status": "ok", "version": "1.1.0"}`. La versión sale de `APP_VERSION` (`app/core/config.py`), que usa también `FastAPI(version=…)`; una prueba la compara con `frontend/package.json` (decisión 26 del PO, 2026-10-17).
 
 ### SPA serving (lines 100-145)
 

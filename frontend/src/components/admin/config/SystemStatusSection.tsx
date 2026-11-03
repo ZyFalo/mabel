@@ -16,7 +16,7 @@ import SectionCard from './SectionCard'
  *
  * Además mostramos:
  *   - Versión de la app: la publicada (`package.json`) y el hash corto del
- *     commit (`VITE_APP_VERSION`), «1.0.0 · d0beb8f» (decisión 26, ver
+ *     commit (`VITE_APP_VERSION`), «1.1.0 · d0beb8f» (decisión 26, ver
  *     `utils/versionDeLaApp.ts`).
  *   - Service Worker (PWA) — chequeo client-side (no requiere endpoint).
  *   - Timestamp del último chequeo + "hace X" relativo para que el

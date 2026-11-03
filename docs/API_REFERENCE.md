@@ -82,7 +82,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 #### GET /api/v1/health
 - **Auth**: pública
 - **Request**: sin parámetros
-- **Response 200** (`SaludDelServidor`): `{"status": "ok", "version": "1.0.0"}`. La versión es `APP_VERSION` (`app/core/config.py`), la misma de `frontend/package.json`; `tests/test_version_de_la_app.py` falla si se separan (decisión 26 del PO, 2026-10-17). Hasta esa fecha decía «0.1.0», escrito a mano dos veces.
+- **Response 200** (`SaludDelServidor`): `{"status": "ok", "version": "1.1.0"}`. La versión es `APP_VERSION` (`app/core/config.py`), la misma de `frontend/package.json`; `tests/test_version_de_la_app.py` falla si se separan (decisión 26 del PO, 2026-10-17). Hasta esa fecha decía «0.1.0», escrito a mano dos veces.
 - **Implementación**: `app/main.py`
 - **Notas**: usado por healthchecks externos (Railway).
 

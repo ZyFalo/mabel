@@ -4,8 +4,8 @@
 
 ## 1. Dónde está hoy
 
-- **En producción** corre la versión **1.0.0** en `soymabel.com` (rama `master`). El motor activo es Mabel-Gemma4 v1, servido en Modal. Qué se desplegó y por qué: [`PLAN_DE_CIERRE_2026-10-13.md`](PLAN_DE_CIERRE_2026-10-13.md), §7 (estado) y §2 (decisiones, hasta la 87).
-- **`master` está congelado en la etiqueta `v1.0.0`** durante el piloto (decisión 88, 2026-11-03). Los refactors de arquitectura y estilo (⑨ ⑩ ⑪ ⑯) se validan e integran en `release/testing` y salen después del piloto como 1.1.0. Un arreglo urgente de producción sale de una rama desde `master` y vuelve después a `release/testing`.
+- **En producción** corre la versión **1.1.0** en `soymabel.com` (rama `master`). El motor activo es Mabel-Gemma4 v1, servido en Modal. Qué se desplegó y por qué: [`PLAN_DE_CIERRE_2026-10-13.md`](PLAN_DE_CIERRE_2026-10-13.md), §7 (estado) y §2 (decisiones, hasta la 87).
+- **`master` está congelado en la etiqueta `v1.1.0`** durante el piloto (decisiones 88 y 89, 2026-11-03). La 1.1.0 trae los refactors de arquitectura y estilo (⑨ ⑩ ⑪ ⑯), desplegados antes del piloto; lo que se haga ahora se valida e integra en `release/testing` y sale después del piloto. Un arreglo urgente de producción sale de una rama desde `master` y vuelve después a `release/testing`.
 - **El piloto no ha empezado.** Lo que falta antes de invitar a los estudiantes está en la sección 2 y lo hace el PO.
 
 ## 2. Antes del piloto

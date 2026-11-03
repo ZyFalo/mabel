@@ -13,7 +13,7 @@ _env_file = Path(__file__).resolve().parents[3] / ".env"
 # y no un campo de `Settings` a propósito: no es configuración del despliegue,
 # y no puede cambiarla una variable de entorno. `tests/test_version_de_la_app.py`
 # falla si los dos lados no dicen lo mismo.
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.1.0"
 
 
 class Settings(BaseSettings):
