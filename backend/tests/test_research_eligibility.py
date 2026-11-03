@@ -381,3 +381,27 @@ class TestValorDeRetorno:
 
         assert resultado == []
         assert resultado is not None
+
+    async def test_quien_modifica_la_lista_devuelta_no_cambia_a_los_demas(self):
+        """Hallazgo 7 de la revisión de `capas-y-transacciones` (2026-11-03).
+
+        La función guarda su resultado para no volver a consultar, y devolvía esa
+        misma lista. Quien la vaciara o le añadiera un id (`ids.append(...)`,
+        `ids.clear()`) cambiaba a la vez todas las superficies de investigación que
+        se calculan después en la misma petición: quién entra en la tesis es la regla
+        más delicada de la aplicación y no puede depender de que nadie toque una lista.
+        """
+        import uuid
+
+        a, b, intruso = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+        repositorio = ResearchEligibilityRepository(CapturingSession(rows=[(a,), (b,)]))
+
+        primera = await repositorio.eligible_user_ids()
+        primera.append(intruso)
+        primera.remove(a)
+        segunda = await repositorio.eligible_user_ids()
+        segunda.clear()
+        tercera = await repositorio.eligible_user_ids()
+
+        assert tercera == [a, b], f"la caché cambió por una lista que ya había salido: {tercera}"
+        assert tercera is not segunda and segunda is not primera, "dos llamadas devolvieron la misma lista"

@@ -83,14 +83,20 @@ RESEARCH_SCOPE = "uso_mejora_anon"
 class ResearchEligibilityRepository:
     """The research-eligible user ids, read once per instance (one instance per request).
 
-    ``None`` in the cache means "not yet loaded"; an empty list means "no
+    ``None`` in the cache means "not yet loaded"; an empty tuple means "no
     eligible users" and is intentionally distinct, so a request with nobody
     eligible doesn't query again.
+
+    The cache is a tuple and every call hands out a fresh list built from it
+    (finding 7 of the ``capas-y-transacciones`` code review, 2026-11-03):
+    the first version returned the cached list itself, so a caller that
+    appended to it or cleared it changed who is "in the thesis" for every
+    surface computed afterwards in the same request.
     """
 
     def __init__(self, db: AsyncSession) -> None:
         self.db = db
-        self._eligible_ids: list[uuid.UUID] | None = None
+        self._eligible_ids: tuple[uuid.UUID, ...] | None = None
 
     async def eligible_user_ids(self) -> list[uuid.UUID]:
         """Return the user_ids whose *latest active* consent has research scope.
@@ -153,7 +159,7 @@ class ResearchEligibilityRepository:
         under their previously chosen scope until they explicitly change it.
         """
         if self._eligible_ids is not None:
-            return self._eligible_ids
+            return list(self._eligible_ids)
 
         row_number = (
             func.row_number()
@@ -201,8 +207,8 @@ class ResearchEligibilityRepository:
             )
         )
         result = await self.db.execute(stmt)
-        self._eligible_ids = [row[0] for row in result.all()]
-        return self._eligible_ids
+        self._eligible_ids = tuple(row[0] for row in result.all())
+        return list(self._eligible_ids)
 
     async def research_user_id_filter(self, user_id_col):
         """Return an ``in_`` predicate against any user_id column.
