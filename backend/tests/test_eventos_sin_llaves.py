@@ -60,7 +60,8 @@ from app.routers.admin import metrics_router
 from app.routers.admin import safety_events_router as ruta
 from app.schemas.admin import SafetyEventStatusUpdate
 from app.services import report_service
-from app.services.admin import metrics_service, reports_service, safety_events_service
+from app.services.admin import reports_service, safety_events_service
+from app.services.admin.metricas import fechas as fechas_de_las_metricas
 from app.services.admin.metrics_service import AdminMetricsService
 from app.services.admin.safety_events_service import (
     CLAVES_PARA_EL_ADMINISTRADOR,
@@ -811,7 +812,8 @@ class TestElResumenNoEsUnReloj:
         qué hora había sido cada evento de ayer, la hora que la cola ya no
         entrega. Un día de calendario se vacía entero a medianoche."""
         db = _SesionDeMetricas()
-        monkeypatch.setattr(metrics_service, "_bogota_today", lambda: DIA_EN_BOGOTA)
+        # El reloj de las métricas vive en `metricas/fechas.py` desde el 2026-11-03 (`archivos-grandes`).
+        monkeypatch.setattr(fechas_de_las_metricas, "_bogota_today", lambda: DIA_EN_BOGOTA)
 
         datos = await AdminMetricsService(db).dashboard_kpis()
 

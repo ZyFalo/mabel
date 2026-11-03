@@ -54,7 +54,7 @@ APP = pathlib.Path(__file__).resolve().parents[1] / "app"
 ESPACIOS_DE_CADA_ARCHIVO = {
     "routers/admin/audit_logs_router.py": {"BITACORA"},
     "services/admin/reports_service.py": {"REPORTES"},
-    "services/admin/metrics_service.py": {"INVESTIGACION", "EVENTOS"},
+    "services/admin/metricas/exportacion.py": {"INVESTIGACION", "EVENTOS"},
 }
 
 

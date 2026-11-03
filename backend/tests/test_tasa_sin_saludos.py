@@ -96,11 +96,13 @@ class TestUnSoloPredicado:
 
     def test_el_servicio_y_el_guion_usan_el_del_modelo(self):
         from app.models import message
-        from app.services.admin import metrics_service
+        from app.services.admin.metricas import exportacion, rendimiento, resumen, seguridad
 
         assert cifras.no_es_un_saludo is message.no_es_un_saludo
-        assert metrics_service.no_es_un_saludo is message.no_es_un_saludo
-        assert not hasattr(metrics_service, "_sin_el_saludo"), "el servicio conserva su propia copia del predicado"
+        # Las cuatro superficies de Métricas que leen la latencia o la tasa (`archivos-grandes`, 2026-11-03).
+        for superficie in (resumen, rendimiento, seguridad, exportacion):
+            assert superficie.no_es_un_saludo is message.no_es_un_saludo
+            assert not hasattr(superficie, "_sin_el_saludo"), "el servicio conserva su propia copia del predicado"
 
 
 class TestElGuionDeLaTesis:

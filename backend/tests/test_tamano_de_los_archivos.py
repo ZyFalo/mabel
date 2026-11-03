@@ -36,11 +36,6 @@ TECHOS: dict[str, tuple[int, str]] = {
         "`send_message` en fases las obligaría a pasarse media docena de valores (decisión 15 de "
         "`archivos-grandes`). Ya salieron el ciclo de vida y las funciones puras (1 918 a 1 086).",
     ),
-    "services/admin/metrics_service.py": (
-        1111,
-        "Las cinco superficies de Métricas y su exportación en una clase; se parte en este mismo cambio "
-        "(tarea 3.5 de `archivos-grandes`).",
-    ),
     "services/admin/users_service.py": (
         1107,
         "El listado, la ficha, las acciones sobre la cuenta y los roles en una clase; se parte en este mismo "

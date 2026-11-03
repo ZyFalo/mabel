@@ -35,7 +35,7 @@ from app.core.fechas import BOGOTA, dia_de_bogota
 from app.models.safety_event import SafetyEvent
 from app.models.user import User
 from app.repositories.safety_event_repository import _SEVERITY_EXPR, SafetyEventRepository
-from app.services.admin import metrics_service
+from app.services.admin.metricas import fechas as fechas_de_las_metricas
 from app.services.admin.metrics_service import AdminMetricsService
 from app.services.admin.safety_events_service import extract_severity
 
@@ -204,8 +204,9 @@ async def test_la_cifra_de_hoy_se_vacia_a_medianoche_y_no_evento_a_evento(fabric
     # Un día en el que no hay nada más en la base de pruebas.
     hoy = date(2031, 3, 10)
     mediodia = datetime.combine(hoy, time(12, 0), tzinfo=BOGOTA)
-    monkeypatch.setattr(metrics_service, "_bogota_today", lambda: hoy)
-    monkeypatch.setattr(metrics_service, "_utc_now", lambda: mediodia.astimezone(UTC))
+    # El reloj de las métricas vive en `metricas/fechas.py` desde el 2026-11-03 (`archivos-grandes`).
+    monkeypatch.setattr(fechas_de_las_metricas, "_bogota_today", lambda: hoy)
+    monkeypatch.setattr(fechas_de_las_metricas, "_utc_now", lambda: mediodia.astimezone(UTC))
 
     def a_las(instante: datetime) -> SafetyEvent:
         return SafetyEvent(

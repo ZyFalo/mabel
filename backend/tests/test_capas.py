@@ -56,7 +56,12 @@ REGLA = "muévela a un repositorio (docs/BACKEND_SERVICES.md §1)"
 TECHO_DE_CONSULTAS: dict[str, int] = {
     "services/account_service.py": 5,
     "services/admin/config_service.py": 4,
-    "services/admin/metrics_service.py": 31,
+    "services/admin/metricas/bienestar.py": 2,
+    "services/admin/metricas/exportacion.py": 3,
+    "services/admin/metricas/rendimiento.py": 4,
+    "services/admin/metricas/resumen.py": 13,
+    "services/admin/metricas/seguridad.py": 5,
+    "services/admin/metricas/uso.py": 4,
     "services/admin/users_service.py": 13,
     "services/audit_service.py": 1,
     "services/history_service.py": 7,

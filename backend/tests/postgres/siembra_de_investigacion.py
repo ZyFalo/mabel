@@ -221,10 +221,11 @@ async def borrar_a_los_no_elegibles(db: AsyncSession) -> None:
 
 def con_reloj_fijo(asignar: Callable[[Any, str, Any], None]) -> None:
     """Fija el reloj de las métricas en `AHORA`. `asignar` es `monkeypatch.setattr` o `setattr`."""
-    from app.services.admin import metrics_service
+    # El reloj de las métricas vive en `metricas/fechas.py` desde el 2026-11-03 (`archivos-grandes`).
+    from app.services.admin.metricas import fechas
 
-    asignar(metrics_service, "_utc_now", lambda: AHORA)
-    asignar(metrics_service, "_bogota_today", lambda: HOY)
+    asignar(fechas, "_utc_now", lambda: AHORA)
+    asignar(fechas, "_bogota_today", lambda: HOY)
 
 
 # ---------------------------------------------------------------------------

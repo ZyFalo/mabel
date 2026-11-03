@@ -39,11 +39,14 @@ from app.repositories.research_eligibility_repository import ResearchEligibility
 from app.routers.admin import metrics_router
 from app.services import audit_service
 from app.services.admin import metrics_service
+from app.services.admin.metricas import bienestar, exportacion, fechas, rendimiento, resumen, seguridad, uso
 from app.services.admin.metrics_service import AdminMetricsService
 from tests.support import FakeAsyncSession, make_user
 from tests.test_checkin_fuera_del_panel import _SesionQueGuardaTodo
 
 BACKEND = pathlib.Path(__file__).resolve().parents[1]
+# Las superficies de Métricas, cada una en su módulo desde el 2026-11-03 (cambio `archivos-grandes`).
+SUPERFICIES_DE_METRICAS = (bienestar, exportacion, fechas, rendimiento, resumen, seguridad, uso)
 APP = BACKEND / "app"
 API = "/api/v1"
 
@@ -254,7 +257,9 @@ class TestLoQueYaNoExiste:
 
     def test_los_ayudantes_estadisticos_ya_no_estan_en_el_servicio_de_metricas(self):
         for nombre in ("_safe_mean", "_compute_paired_block", "_bucket_score", "scipy_stats"):
-            assert not hasattr(metrics_service, nombre), f"metrics_service vuelve a tener {nombre}"
+            # También en las superficies de `metricas/`, desde la partición de `archivos-grandes`.
+            for modulo in (metrics_service, *SUPERFICIES_DE_METRICAS):
+                assert not hasattr(modulo, nombre), f"{modulo.__name__} vuelve a tener {nombre}"
 
 
 # --- El esquema -----------------------------------------------------------------------------------------------
