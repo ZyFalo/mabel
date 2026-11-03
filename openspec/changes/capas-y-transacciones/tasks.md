@@ -26,15 +26,16 @@
 
 ## 2. El trinquete de capas (A-2a)
 
-- [ ] 2.1 Escribir `backend/tests/test_capas.py`:
+- [x] 2.1 Escribir `backend/tests/test_capas.py`:
   - **el detector AST**: consultas, escrituras, `commit()` e imports de `fastapi` o `starlette` en `core/`;
   - **los mapas de techos**, con los recuentos de 1.1, incluidos los temporales: `commit()` de repositorios `{preference: 2, password_reset: 1, user: 1}`, imports HTTP de `core/limites.py`: 1, y las consultas de los tres routers;
   - **las pruebas** `test_el_sql_fuera_de_los_repositorios_no_crece`, `test_los_routers_no_ganan_commits`, `test_los_repositorios_no_confirman` y `test_el_nucleo_no_importa_la_capa_http`, esas dos últimas por ahora contra su techo temporal;
   - **las formas sintéticas** de `test_el_detector_cuenta_lo_que_debe`.
 
   Comprobar que todo pasa hoy: el mapa describe el código tal cual.
-- [ ] 2.2 Mutaciones M1, M2, M3 y M3b, más un `select` en un router con su techo (la forma temporal de M4); restaurar y comprobar con `cmp`. Suite completa de pytest y `ruff check app tests scripts`.
-- [ ] 2.3 En el mismo commit, la documentación:
+  **2026-11-03**: 23 pruebas, en verde sobre `ca89dc8` (10 formas que cuentan, 8 que no, y `test_los_techos_nombran_archivos_que_existen`, que impide dejar el techo de un archivo borrado).
+- [x] 2.2 Mutaciones M1, M2, M3 y M3b, más un `select` en un router con su techo (la forma temporal de M4); restaurar y comprobar con `cmp`. Suite completa de pytest y `ruff check app tests scripts`. **2026-11-03**: M1, M2, M3, M3b y M4-temporal caen con su mensaje y se restauran idénticos. M3 muestra un límite del detector: `Tabla.__table__.select()` no cuenta (anotado en la prueba como forma que no se vigila).
+- [x] 2.3 En el mismo commit, la documentación:
   - `docs/BACKEND_SERVICES.md` §1: el trinquete existe, qué cuenta, cómo se baja un techo y por qué subirlo es una decisión visible; sale «Está pendiente»;
   - `docs/TESTING_STRATEGY.md`: la prueba y los recuentos.
 

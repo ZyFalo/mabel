@@ -12,11 +12,11 @@
 Capas: **router → service → repository → modelo SQLAlchemy → BD**. La regla, **escrita como el proyecto la sostiene** (2026-09-26; hasta entonces decía «patrón estricto», y el código no lo seguía: A-2 de `docs/AUDITORIA_CODIGO_2026-09-20.md`):
 
 - **Repositorio obligatorio para escribir, y para toda lectura con una regla de privacidad.** Los agregados analíticos pueden vivir en el servicio.
-- **Dónde no se cumple todavía** (medido el 2026-09-26):
-  - Hay 84 `select(` en `services/`: 42 en `metrics_service`, 21 en `users_service` y el resto repartido.
+- **Dónde no se cumple todavía** (medido el 2026-11-03 con el AST, el detector de `tests/test_capas.py`):
+  - Fuera de `repositories/` y `models/` quedan consultas en 11 archivos: la mayoría son agregados de `metrics_service` (31) y lecturas de `users_service` (24).
   - Hay 7 en `routers/`, 4 de ellos en `session_router`, que escribe las valoraciones en el propio handler (A-3).
-  - El filtro de elegibilidad de investigación se aplica a mano en `metrics_service` (A-2b, después del estudio). Lo vigilaba un detector sobre `survey_responses` y `empathy_ratings` (`test_datos_de_investigacion.py`), que se retiró con las dos tablas el 2026-10-18 (`retiro-del-estudio`); extenderlo a `sessions`, `messages` y `session_ratings` sigue siendo de A-2b.
-- Está pendiente el trinquete que impedirá que suban los `select(` en servicios, `tests/test_capas.py`: es del cambio `capas-y-transacciones`.
+  - El filtro de elegibilidad de investigación se aplica a mano en `metrics_service` (A-2b). Lo vigilaba un detector sobre `survey_responses` y `empathy_ratings` (`test_datos_de_investigacion.py`), que se retiró con las dos tablas el 2026-10-18 (`retiro-del-estudio`); extenderlo a `sessions`, `messages` y `session_ratings` sigue siendo de A-2b.
+- **El trinquete** (`tests/test_capas.py`, cambio `capas-y-transacciones`, 2026-11-03). Cuenta con el AST, archivo por archivo, las consultas (`select` y `text` de SQLAlchemy) y las escrituras (`update`, `delete` e `insert` de SQLAlchemy, y `add`, `add_all`, `delete` y `merge` sobre la sesión) fuera de `repositories/` y `models/`, los `commit()` de routers y repositorios y las importaciones de `fastapi` o `starlette` en `core/`. Cada archivo tiene su techo en un mapa, y el recuento tiene que coincidir: si sube, la prueba pide llevar la consulta a un repositorio; si baja, pide bajar el techo, para que el mapa diga siempre lo que hay. Subir un techo es cambiar un número a la vista en la revisión. No ve las escrituras por atributo (`fila.campo = valor` y `flush()`): vigila construcciones, no el ORM entero.
 
 | Capa | Responsabilidad | Lo que NO hace |
 |---|---|---|
