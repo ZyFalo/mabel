@@ -61,3 +61,23 @@ Todo archivo `.tsx` bajo `frontend/src/pages/`, sin contar `__pruebas__`, SHALL 
 - **WHEN** un componente vuelve a importar un tipo de `pages/`, o queda en `pages/` un `.tsx` que no es ruta
 - **THEN** falla el caso correspondiente nombrando el archivo
 - **Verificado por**: mutaciones M4 y M5 del diseño. Antes de mover `Settings`, la prueba ya falla con `pages/Settings.tsx` y sus cuatro importadores (tarea 3.1).
+
+### Requirement: El servidor declara una sola vez qué cuentas son de personal
+Las cuentas de personal (`admin` y `clinical_reviewer`) SHALL declararse una sola vez en el servidor, como `RolDelPersonal` y `ROLES_DEL_PERSONAL` en `app/schemas/vocabularios.py`, junto a `Rol`.
+- El middleware (`require_admin_or_reviewer` y la puerta del consentimiento), el servicio de usuarios (`_STAFF_ROLES`) y `scripts/token_de_prueba.py` SHALL importarlo, sin escribir su propia lista.
+- El cliente lo repite en `STAFF_ROLES` (`frontend/src/constants/roles.ts`), y su prueba SHALL leerlo de su sitio en el servidor.
+
+#### Scenario: Ninguna copia de la lista
+- **WHEN** se recorre el código de `backend/app` y de `backend/scripts`
+- **THEN** ninguna tupla, lista o conjunto escribe a la vez `"admin"` y `"clinical_reviewer"` fuera de `vocabularios.py`; los CHECK de los modelos, que son la copia de la base, quedan fuera
+- **Verificado por**: `backend/tests/test_vocabulario_de_roles.py::test_nadie_escribe_su_propia_lista_de_personal`
+
+#### Scenario: El cliente y el servidor dicen lo mismo
+- **WHEN** corre la prueba de roles del cliente
+- **THEN** compara `STAFF_ROLES` con `RolDelPersonal`, leído de `vocabularios.py`
+- **Verificado por**: `frontend/src/constants/__pruebas__/roles.test.ts`, caso «coincide con el vocabulario del backend»
+
+#### Scenario: Guarda invertida
+- **WHEN** se quita `clinical_reviewer` de `RolDelPersonal`, o el middleware vuelve a escribir su lista
+- **THEN** fallan la batería de protección de cuentas de personal y la prueba del cliente, o la prueba de las copias
+- **Verificado por**: mutaciones M40 y M41 del diseño

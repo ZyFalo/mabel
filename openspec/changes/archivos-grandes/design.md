@@ -190,6 +190,24 @@ Verificado el 2026-09-27 sobre `eb92db2` (el código es el de `ef68825`: el comm
     - **El trinquete del cliente deja fuera `stores/` y `api/`**, que reescribe ⑨. Entrarán cuando termine.
     - **Avisos de `react-hooks` que el compilador de React no veía.** Al partir `Settings.tsx` la regla `set-state-in-effect` empezó a ver tres efectos que antes ignoraba porque el componente no se compilaba; se marcaron como deuda conocida con `eslint-disable-next-line` y su motivo, para no subir el techo de 17 avisos. Otro aviso (`exhaustive-deps` sobre una referencia que pasó a ser prop) se resolvió añadiéndola a las dependencias, sin cambio de comportamiento, porque su identidad es estable.
 
+15. **Lo que la implementación del servidor decide (2026-11-03).** Sobre `7c4dbf9`, con los mismos criterios que la decisión 14: el código se mueve tal cual (texto, SQL, comentarios y nombres) y solo cambian las importaciones y dónde vive cada cosa.
+    - **`ChatService` hereda de `SessionService`** en vez de componerlo. El orquestador pidió que `ChatService` conserve su interfaz pública, y las pruebas y los guiones lo construyen para llamar al ciclo de vida (`test_ajuste_del_checkin.py`, `test_renombrar_conversacion.py`, `test_escrituras_de_la_sesion.py`). Con la herencia, `get_session` y los demás métodos existen una sola vez y `ChatService` los ofrece sin un solo método puente; el router construye un `SessionService` para las rutas que no llaman al modelo. El constructor de `ChatService` no cambia.
+      - *Descartado*: componer y añadir métodos que deleguen. Son la «dos entradas para lo mismo» que ya descartaba la decisión 11.
+      - *Descartado*: componer sin delegar, cambiando las pruebas para que construyan `SessionService`. Rompe la interfaz pública que el orquestador pidió conservar.
+    - **Las funciones puras, a `services/chat/`, en tres módulos** y no en un solo `services/entrada_del_modelo.py`: hay más que mover que lo que medía la decisión 12 (1 918 líneas, no 1 499), y en un solo archivo pasaría de 600.
+      - `lineas_de_crisis.py`: cuáles valen (`_lineas_usables`, el respaldo), cuáles reconoce la segunda capa y la guarda de números (`_lineas_reconocidas`), y cómo se le dan al modelo (`_bloque_lineas_de_crisis`, `_crisis_lines_system_suffix`). Las usa la entrada, pero también la detección: por eso no van dentro de la entrada.
+      - `entrada_del_modelo.py`: el sufijo de voz, la limpieza de markdown, el check-in, el corchete y su inyección, y dos funciones nuevas que son el mismo código que estaba en línea: `entrada_del_turno` (el prompt y los mensajes de un mensaje, con el recorte de la ventana) y `entrada_del_saludo` (los del saludo, con su instrucción, `instruccion_del_saludo`).
+      - `avisos_del_turno.py`: lo que lee el estudiante cuando un turno o un saludo no llega (los textos, `con_recordatorio_del_sos`, `_cierre_sin_respuesta`, `_sin_texto`, `SaludoFallido`), y `aviso_del_fallo_del_proveedor`, la cadena de `if` que traducía el `ValueError` del proveedor dentro de `send_message`.
+      - `chat_service.py` reexporta lo que importan las pruebas y los guiones (`_LINEAS_DE_CRISIS_POR_DEFECTO`, `ERROR_DE_RESPUESTA_VACIA`, `SaludoFallido`…): sus importaciones siguen funcionando. Los registros siguen saliendo con el nombre de `app.services.chat_service`, porque ningún `logging` se mueve: las pruebas que los capturan por ese nombre no cambian.
+      - *Descartado*: partir `send_message` en fases (preparar, llamar, cerrar). Comparten el estado del turno (`pre_risk`, `corte`, `full_response`, el reintento) y cada fase recibiría media docena de argumentos: es el mismo caso que la orquestación de `Chat.tsx` en la decisión 14. `chat_service.py` entra en la tabla del trinquete con ese motivo.
+    - **`metrics_service.py`, una superficie por módulo** en `services/admin/metricas/` (Resumen, Uso, Bienestar, Rendimiento, Seguridad y la exportación, y las fechas de Bogotá en el suyo). `AdminMetricsService` sigue siendo una clase con los mismos métodos, que reúne las superficies como mezclas (*mixins*) sobre una base común con `db`, `eligibility` y los ayudantes. Los nombres de módulo que las pruebas sustituyen (`metrics_service._bogota_today`, `_utc_now`, `datetime`, `date`) siguen funcionando porque las superficies los leen a través del módulo de fechas, y `metrics_service` los reexporta; las pruebas que los sustituyen apuntan al sitio nuevo sin cambiar lo que afirman.
+      - *Descartado*: funciones sueltas con la clase delegando en ellas. Duplica cada firma.
+      - *Descartado*: dejarlo entero, como decía la propuesta. Su motivo (A-2b) ya no existe.
+    - **`users_service.py`, por listado, ficha, acciones y roles** en `services/admin/usuarios/`, con el mismo patrón de mezclas que Métricas: `AdminUsersService` conserva su interfaz, y `users_service` reexporta `_STAFF_ROLES`, `mask_email` y `_voz_del_estudiante`.
+    - **El vocabulario de roles, junto a `Rol`**: `RolDelPersonal = Literal["admin", "clinical_reviewer"]` y `ROLES_DEL_PERSONAL = frozenset(get_args(RolDelPersonal))` en `schemas/vocabularios.py`, que ya declara `Rol` y `RolAsignable`. El middleware, el servicio de usuarios y el guion del token lo importan; `audit_log_action` anota con `RolDeActor`. Los CHECK de los modelos se quedan como están: son la copia de la base, y `test_vocabularios.py` ya los ata a su alias.
+      - *Descartado*: `core/roles.py`. Sería un segundo sitio para el vocabulario que ⑨ acaba de reunir en `vocabularios.py`.
+      - *Descartado*: derivar `RolDeActor` de `Rol`. Cambiaría el orden de su `enum` en OpenAPI, y la foto lo vería como un cambio de contrato.
+
 ## Risks / Trade-offs
 
 - **[Un corte cambia el comportamiento en silencio]** → Pruebas de caracterización escritas antes y verdes antes y después, y en cada grupo una mutación sobre el código ya movido que las hace caer.
@@ -252,6 +270,14 @@ Verificado el 2026-09-27 sobre `eb92db2` (el código es el de `ef68825`: el comm
 | M31 | Quitar el sufijo de voz | `test_la_entrada_del_modelo_no_cambia` (casos con voz) |
 | M32 | Invertir el orden de las líneas de respaldo | `test_la_entrada_del_modelo_no_cambia` y `TestCoherenciaConElPanel` |
 | M33 | No limpiar el markdown de los turnos de Mabel | `test_la_entrada_del_modelo_no_cambia` (casos con historial) |
+| M34 | Quitar el filtro de elegibilidad de una superficie de Métricas ya movida (Uso) | `test_superficies_de_investigacion.py` |
+| M35 | Firmar la exportación de Uso en `EVENTOS` | `test_espacios_de_seudonimos.py` |
+| M36 | Contar los eventos de hoy por UTC en el Resumen movido | `test_eventos_sin_llaves.py` (el recuento de hoy) |
+| M37 | `create_clinical_reviewer` vuelve a escribir el enlace con `self.db.add` | `test_capas.py::test_el_sql_fuera_de_los_repositorios_no_crece` |
+| M38 | Quitar la guarda de personal de `disable_user` ya movido | `test_staff_account_protection.py` |
+| M39 | La ficha deja de ocultar los eventos al administrador | `test_ficha_del_estudiante.py::…::test_no_recibe_el_recuento_de_eventos_de_riesgo` |
+| M40 | Quitar `clinical_reviewer` de `RolDelPersonal` | `test_staff_account_protection.py` y `roles.test.ts` |
+| M41 | El middleware vuelve a escribir su propia lista de personal | `test_vocabulario_de_roles.py` |
 
 **Mediciones**, antes y después:
 - La tabla de tamaños (`wc -l`) de los 26 archivos de la tabla del trinquete y de los nuevos.

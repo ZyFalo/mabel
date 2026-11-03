@@ -44,22 +44,37 @@ Se verificó de nuevo sobre `6d96d36` (`release/testing`), leyendo el código y 
 
 Sigue pasando de 600 líneas, y figura en la tabla del trinquete con su motivo, lo que no estaba en la lista: `SessionDetail`, `Reports`, `Dashboard`, `Consent`, `BulkActionModal`, `CheckinContextPopover`, `AuditLogs`, `Onboarding` y `Home`, más `Chat` y `Voice`. `stores/` y `api/` quedan fuera del trinquete hasta que ⑨ termine.
 
+## Estado de la parte del servidor (2026-11-03)
+
+Verificado sobre `7c4dbf9` (`release/testing`, con ⑨ y ⑩ integrados) leyendo el código y midiendo con `wc -l`; las rutas y líneas, en la tarea 3.1. El PO pidió el mismo día la arquitectura limpia sin ninguna regresión (decisión 88), y el orquestador repartió la zona: esta rama parte los tres servicios grandes, adopta `UUIDMixin` y deja el vocabulario de roles en un sitio; `respuesta_csv()` y lo demás de `routers/` son del agente de ⑯.
+
+| Hallazgo | Hoy, antes de este cambio | Qué se hace |
+|---|---|---|
+| **A-7** · `chat_service.py` | 1 918 líneas (1 499 el 27 de septiembre): entraron el reintento (P01), la segunda capa, la guarda de números y el saludo con latido | `SessionService` (ARQ2-03b, abajo) y tres módulos de funciones puras en `services/chat/`: las líneas de crisis, la entrada del modelo (también la del turno, la del saludo y su instrucción) y los avisos del turno (con la traducción del fallo del proveedor) |
+| **A-7** · `metrics_service.py` | 1 111 líneas (1 719 el 27): el retiro del estudio quitó la pestaña Estudio, y ⑩ sacó la regla de elegibilidad a `ResearchEligibilityRepository` | Una superficie por módulo (Resumen, Uso, Bienestar, Rendimiento, Seguridad y la exportación), con el SQL tal cual. La propuesta del 27 decía que no se tocaba porque su parte era A-2b de ⑩; ⑩ ya la hizo, y lo que queda es un corte mecánico |
+| **A-7** · `users_service.py` | 1 107 líneas (956 el 27) | Listado, ficha, acciones sobre la cuenta y roles, cada uno en su módulo |
+| **ARQ2-03b** · `SessionService` | El ciclo de vida sigue en `ChatService`, y el router construye el proveedor para las cinco rutas que no lo llaman | `services/session_service.py` con los siete métodos. `ChatService` hereda de él: conserva su interfaz pública (el orquestador lo pide) sin métodos puente. El router gana `_get_session_service` |
+| **Clave UUID** | Once modelos, no trece (migración 016) | Los once heredan `UUIDMixin` con `sort_order=-1`; `alembic check` sin diferencias |
+| **Vocabulario de roles** | `_STAFF_ROLES` en `users_service.py` y tres copias (`middleware/auth.py` dos veces y `scripts/token_de_prueba.py`), más la anotación de `audit_log_action` | `RolDelPersonal` y `ROLES_DEL_PERSONAL` junto a `Rol` en `schemas/vocabularios.py`, y todos los importan |
+| **Hallazgo de ⑩** · el enlace de alta | `create_clinical_reviewer` escribe `PasswordResetToken` con `self.db.add` | `PasswordResetRepository.create`, una sola vía para esa tabla |
+
 ## What Changes
 
 - **Red estructural primero.** Un trinquete de tamaño en cada suite: un archivo de más de 600 líneas figura en una tabla con su techo y su motivo, y no puede crecer. Y una prueba vigila que `pages/` solo contenga rutas.
 - **A-10**: `pages/Settings.tsx` pasa a `components/settings/Settings.tsx`, y `TabId`, a `types/studentOutlet.ts`. La documentación que lo cita se corrige en el mismo commit.
 - **A-7 en el frontend**: `Config.tsx` se parte en cinco secciones bajo `components/admin/config/`, con sus piezas comunes y sus lectores de valores aparte. La página conserva la carga de `/admin/config` y compone las secciones. Antes se fija su comportamiento con pruebas de caracterización, incluido el bloqueo del estudio.
 - **ARQ2-03b**: `services/session_service.py` con los siete métodos del ciclo de vida.
-  - `ChatService` conserva el turno (enviar, saludar, titular y sus anotaciones) y compone un `SessionService` para comprobar la propiedad.
+  - `ChatService` conserva el turno (enviar, saludar, titular y sus anotaciones) y hereda de `SessionService` *(2026-11-03: hereda en vez de componer, para conservar su interfaz pública sin métodos puente; decisión 15 del diseño)*.
   - El router usa una dependencia sin proveedor para las cinco rutas que no llaman al modelo.
-- **A-7 en el backend**: las funciones puras que arman la entrada del modelo (sufijo de voz, bloque de líneas de crisis, bloque del check-in, inyección en el primer turno y limpieza de markdown) pasan a `services/entrada_del_modelo.py`. Lo que lee la base se queda en el servicio.
+- **A-7 en el backend**: las funciones puras que arman la entrada del modelo (sufijo de voz, bloque de líneas de crisis, bloque del check-in, inyección en el primer turno y limpieza de markdown) pasan a `services/entrada_del_modelo.py`. Lo que lee la base se queda en el servicio. *(2026-11-03: a tres módulos de `services/chat/`, con la entrada del turno y la del saludo y los avisos del turno; y `metrics_service.py` y `users_service.py` se parten por superficies. Decisión 15.)*
 - **MUE2-06**: `components/admin/FormularioDeEstado.tsx` para Reportes y la cola de crisis, con el vocabulario de cada pantalla, y `hooks/useFinalizarYRenombrar.ts` para Chat y Voz.
 - **MUE2-02 y las filas CSV**: `respuesta_csv()` en `app/routers/admin/exportacion_csv.py`.
   - Comprueba la clave.
   - Ejecuta lo que la ruta registra antes de abrir el flujo.
   - Escribe las filas.
   - Los bytes de cada exportación quedan fijados por prueba.
-- **Clave primaria UUID**: los trece modelos heredan `UUIDMixin`, con `sort_order=-1` para que `id` siga siendo la primera columna. No hay migración: `alembic check` sin diferencias.
+- **Clave primaria UUID**: los trece modelos heredan `UUIDMixin`, con `sort_order=-1` para que `id` siga siendo la primera columna. No hay migración: `alembic check` sin diferencias. *(Once desde la migración 016.)*
+- **Vocabulario de roles** *(2026-11-03)*: las cuentas de personal se declaran una vez, junto a `Rol`, y las copias del servidor lo importan.
 
 Ningún comportamiento cambia para el estudiante ni para el panel, con dos excepciones:
 - la cola de crisis dirá «Guardando…» donde hoy dice «Guardando...» *(no se aplicó en el cliente, 2026-11-03: se partió sin cambiar nada de lo que se ve, y cada pantalla conserva su texto; unificarlo es una decisión de coherencia del panel)*;
@@ -146,7 +161,7 @@ Se implementa en una rama propia, un commit por grupo para poder revertir cada u
 ## Qué NO se hace
 
 - **No partir `chat_service.py` por rangos de líneas.** El corte es por responsabilidad: el ciclo de vida sale y el turno se queda. Tampoco se mueven al `SessionService` las anotaciones que el turno hace mientras llama al modelo (turno fallido, marca del saludo y título): la atomicidad la da `fusionar_meta` desde ARQ2-02, y moverlas tocaría la disciplina de R2-5 sin ganar nada.
-- **No tocar `metrics_service.py`.** Su parte de A-7 es A-2b de ⑩, y reescribirlo entero lo desaconseja la auditoría.
+- **No tocar `metrics_service.py`.** Su parte de A-7 es A-2b de ⑩, y reescribirlo entero lo desaconseja la auditoría. *(2026-11-03: ⑩ ya hizo A-2b, y el orquestador pidió partirlo. Se parte por superficies sin reescribir nada: cada consulta y cada llamada a `research_user_id_filter` se mueve tal cual.)*
 - **No envolver los diálogos en un componente de capa.** La decisión escrita en `useDialogoModal.ts:20-28` dice que el marcado es de cada modal.
 - **No adoptar `BannerDeError` ni unificar el cascarón de página.** Cambian lo que se ve y son de ⑬.
 - **No partir `StudyImports.tsx`.** Se retiró el 2026-10-18 (decisión 63). `Metrics.tsx` sí se partió el 2026-11-03 (ver «Estado de la parte del cliente»): el corte es por pestañas, con el código tal cual, y no adelanta T-2 (⑨).
