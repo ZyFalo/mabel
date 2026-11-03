@@ -7,6 +7,7 @@ El código de la aplicación SHALL respetar un trinquete de tamaño, medido en l
 - Un archivo que no esté en la tabla NO SHALL pasar de 600 líneas.
 - La entrada de un archivo que ya no exista, o que haya bajado de 600 líneas, SHALL retirarse de la tabla.
 - Subir un techo SHALL hacerse en el mismo commit que hace crecer el archivo, con su motivo.
+- Mientras `contratos-en-las-fronteras` (⑨) no termine, la tabla del cliente SHALL dejar fuera `frontend/src/stores/` y `frontend/src/api/`, que ese cambio reescribe.
 
 #### Scenario: Un archivo supera su techo
 - **GIVEN** un archivo de la tabla con un techo de N líneas
@@ -29,7 +30,7 @@ El código de la aplicación SHALL respetar un trinquete de tamaño, medido en l
 #### Scenario: Cada techo dice por qué
 - **WHEN** una entrada de la tabla llega sin motivo
 - **THEN** la prueba falla
-- **Verificado por**: `backend/tests/test_tamano_de_los_archivos.py::test_cada_techo_dice_por_que` y `frontend/src/test/tamano-de-los-archivos.test.ts`, caso «cada techo dice por qué»
+- **Verificado por**: `backend/tests/test_tamano_de_los_archivos.py::test_cada_techo_dice_por_que` y `frontend/src/test/tamano-de-los-archivos.test.ts`, caso «cada techo dice por qué y no está por encima de lo que el archivo mide»
 
 #### Scenario: Guarda invertida
 - **WHEN** se añade una línea a un archivo con techo, se crea un archivo de 601 líneas sin entrada o se deja la entrada de un archivo que bajó del umbral

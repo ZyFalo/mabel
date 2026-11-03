@@ -27,6 +27,23 @@ Verificado el 2026-09-27 sobre `eb92db2`, leyendo el código con `git grep` y mi
 | **Duplicación** · PK UUID (×15) | Cambiado | Son 13 modelos, no 15: `preferences` usa `user_id` y `system_config`, una clave de texto. `UUIDMixin` (`models/base.py:12`) sigue sin usarse. | Los trece heredan `UUIDMixin`, sin cambiar el esquema. |
 | **MUE2-02** · `exigir_clave()` ×4 | Cambiado | La prueba de cableado existe desde ① (`test_exportaciones_sin_clave.py`, `1261273`). Las cuatro llamadas siguen: `audit_logs_router.py:213`, `metrics_router.py:180`, `reports_router.py:84` y `safety_events_router.py:137`. | La llamada pasa a `respuesta_csv()`. |
 
+## Estado de la parte del cliente (2026-11-03)
+
+Se verificó de nuevo sobre `6d96d36` (`release/testing`), leyendo el código y midiendo con `wc -l`, y se implementó en la misma jornada. Los hallazgos del cliente siguen vigentes; la tabla de arriba se queda como la dejó la verificación del 2026-09-27, y esto es lo que cambió desde entonces y lo que se hizo.
+
+| Hallazgo | Hoy, antes de este cambio | Qué se hizo |
+|---|---|---|
+| **A-7** · `Config.tsx` | 1 836 líneas (`SeccionDelModelo` y los dos diálogos de la detección ya habían salido en ⑧ y ⑬) | 134 líneas: la página carga y compone. `components/admin/config/` guarda las cuatro secciones restantes (`GuardrailsSection` baja de 718 a 377 al sacar cinco piezas que solo pintan), las piezas comunes, los tipos y los lectores |
+| **A-7** · `SafetyEvents.tsx` | 1 879 | 547: `components/admin/eventos/` |
+| **A-7** · `Chat.tsx` y `Voice.tsx` | 1 541 y 1 503 | 957 y 1 012. Lo que queda es la orquestación del turno (abrir la conversación, enviar, reintentar, la voz), un estado entrelazado que no tiene frontera limpia sin pruebas nuevas; entran en la tabla del trinquete con su motivo |
+| **A-7** · `Metrics.tsx` | 1 205 | 333: una pestaña por archivo en `components/admin/metricas/`. Entra aunque la propuesta decía que no, porque la frontera era limpia y la tarea lo pide; T-2 (⑨) tipará las respuestas en los archivos de las pestañas |
+| **A-7** · `StudentSidebarV3.tsx`, `Users.tsx`, `UserDetailDrawer.tsx`, `CheckIn.tsx` | 1 138, 1 017, 1 005 y 991 | 483, 543, 588 y 587 |
+| **A-10** · `Settings` en `pages/` | 1 174 líneas, con cuatro importadores | `components/settings/Settings.tsx` (586), con sus cuatro pestañas como archivos hermanos y tres hooks; `TabId` en `types/studentOutlet.ts` |
+| **MUE2-06** · `ActionsForm` ×2 | seguían divergiendo | `components/admin/FormularioDeEstado.tsx`; cada pantalla conserva su vocabulario |
+| **MUE2-06** · finalizar y renombrar ×2 | copiados entre `Chat.tsx` y `Voice.tsx` | `hooks/useFinalizarYRenombrar.ts` |
+
+Sigue pasando de 600 líneas, y figura en la tabla del trinquete con su motivo, lo que no estaba en la lista: `SessionDetail`, `Reports`, `Dashboard`, `Consent`, `BulkActionModal`, `CheckinContextPopover`, `AuditLogs`, `Onboarding` y `Home`, más `Chat` y `Voice`. `stores/` y `api/` quedan fuera del trinquete hasta que ⑨ termine.
+
 ## What Changes
 
 - **Red estructural primero.** Un trinquete de tamaño en cada suite: un archivo de más de 600 líneas figura en una tabla con su techo y su motivo, y no puede crecer. Y una prueba vigila que `pages/` solo contenga rutas.
@@ -45,7 +62,7 @@ Verificado el 2026-09-27 sobre `eb92db2`, leyendo el código con `git grep` y mi
 - **Clave primaria UUID**: los trece modelos heredan `UUIDMixin`, con `sort_order=-1` para que `id` siga siendo la primera columna. No hay migración: `alembic check` sin diferencias.
 
 Ningún comportamiento cambia para el estudiante ni para el panel, con dos excepciones:
-- la cola de crisis dirá «Guardando…» donde hoy dice «Guardando...»;
+- la cola de crisis dirá «Guardando…» donde hoy dice «Guardando...» *(no se aplicó en el cliente, 2026-11-03: se partió sin cambiar nada de lo que se ve, y cada pantalla conserva su texto; unificarlo es una decisión de coherencia del panel)*;
 - crear, listar, leer, cambiar una conversación y listar sus mensajes dejan de construir el proveedor del modelo: una consulta a `system_config` y un cliente menos por petición.
 
 ## Capabilities
@@ -132,7 +149,7 @@ Se implementa en una rama propia, un commit por grupo para poder revertir cada u
 - **No tocar `metrics_service.py`.** Su parte de A-7 es A-2b de ⑩, y reescribirlo entero lo desaconseja la auditoría.
 - **No envolver los diálogos en un componente de capa.** La decisión escrita en `useDialogoModal.ts:20-28` dice que el marcado es de cada modal.
 - **No adoptar `BannerDeError` ni unificar el cascarón de página.** Cambian lo que se ve y son de ⑬.
-- **No partir `Metrics.tsx` ni `StudyImports.tsx`.** No están en el hallazgo, y Métricas espera a T-2 (⑨). El trinquete impide que crezcan.
+- **No partir `StudyImports.tsx`.** Se retiró el 2026-10-18 (decisión 63). `Metrics.tsx` sí se partió el 2026-11-03 (ver «Estado de la parte del cliente»): el corte es por pestañas, con el código tal cual, y no adelanta T-2 (⑨).
 - **No migrar Dashboard, Métricas ni Configuración a `useListadoAdmin`**: no son listados.
 - **No fundir los vocabularios de estado de Reportes y de la cola de crisis.**
 - **No cambiar textos ni protocolos:**

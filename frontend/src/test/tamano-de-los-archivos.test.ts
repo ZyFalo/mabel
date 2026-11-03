@@ -61,47 +61,58 @@ const TAMANOS = new Map(
 const TECHOS: Record<string, { techo: number; motivo: string }> = {
   'pages/Voice.tsx': {
     techo: 1012,
-    motivo: 'está en la lista de archivos que este cambio parte; el techo es su tamaño de hoy',
+    motivo:
+      'La orquestación del turno de voz (escucha continua, interrumpir a Mabel, subtítulos, SOS, saludo) es una máquina de estados entrelazada; partirla pide pruebas de caracterización nuevas. Ya salieron las tres zonas, VoiceBubble y ControlButton (1 503 a 1 012).',
   },
   'pages/Chat.tsx': {
     techo: 957,
-    motivo: 'está en la lista de archivos que este cambio parte; el techo es su tamaño de hoy',
+    motivo:
+      'La apertura de la conversación (saludo, mensaje pendiente, borrador), el envío y el reintento comparten estado; partirlos pide pruebas de caracterización nuevas. Ya salieron el hilo, el pie, el panel de Mabel y tres hooks (1 541 a 957).',
   },
   'pages/SessionDetail.tsx': {
     techo: 901,
-    motivo: 'está en la lista de archivos que este cambio parte; el techo es su tamaño de hoy',
+    motivo:
+      'Pantalla de lectura de una conversación cerrada, fuera de la lista de este cambio; el trinquete impide que crezca hasta que se parta.',
   },
   'pages/admin/Reports.tsx': {
     techo: 818,
-    motivo: 'está en la lista de archivos que este cambio parte; el techo es su tamaño de hoy',
+    motivo:
+      'Listado de reportes con su ficha; ya comparte FormularioDeEstado con la cola de crisis (884 a 818). Su siguiente corte (columnas y ficha) queda para después.',
   },
   'pages/admin/Dashboard.tsx': {
     techo: 790,
-    motivo: 'está en la lista de archivos que este cambio parte; el techo es su tamaño de hoy',
+    motivo:
+      'Resumen del panel, fuera de la lista de este cambio; el trinquete impide que crezca hasta que se parta.',
   },
   'pages/Consent.tsx': {
     techo: 757,
-    motivo: 'está en la lista de archivos que este cambio parte; el techo es su tamaño de hoy',
+    motivo:
+      'Texto legal del consentimiento y su flujo, fuera de la lista de este cambio; el trinquete impide que crezca hasta que se parta.',
   },
   'components/admin/BulkActionModal.tsx': {
     techo: 681,
-    motivo: 'está en la lista de archivos que este cambio parte; el techo es su tamaño de hoy',
+    motivo:
+      'Diálogo de acciones en lote con tres variantes; cortarlo exige decidir su contrato con ⑬ (capa de los diálogos). El trinquete impide que crezca.',
   },
   'components/chat/CheckinContextPopover.tsx': {
     techo: 653,
-    motivo: 'está en la lista de archivos que este cambio parte; el techo es su tamaño de hoy',
+    motivo:
+      'Popover con el contexto del check-in, fuera de la lista de este cambio; el trinquete impide que crezca hasta que se parta.',
   },
   'pages/admin/AuditLogs.tsx': {
     techo: 652,
-    motivo: 'está en la lista de archivos que este cambio parte; el techo es su tamaño de hoy',
+    motivo:
+      'Bitácora de auditoría con sus filtros y su detalle, fuera de la lista de este cambio; el trinquete impide que crezca hasta que se parta.',
   },
   'pages/Onboarding.tsx': {
     techo: 641,
-    motivo: 'está en la lista de archivos que este cambio parte; el techo es su tamaño de hoy',
+    motivo:
+      'Los tres pasos del onboarding en un solo componente, fuera de la lista de este cambio; el trinquete impide que crezca hasta que se parta.',
   },
   'pages/Home.tsx': {
     techo: 604,
-    motivo: 'está en la lista de archivos que este cambio parte; el techo es su tamaño de hoy',
+    motivo:
+      'Pantalla de inicio del estudiante, apenas por encima del umbral y fuera de la lista de este cambio; el trinquete impide que crezca.',
   },
 }
 

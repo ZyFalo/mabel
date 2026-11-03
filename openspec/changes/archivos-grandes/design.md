@@ -85,10 +85,11 @@ Verificado el 2026-09-27 sobre `eb92db2` (el código es el de `ef68825`: el comm
 - Una sola `respuesta_csv()` para las cuatro exportaciones, con la clave dentro y los bytes fijados.
 - `UUIDMixin` en los trece modelos, sin cambio de esquema.
 - Ningún archivo crece sin que se vea (trinquete).
+- Ningún archivo del cliente de más de 900 líneas, salvo los que figuren en la tabla con su motivo (parte del cliente, 2026-11-03).
 - Cubrir, de paso, lo que el ciclo de vida no tenía probado, empezando por la propiedad de la conversación.
 
 **Non-Goals:**
-- `metrics_service.py` (A-2b, ⑩), el banner y el cascarón de página (⑬), la capa de los diálogos (decisión escrita), y `Metrics.tsx` y `StudyImports.tsx`.
+- `metrics_service.py` (A-2b, ⑩), el banner y el cascarón de página (⑬) y la capa de los diálogos (decisión escrita). `StudyImports.tsx` se retiró el 2026-10-18; `Metrics.tsx` entró el 2026-11-03 (decisión 14).
 - Cualquier cambio de texto, protocolo, transacción o paginación: C-2 y A-8 (⑯), A-1 (⑨), A-4 (⑩) y E-4 (⑮).
 - Cambios de esquema, de API o de variables de entorno.
 
@@ -118,7 +119,7 @@ Verificado el 2026-09-27 sobre `eb92db2` (el código es el de `ef68825`: el comm
    - *Descartado*: `components/layout/`. Ajustes es un diálogo con su contenido, no una pieza del marco.
    - *Descartado*: dejarlo en `pages/` con una excepción en la prueba. Anula la invariante.
 
-5. **Configuración: un módulo por sección en `components/admin/config/`.**
+5. **Configuración: un módulo por sección en `components/admin/config/`.** *(Implementado el 2026-11-03 con otros nombres: ver la decisión 14.)*
    - Los archivos son `ConsentSection.tsx`, `GuardrailsSection.tsx`, `OverrideConfirmModal.tsx`, `DisableGuardrailsModal.tsx`, `HotlinesSection.tsx`, `GeminiSection.tsx` y `SystemStatusSection.tsx`, más `piezasComunes.tsx` (`SectionCard`, `SaveButton`, `InfoTile`, `formatDateTime` y `formatRelativeTime`) y `valoresDeConfiguracion.ts` (tipos y lectores `as*`).
    - La página conserva la carga, el banner, el esqueleto y la composición.
    - Los nombres existentes se conservan. La copia de `formatDateTime` se mueve tal cual: sustituirla por `utils/formatoDeFechas.ts` es C-3b de ⑬.
@@ -133,7 +134,7 @@ Verificado el 2026-09-27 sobre `eb92db2` (el código es el de `ef68825`: el comm
      - Para eso, la base falsa de `test_escrituras_de_la_sesion.py` pasa a `tests/support.py` y aprende a servir mensajes y preferencias, a no devolver nada de `system_config` y a responder a un segundo alta activa del mismo estudiante con `IntegrityError`, como `uq_sessions_user_active`.
    - *Descartado*: probar cada servicio por separado. No cubre el cableado, que es lo que se mueve.
 
-7. **`FormularioDeEstado`: un componente genérico con el vocabulario y el guardado inyectados.**
+7. **`FormularioDeEstado`: un componente genérico con el vocabulario y el guardado inyectados.** *(Implementado el 2026-11-03: ver la decisión 14.)*
    - Cada pantalla le pasa sus transiciones, sus etiquetas de acción, sus textos (éxito, 409, error, estado cerrado como elemento propio, y etiqueta, marcador y ayuda de la nota por destino) y la función que hace el `PATCH`.
    - El tope `NOTA_DE_REVISION_MAX`, el recorte de la nota y el `aria-pressed` viven dentro. El estado cerrado lo pinta cada pantalla, para que su estilo no cambie.
    - Nombre en español, como el resto de la capa compartida del panel (`BannerDeError`, `PanelVacio`, `RangoDeFechas`).
@@ -141,7 +142,7 @@ Verificado el 2026-09-27 sobre `eb92db2` (el código es el de `ef68825`: el comm
    - *Descartado*: mantener las dos copias. Ya divergieron en una de cada cinco líneas.
    - *Descartado*: un hook sin marcado. Lo duplicado es sobre todo el marcado.
 
-8. **`useFinalizarYRenombrar(id, { guardaHistorial, antesDeFinalizar })`**, en `hooks/`. Devuelve `abrirFinalizar`, `renombrar` (indefinido sin `id`) y el elemento del diálogo. Voz le pasa `antesDeFinalizar` con `stopTts` y `abortListening`.
+8. **`useFinalizarYRenombrar(id, { guardaHistorial, antesDeFinalizar })`**, en `hooks/`. *(Implementado el 2026-11-03 con otra firma: ver la decisión 14.)* Devuelve `abrirFinalizar`, `renombrar` (indefinido sin `id`) y el elemento del diálogo. Voz le pasa `antesDeFinalizar` con `stopTts` y `abortListening`.
    - Encaja con el contrato de `SessionHeader` (`onFinalizar`, `onRenombrar`) sin tocarlo.
    - *Descartado*: meter la lógica en `SessionHeader`. Es presentacional y compartida, y pasaría a depender del store y de la navegación.
    - *Descartado*: un componente con render prop. Más ceremonia para lo mismo.
@@ -178,6 +179,17 @@ Verificado el 2026-09-27 sobre `eb92db2` (el código es el de `ef68825`: el comm
     - La capa de los diálogos no se toca, por la decisión escrita en `useDialogoModal.ts:20-28`: los diálogos difieren en ancho, capa y portal. Solo cuatro capas son idénticas, y unirlas ahorraría unas 60 líneas contra esa decisión.
     - *Descartado*: hacer aquí el banner y el cascarón con propiedades por variante. Se hace dos veces: ⑬ quitaría después esas variantes.
 
+14. **Lo que la implementación del cliente decidió distinto (2026-11-03).** Se hizo sobre `6d96d36`, con el protocolo de siempre: la prueba primero, las suites completas en cada commit y las mutaciones sobre el código ya movido.
+    - **Un archivo por responsabilidad, con el código copiado tal cual.** Se movieron bloques de líneas, no se reescribieron: las importaciones se calcularon sobre el código y el resto es el diff mínimo. Los textos, las clases, el orden del DOM, los roles y los `data-testid` no cambian.
+    - **Configuración** (`components/admin/config/`): `ConsentSection`, `GuardrailsSection`, `HotlinesSection`, `SystemStatusSection`, `SectionCard`, `SaveButton`, `tipos.ts` y `lectores.ts`. El motor del modelo ya era `SeccionDelModelo` (⑧), y los dos diálogos, `DisableGuardrailsModal` y `OverrideConfirmModal` (⑬). `GuardrailsSection` no necesita entrar en la tabla del trinquete, contra lo que preveía la decisión 5: conserva el estado y los guardados, y compone cinco piezas que solo pintan y reciben sus manejadores por props (`AvisoDeteccionApagada`, `BloqueoDeEstudio`, `InterruptorDeDeteccion`, `UmbralDeSeveridad` y `PalabrasClave`). El estado del bloqueo y de la confirmación sigue compartido y por eso no se mueve.
+    - **`FormularioDeEstado`** recibe por props `permitidos`, `etiquetaDeAccion`, `cerrado` (el estado cerrado como elemento, para que su estilo no cambie), `rotuloDeLasNotas`, `marcaDeLaNota`, `ayuda` (un elemento, porque la cola la ata al campo con `aria-describedby` y Reportes no: `describirConLaAyuda`), `textoDeGuardando` y `guardar`. Esta última es de la pantalla y hace la petición y los avisos; el formulario solo evita el doble envío. Cada pantalla conserva un `ActionsForm` delgado que le pasa su vocabulario.
+    - **`useFinalizarYRenombrar({ id, antesDeFinalizar })`** devuelve `abrirFinalizar`, `onRenombrar` (indefinido sin `id`) y `dialogoDeFinalizar`, las props del `ConfirmModal`. Lee `save_history` por sí mismo del almacén de preferencias en vez de recibirlo. Voz le pasa `antesDeFinalizar` con `stopTts` y `abortListening`.
+    - **Métricas entra**, partida por pestañas en `components/admin/metricas/`, aunque la propuesta decía que no. El corte es mecánico y no adelanta T-2: ⑨ tipará las respuestas en los archivos de cada pestaña.
+    - **Chat y Voz** se parten por bloques de JSX con el estado en la página (`HiloDelChat`, `PieDelChat`, `PanelDeMabel`, `ZonaDeMabel`, `ZonaDeLaConversacion`, `ZonaDeControles`) y por hooks con frontera propia (`useSeguimientoDelHilo`, `useCopiarMensaje`). Lo que queda —abrir la conversación, enviar, reintentar, la voz y los subtítulos— es una máquina de estados entrelazada, y partirla exige pruebas de caracterización que no existen: queda fuera, con su techo en la tabla.
+    - **Las pruebas que leen código** siguen al código: `tokens-de-color.test.ts` (las excepciones por archivo y la lectura de `ATENUADO`), `capa-compartida-del-panel.test.ts` (que Métricas y las listas usen las piezas comunes, leyendo la página junto con su carpeta), `checkin-barra-fija.test.tsx` y `ocultar-historial.test.tsx` (el texto de Ajustes, que ahora está en cinco archivos). Solo cambia dónde miran, no lo que exigen.
+    - **El trinquete del cliente deja fuera `stores/` y `api/`**, que reescribe ⑨. Entrarán cuando termine.
+    - **Avisos de `react-hooks` que el compilador de React no veía.** Al partir `Settings.tsx` la regla `set-state-in-effect` empezó a ver tres efectos que antes ignoraba porque el componente no se compilaba; se marcaron como deuda conocida con `eslint-disable-next-line` y su motivo, para no subir el techo de 17 avisos. Otro aviso (`exhaustive-deps` sobre una referencia que pasó a ser prop) se resolvió añadiéndola a las dependencias, sin cambio de comportamiento, porque su identidad es estable.
+
 ## Risks / Trade-offs
 
 - **[Un corte cambia el comportamiento en silencio]** → Pruebas de caracterización escritas antes y verdes antes y después, y en cada grupo una mutación sobre el código ya movido que las hace caer.
@@ -191,7 +203,7 @@ Verificado el 2026-09-27 sobre `eb92db2` (el código es el de `ef68825`: el comm
 - **[Una excepción o un mapa atados a una ruta]** → La excepción de `tokens-de-color.test.ts` se mueve con `Settings`: la prueba falla si no. Ninguna llamada a `seudonimo()` cambia de archivo, y si alguna lo hiciera, `ESPACIOS_DE_CADA_ARCHIVO` falla hasta actualizarlo.
 - **[Código del panel acaba en el paquete del estudiante]** → Las secciones van en `components/admin/config/`, que solo importa la página diferida. `scripts/comprobar-carga-inicial.mjs` (⑥) falla si un trozo del panel entra en la carga inicial. `Settings` ya estaba en ella.
 - **[El formulario compartido mezcla dominios]** → Cada pantalla le pasa su vocabulario, y las pruebas afirman los textos de cada una. Una mutación que le pasa el de Reportes a la cola debe caer.
-- **[La cola dice «Guardando…» en vez de «Guardando...»]** → Es el único cambio visible y se declara: en el código hay 5 usos de «…» contra 3 de «...».
+- **[La cola y Reportes dicen «Guardando» de dos maneras]** → En el cliente no se unificó: cada pantalla conserva su texto (la cola «Guardando...», Reportes «Guardando…»), porque el cambio se hizo sin tocar nada de lo que se ve. La prop `textoDeGuardando` lo permite, y unificarlo es una línea cuando ⑬ lo decida.
 - **[El ciclo de vida deja de construir el proveedor]** → Es un cambio a favor: una consulta y un cliente menos por petición, y una rareza del proveedor ya no tumba la lista de conversaciones. Lo fija su prueba.
 - **[Conflictos con otros cambios de la ventana C]** → Van en secuencia, en el orden de la propuesta. ⑪ no se empieza con ⑩, ⑬ o ⑮ abiertos sobre los mismos archivos.
 - **[Las e2e no se reproducen desde cero hasta ⑫]** → Se corren en local, como en ① a ⑧. Con ⑫ hecho, además en el flujo del CI.
