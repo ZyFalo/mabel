@@ -107,6 +107,20 @@ export type EstadoAlQuePasaUnEvento = Esquemas['SafetyEventStatusUpdate']['statu
 export type FilaDeBitacora = Esquemas['AuditLogItem']
 export type ListadoDeBitacora = Esquemas['PaginatedResponse_AuditLogItem_']
 
+// --- El panel: configuración y estado del sistema ---
+
+/** Una clave de `system_config` con su valor: la forma del valor depende de la clave. */
+export type ElementoDeConfiguracion = Esquemas['SystemConfigItem']
+export type VersionDeConsentimiento = Esquemas['ConsentVersionItem']
+export type DatosDeBorradorDeConsentimiento = Esquemas['ConsentVersionCreate']
+export type EstadoDelSistema = Esquemas['ServicesHealthResponse']
+export type ComprobacionDelSistema = Esquemas['ServiceCheck']
+/** Lo que `GET /admin/llm-info` dice del modelo: el activo, la última prueba y las fichas declaradas. */
+export type InfoDelModelo = Esquemas['LLMInfoResponse']
+export type FichaDelMotor = Esquemas['LLMEngineInfo']
+export type UltimaPruebaDelModelo = Esquemas['LLMLastTestInfo']
+export type ResultadoDeLaPrueba = Esquemas['LLMTestResponse']
+
 // --- Los eventos del stream del chat (`backend/app/schemas/chat.py`) ---
 
 export type EventoDeFirma = Esquemas['FirmaEvent']

@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
-import apiClient from '../../../api/client'
+import {
+  crearBorradorDeConsentimiento,
+  eliminarBorradorDeConsentimiento,
+  leerVersionesDeConsentimiento,
+  publicarVersionDeConsentimiento,
+} from '../../../api/admin/configuracion'
+import { leerConsentimientoVigente } from '../../../api/consentimiento'
 import { useToastStore } from '../../../stores/toastStore'
 import { formatApiError } from '../../../utils/apiError'
 import Scrollable from '../../ui/Scrollable'
@@ -95,16 +101,10 @@ export default function ConsentSection() {
     setLoading(true)
     try {
       // `GET /admin/consent-versions` returns the full list (active +
-      // drafts + archived) WITH the body text — see
-      // `config_router.py:138`. The response is a bare array
-      // (`list[ConsentVersionItem]`), not wrapped. We accept either
-      // shape defensively so a future refactor that adds an `items`
-      // wrapper doesn't crash this UI.
-      const res = await apiClient.get<ConsentVersion[] | { items: ConsentVersion[] }>(
-        '/admin/consent-versions',
-      )
-      const data = res.data
-      const items: ConsentVersion[] = Array.isArray(data) ? data : (data?.items ?? [])
+      // drafts + archived) WITH the body text. The response is a bare
+      // array (`list[ConsentVersionItem]`), and the published contract says
+      // so: if the server ever wraps it, `tsc` fails here.
+      const items = await leerVersionesDeConsentimiento()
 
       setActive(items.find((v) => v.status === 'active') ?? null)
       setDraft(items.find((v) => v.status === 'draft') ?? null)
@@ -114,8 +114,7 @@ export default function ConsentSection() {
       // active version so the admin at least sees the current document
       // body even if they can't list history.
       try {
-        const res = await apiClient.get<ConsentVersion>('/consent-versions/active')
-        setActive(res.data ?? null)
+        setActive((await leerConsentimientoVigente()) ?? null)
       } catch {
         setActive(null)
       }
@@ -140,12 +139,12 @@ export default function ConsentSection() {
     }
     setSubmitting(true)
     try {
-      const res = await apiClient.post<ConsentVersion>('/admin/consent-versions', {
+      const borrador = await crearBorradorDeConsentimiento({
         version: form.version.trim(),
         title: form.title.trim(),
         body: form.body,
       })
-      setDraft(res.data ?? null)
+      setDraft(borrador ?? null)
       setForm({ version: '', title: '', body: '' })
       addToast({ type: 'success', message: 'Borrador de consentimiento creado.' })
     } catch (err: unknown) {
@@ -161,7 +160,7 @@ export default function ConsentSection() {
   async function handlePublish(id: string) {
     setPublishing(true)
     try {
-      await apiClient.post(`/admin/consent-versions/${id}/publish`)
+      await publicarVersionDeConsentimiento(id)
       addToast({ type: 'success', message: 'Versión publicada como activa.' })
       setConfirmPublishId(null)
       await loadVersions()
@@ -178,7 +177,7 @@ export default function ConsentSection() {
   async function handleDeleteDraft(id: string) {
     setDeleting(true)
     try {
-      await apiClient.delete(`/admin/consent-versions/${id}`)
+      await eliminarBorradorDeConsentimiento(id)
       addToast({ type: 'success', message: 'Borrador eliminado.' })
       setConfirmDeleteId(null)
       await loadVersions()

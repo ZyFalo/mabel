@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import apiClient from '../../../api/client'
+import { guardarConfiguracion } from '../../../api/admin/configuracion'
 import { useToastStore } from '../../../stores/toastStore'
 import { formatApiError } from '../../../utils/apiError'
 import DisableGuardrailsModal from '../DisableGuardrailsModal'
@@ -88,7 +88,7 @@ export default function GuardrailsSection({
   async function saveStudyLock() {
     setSavingLock(true)
     try {
-      await apiClient.patch('/admin/config/study_lock_enabled', { value: studyLock })
+      await guardarConfiguracion('study_lock_enabled', studyLock)
       addToast({
         type: 'success',
         message: studyLock ? 'Bloqueo de estudio activado.' : 'Bloqueo de estudio desactivado.',
@@ -168,11 +168,7 @@ export default function GuardrailsSection({
   async function patchKeywords(override: boolean) {
     setSavingKeywords(true)
     try {
-      await apiClient.patch(
-        '/admin/config/safety_keywords',
-        { value: keywords },
-        override ? { headers: { 'X-Study-Lock-Override': 'true' } } : undefined,
-      )
+      await guardarConfiguracion('safety_keywords', keywords, override)
       addToast({ type: 'success', message: 'Lista de palabras clave actualizada.' })
       onChanged()
     } catch (err) {
@@ -188,11 +184,7 @@ export default function GuardrailsSection({
   async function patchThreshold(override: boolean) {
     setSavingThreshold(true)
     try {
-      await apiClient.patch(
-        '/admin/config/sos_severity_threshold',
-        { value: threshold },
-        override ? { headers: { 'X-Study-Lock-Override': 'true' } } : undefined,
-      )
+      await guardarConfiguracion('sos_severity_threshold', threshold, override)
       addToast({ type: 'success', message: 'Umbral de severidad actualizado.' })
       onChanged()
     } catch (err) {
@@ -213,11 +205,7 @@ export default function GuardrailsSection({
   async function patchEnabled(override: boolean, value: boolean): Promise<boolean> {
     setSavingEnabled(true)
     try {
-      await apiClient.patch(
-        '/admin/config/guardrails_enabled',
-        { value },
-        override ? { headers: { 'X-Study-Lock-Override': 'true' } } : undefined,
-      )
+      await guardarConfiguracion('guardrails_enabled', value, override)
       addToast({
         type: value ? 'success' : 'warning',
         message: value

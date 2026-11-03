@@ -101,6 +101,10 @@ const TIPOS_RETIRADOS = [
   'ReportNoteEntry',
   'AuditLogItem',
   'AuditLogsResponse',
+  'ServicesHealth',
+  'ServiceCheck',
+  'UltimaPrueba',
+  'ResultadoDeLaPrueba',
 ]
 
 /** Lo que `api/client` exporta además del cliente: se puede importar desde cualquier sitio. */
@@ -108,13 +112,7 @@ const DE_SESION = new Set(['atenderErrorDeSesion', 'setOnSessionExpired'])
 
 /** Los archivos que todavía importan el cliente. Solo baja; el cambio lo deja vacío. */
 const PENDIENTES: string[] = [
-  'src/components/admin/SeccionDelModelo.tsx',
-  'src/components/admin/config/ConsentSection.tsx',
-  'src/components/admin/config/GuardrailsSection.tsx',
-  'src/components/admin/config/HotlinesSection.tsx',
-  'src/components/admin/config/SystemStatusSection.tsx',
   'src/components/admin/metricas/useTabFetch.ts',
-  'src/pages/admin/Config.tsx',
   'src/pages/admin/Dashboard.tsx',
   'src/pages/admin/Metrics.tsx',
 ]

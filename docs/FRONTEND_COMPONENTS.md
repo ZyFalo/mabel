@@ -1630,12 +1630,13 @@ Una página, un componente, un almacén o un hook **no escriben rutas ni importa
 | `admin/eventos.ts` | la cola de crisis: el cambio de estado, el recuento de pendientes de revisión clínica y las rutas del listado y del CSV |
 | `admin/bitacora.ts` | las rutas del listado y del CSV de la bitácora, que no tiene más llamada que esas |
 | `admin/exportaciones.ts` | `descargarCsv(ruta, parámetros)`: el archivo CSV de las cuatro exportaciones, que sigue siendo una descarga |
+| `admin/configuracion.ts` | todas las claves de `system_config` y guardar una (con o sin la cabecera `X-Study-Lock-Override`), las versiones del consentimiento (leer, crear el borrador, publicar, eliminar), el estado de los servicios, la información y la prueba del modelo y elegir el motor activo |
 | `admin/metricas.ts` | el Resumen (`/admin/dashboard`) y la ruta del CSV de métricas |
 | `admin/usuarios.ts` | los grupos, la ficha de una cuenta, deshabilitar, reactivar, cambiar el rol, el correo y el grupo, el grupo en lote, las acciones en lote y el alta de revisión clínica |
 
 Lo único que se importa de `api/client` fuera de `api/` son sus dos funciones de sesión, `atenderErrorDeSesion` (la usa `chatStore`, cuyo `fetch` del stream no pasa por axios) y `setOnSessionExpired` (la usa `App`). `api/__pruebas__/capa-de-api.test.ts` recorre el código y falla, nombrando el archivo, si otro importa el cliente; la lista de los que todavía lo hacen solo puede bajar.
 
-**Qué falta, a propósito.** Las cuatro pestañas de Métricas, la configuración (su módulo de `api/admin/`) y la regla `no-restricted-imports` de ESLint; mientras tanto, `PENDIENTES` en esa prueba nombra los archivos que aún llaman con `apiClient` (tareas 9.4 a 10.1 de `openspec/changes/contratos-en-las-fronteras/tasks.md`).
+**Qué falta, a propósito.** El Resumen y las cuatro pestañas de Métricas, y la regla `no-restricted-imports` de ESLint; mientras tanto, `PENDIENTES` en esa prueba nombra los archivos que aún llaman con `apiClient` (tareas 9.4 y 10.1 de `openspec/changes/contratos-en-las-fronteras/tasks.md`).
 
 ## Diagrama de dependencias (alto nivel)
 

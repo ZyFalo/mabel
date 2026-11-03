@@ -1,22 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import apiClient from '../../../api/client'
+import { leerEstadoDelSistema } from '../../../api/admin/configuracion'
+import type { ComprobacionDelSistema, EstadoDelSistema } from '../../../api/tipos'
 import { useToastStore } from '../../../stores/toastStore'
 import { formatApiError } from '../../../utils/apiError'
 import { versionDeLaApp } from '../../../utils/versionDeLaApp'
 import { haceCuanto } from '../../../utils/formatoDeFechas'
 import SectionCard from './SectionCard'
-
-interface ServiceCheck {
-  label: string
-  status: 'ok' | 'fail' | 'warn' | 'na'
-  value: string
-  detail?: string | null
-}
-
-interface ServicesHealth {
-  checked_at: string
-  services: ServiceCheck[]
-}
 
 /**
  * `SystemStatusSection` lee `/admin/services-health` que el backend
@@ -34,7 +23,7 @@ interface ServicesHealth {
  *     admin sepa qué tan fresco es el dato.
  */
 export default function SystemStatusSection() {
-  const [data, setData] = useState<ServicesHealth | null>(null)
+  const [data, setData] = useState<EstadoDelSistema | null>(null)
   const [loading, setLoading] = useState(true)
   // F5: track fetch error separately. Without this, a failed
   // /services-health request silently degraded the table to the two
@@ -55,8 +44,8 @@ export default function SystemStatusSection() {
     setLoading(true)
     setFetchError(null)
     try {
-      const res = await apiClient.get<ServicesHealth>('/admin/services-health')
-      setData(res.data ?? null)
+      const estado = await leerEstadoDelSistema()
+      setData(estado ?? null)
     } catch (err) {
       const msg = formatApiError(err, 'No se pudo cargar el estado del sistema.')
       setFetchError(msg)
@@ -94,7 +83,7 @@ export default function SystemStatusSection() {
   // Order matters for UX: most-critical (DB/LLM) first, informational
   // (uptime, version) at the bottom.
   const backendRows = data?.services ?? []
-  const frontendRows: ServiceCheck[] = [
+  const frontendRows: ComprobacionDelSistema[] = [
     {
       label: 'Versión de la app',
       status: 'na',

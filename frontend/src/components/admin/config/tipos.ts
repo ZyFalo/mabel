@@ -1,8 +1,7 @@
-export interface SystemConfigItem {
-  key: string
-  value: unknown
-  updated_at: string | null
-}
+import type { ElementoDeConfiguracion, VersionDeConsentimiento } from '../../../api/tipos'
+
+/** Una clave de `system_config` con su valor; la forma del valor depende de la clave. */
+export type SystemConfigItem = ElementoDeConfiguracion
 
 export interface HotlineEntry {
   name: string
@@ -18,12 +17,5 @@ export interface KeywordEntry {
   critical: boolean
 }
 
-export interface ConsentVersion {
-  id: string
-  version: string
-  title: string
-  body: string
-  status: 'draft' | 'active' | 'archived'
-  published_at?: string | null
-  created_at?: string | null
-}
+/** Una versión del consentimiento, con su texto y su estado (`draft`, `active` o `archived`). */
+export type ConsentVersion = VersionDeConsentimiento

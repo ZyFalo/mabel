@@ -2,6 +2,18 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import apiClient from '../client'
 import { rutaEstaEnElContrato } from './contrato'
 import { RUTA_DE_LA_BITACORA, RUTA_DEL_CSV_DE_LA_BITACORA } from '../admin/bitacora'
+import {
+  cambiarMotorActivo,
+  crearBorradorDeConsentimiento,
+  eliminarBorradorDeConsentimiento,
+  guardarConfiguracion,
+  leerConfiguracion,
+  leerEstadoDelSistema,
+  leerInfoDelModelo,
+  leerVersionesDeConsentimiento,
+  probarElModelo,
+  publicarVersionDeConsentimiento,
+} from '../admin/configuracion'
 import { descargarCsv } from '../admin/exportaciones'
 import {
   RUTA_DE_EVENTOS,
@@ -233,6 +245,95 @@ const CASOS: Caso[] = [
     llamar: () => leerResumenDelPanel(),
     metodo: 'get',
     args: ['/admin/dashboard'],
+    devuelveDatos: true,
+  },
+  // admin/configuracion.ts
+  {
+    funcion: 'leerConfiguracion',
+    llamar: () => leerConfiguracion(),
+    metodo: 'get',
+    args: ['/admin/config'],
+    devuelveDatos: true,
+  },
+  {
+    funcion: 'guardarConfiguracion sin bloqueo en juego va con dos argumentos',
+    llamar: () => guardarConfiguracion('study_lock_enabled', true),
+    metodo: 'patch',
+    args: ['/admin/config/study_lock_enabled', { value: true }],
+    devuelveDatos: false,
+  },
+  {
+    funcion: 'guardarConfiguracion sin saltar el bloqueo',
+    llamar: () => guardarConfiguracion('sos_severity_threshold', 3, false),
+    metodo: 'patch',
+    args: ['/admin/config/sos_severity_threshold', { value: 3 }, undefined],
+    devuelveDatos: false,
+  },
+  {
+    funcion: 'guardarConfiguracion saltando el bloqueo',
+    llamar: () => guardarConfiguracion('guardrails_enabled', false, true),
+    metodo: 'patch',
+    args: [
+      '/admin/config/guardrails_enabled',
+      { value: false },
+      { headers: { 'X-Study-Lock-Override': 'true' } },
+    ],
+    devuelveDatos: false,
+  },
+  {
+    funcion: 'leerVersionesDeConsentimiento',
+    llamar: () => leerVersionesDeConsentimiento(),
+    metodo: 'get',
+    args: ['/admin/consent-versions'],
+    devuelveDatos: true,
+  },
+  {
+    funcion: 'crearBorradorDeConsentimiento',
+    llamar: () => crearBorradorDeConsentimiento({ version: '4.0', title: 'T', body: 'Texto' }),
+    metodo: 'post',
+    args: ['/admin/consent-versions', { version: '4.0', title: 'T', body: 'Texto' }],
+    devuelveDatos: true,
+  },
+  {
+    funcion: 'publicarVersionDeConsentimiento',
+    llamar: () => publicarVersionDeConsentimiento('v1'),
+    metodo: 'post',
+    args: ['/admin/consent-versions/v1/publish'],
+    devuelveDatos: false,
+  },
+  {
+    funcion: 'eliminarBorradorDeConsentimiento',
+    llamar: () => eliminarBorradorDeConsentimiento('v1'),
+    metodo: 'delete',
+    args: ['/admin/consent-versions/v1'],
+    devuelveDatos: false,
+  },
+  {
+    funcion: 'leerEstadoDelSistema',
+    llamar: () => leerEstadoDelSistema(),
+    metodo: 'get',
+    args: ['/admin/services-health'],
+    devuelveDatos: true,
+  },
+  {
+    funcion: 'leerInfoDelModelo',
+    llamar: () => leerInfoDelModelo(),
+    metodo: 'get',
+    args: ['/admin/llm-info'],
+    devuelveDatos: true,
+  },
+  {
+    funcion: 'cambiarMotorActivo',
+    llamar: () => cambiarMotorActivo('motor_zeta'),
+    metodo: 'patch',
+    args: ['/admin/config/llm_provider_active', { value: 'motor_zeta' }],
+    devuelveDatos: false,
+  },
+  {
+    funcion: 'probarElModelo',
+    llamar: () => probarElModelo(),
+    metodo: 'post',
+    args: ['/admin/config/llm/test'],
     devuelveDatos: true,
   },
   // admin/exportaciones.ts

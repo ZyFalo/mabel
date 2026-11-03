@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import apiClient from '../../api/client'
+import { leerConfiguracion } from '../../api/admin/configuracion'
 import { useToastStore } from '../../stores/toastStore'
 import { formatApiError } from '../../utils/apiError'
 import BannerDeError from '../../components/admin/BannerDeError'
@@ -39,11 +39,7 @@ export default function Config() {
     setLoading(true)
     setErrorMsg(null)
     try {
-      const res = await apiClient.get<{ items: SystemConfigItem[] } | SystemConfigItem[]>(
-        '/admin/config',
-      )
-      const items = Array.isArray(res.data) ? res.data : (res.data?.items ?? [])
-      setConfigMap(indexByKey(items))
+      setConfigMap(indexByKey(await leerConfiguracion()))
     } catch (err: unknown) {
       const msg = formatApiError(err, 'No se pudo cargar la configuración del sistema.')
       setErrorMsg(msg)

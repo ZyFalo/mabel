@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import apiClient from '../../../api/client'
+import { guardarConfiguracion } from '../../../api/admin/configuracion'
 import { useToastStore } from '../../../stores/toastStore'
 import { formatApiError } from '../../../utils/apiError'
 import { esLineaMarcable, recortar } from '../../../utils/lineasMarcables'
@@ -60,9 +60,10 @@ export default function HotlinesSection({
 
     setSaving(true)
     try {
-      await apiClient.patch('/admin/config/sos_hotline_numbers', {
-        value: entries.map((e) => ({ name: recortar(e.name), number: recortar(e.number) })),
-      })
+      await guardarConfiguracion(
+        'sos_hotline_numbers',
+        entries.map((e) => ({ name: recortar(e.name), number: recortar(e.number) })),
+      )
       addToast({ type: 'success', message: 'Líneas de crisis actualizadas.' })
       onChanged()
     } catch (err: unknown) {
