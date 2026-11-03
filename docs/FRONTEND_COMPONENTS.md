@@ -287,6 +287,11 @@ interface SuggestionChipProps {
 }
 ```
 
+### Check-in (`components/checkin/`)
+
+#### Las piezas de `pages/CheckIn.tsx` (2026-11-03, cambio `archivos-grandes`, A-7)
+`CheckIn.tsx` bajó de 991 a unas 590 líneas. Sigue siendo quien guarda: lleva el estado de las siete preguntas, el envío, el salto y el borrador. Salen con el código movido tal cual `Section.tsx` y `Segmented.tsx` (los átomos de pregunta que vivían al final del archivo), `PreguntaDeSueno.tsx` (la calidad y, plegadas, las horas), `PreguntaDeFocos.tsx` (las opciones de marcado múltiple y el campo de «Otro», con su tope en `focos.ts`) y `PieDelCheckIn.tsx` (el pie de acciones fijo al borde, P03).
+
 ### Voice (`components/voice/`)
 
 #### Las piezas de `pages/Voice.tsx` (2026-11-03, cambio `archivos-grandes`, A-7)

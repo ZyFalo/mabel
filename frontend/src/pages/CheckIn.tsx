@@ -1,6 +1,8 @@
-import { useEffect, useId, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useOutletContext, useParams } from 'react-router-dom'
-import { ArrowRight, Pencil } from 'lucide-react'
+import PreguntaDeSueno from '../components/checkin/PreguntaDeSueno'
+import PreguntaDeFocos from '../components/checkin/PreguntaDeFocos'
+import PieDelCheckIn from '../components/checkin/PieDelCheckIn'
 import SosButton from '../components/ui/SosButton'
 import EscudoDeLaInstitucion from '../components/ui/EscudoDeLaInstitucion'
 import LlmStatusChip from '../components/chat/LlmStatusChip'
@@ -11,7 +13,6 @@ import apiClient from '../api/client'
 import { useChatStore } from '../stores/chatStore'
 import { useToastStore } from '../stores/toastStore'
 import {
-  FOCUS_OPTIONS,
   MOOD_LEVELS,
   STRESS_LEVELS,
   ENERGY_LEVELS,
@@ -23,12 +24,8 @@ import {
   moodLevelFromValue,
   normalizeFocus,
 } from '../constants/checkin'
-
-/**
- * Free-text máximo en el campo "Otro" del foco. El agente recomendó
- * 80 chars para que sea ágil de leer cuando alimenta el system prompt.
- */
-const FOCUS_OTHER_MAX = 80
+import Section from '../components/checkin/Section'
+import Segmented from '../components/checkin/Segmented'
 
 export default function CheckIn() {
   const { id } = useParams<{ id: string }>()
@@ -489,82 +486,14 @@ export default function CheckIn() {
           </Section>
 
           {/* 4. Sueño calidad + horas opcional plegable */}
-          <Section label="¿Cómo dormiste anoche?">
-            <Segmented
-              options={SLEEP_QUALITY_LEVELS}
-              value={sleepQuality}
-              onToggle={toggleSleepQuality}
-              ariaLabel="Calidad de sueño"
-            />
-            <div style={{ marginTop: 10 }}>
-              <button
-                type="button"
-                onClick={() => {
-                  setSleepHoursOpen((v) => !v)
-                  if (sleepHoursOpen) setSleepHours('')
-                }}
-                style={{
-                  background: 'transparent',
-                  border: 'none',
-                  color: 'var(--mabel-700)',
-                  fontSize: 12,
-                  fontWeight: 500,
-                  cursor: 'pointer',
-                  padding: '6px 0',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 6,
-                  fontFamily: 'var(--font-sans)',
-                }}
-              >
-                <Pencil size={12} />
-                {sleepHoursOpen ? 'Quitar horas exactas' : 'También puedo decir las horas'}
-              </button>
-              {sleepHoursOpen && (
-                <div className="fade-in" style={{ marginTop: 6 }}>
-                  <input
-                    type="number"
-                    min={0}
-                    max={24}
-                    step={0.5}
-                    value={sleepHours}
-                    onChange={(e) => setSleepHours(e.target.value)}
-                    placeholder="Ej: 6.5"
-                    // El texto de ejemplo desaparece al escribir, así que no
-                    // puede ser el nombre del campo: quien no ve la pantalla
-                    // se quedaría con un campo sin nombre a media frase.
-                    aria-label="Horas que dormiste"
-                    // Sin `autoFocus`: movía el foco sin que nadie lo pidiera
-                    // y en el móvil levantaba el teclado tapando el
-                    // formulario nada más abrir las horas.
-                    style={{
-                      width: 120,
-                      padding: '8px 12px',
-                      border: '1px solid var(--ink-300)',
-                      borderRadius: 8,
-                      fontSize: 14,
-                      color: 'var(--ink-900)',
-                      fontFamily: 'var(--font-sans)',
-                      outline: 'none',
-                    }}
-                    // Anillo además del borde: el contorno está apagado y un
-                    // cambio de color no basta como indicador de foco.
-                    onFocus={(e) => {
-                      e.currentTarget.style.borderColor = 'var(--mabel-600)'
-                      e.currentTarget.style.boxShadow = 'var(--ring-mabel)'
-                    }}
-                    onBlur={(e) => {
-                      e.currentTarget.style.borderColor = 'var(--ink-300)'
-                      e.currentTarget.style.boxShadow = 'none'
-                    }}
-                  />
-                  <span style={{ marginLeft: 8, fontSize: 12, color: 'var(--ink-500)' }}>
-                    horas
-                  </span>
-                </div>
-              )}
-            </div>
-          </Section>
+          <PreguntaDeSueno
+            sleepQuality={sleepQuality}
+            toggleSleepQuality={toggleSleepQuality}
+            sleepHoursOpen={sleepHoursOpen}
+            setSleepHoursOpen={setSleepHoursOpen}
+            sleepHours={sleepHours}
+            setSleepHours={setSleepHours}
+          />
 
           {/* 5. Soledad / conexión */}
           <Section label="Hoy, ¿qué tan acompañada/o te sientes?">
@@ -577,119 +506,12 @@ export default function CheckIn() {
           </Section>
 
           {/* 6. Focos (multi, ampliado) */}
-          <Section
-            label="¿De dónde viene lo que sientes?"
-            helper={
-              focus.length === 0
-                ? 'Puedes elegir más de uno'
-                : `${focus.length} seleccionado${focus.length === 1 ? '' : 's'}`
-            }
-          >
-            {/* Los focos son opciones de marcado múltiple, cada una con su
-                `aria-pressed`: una lista de hermanos equivalentes, no una
-                pila de botones sueltos. A diferencia de los grupos de
-                arriba, aquí el contenedor no lleva `role="radiogroup"`, así
-                que la lista no compite con ninguna semántica ARIA.
-
-                El `display: flex` del `<li>`: el botón es `inline-flex`, y
-                dentro de un `<li>` de bloque volvería a generar una línea
-                de texto, con el hueco de los descendentes debajo. Con el
-                `<li>` en flex no hay línea y la fila mide exactamente lo
-                mismo que antes. */}
-            <ul
-              style={{
-                display: 'flex',
-                flexWrap: 'wrap',
-                gap: 8,
-                listStyle: 'none',
-                margin: 0,
-                padding: 0,
-              }}
-            >
-              {FOCUS_OPTIONS.map((opt) => {
-                const selected = focus.includes(opt.value)
-                const Icon = opt.icon
-                return (
-                  <li key={opt.value} style={{ display: 'flex' }}>
-                    <button
-                      type="button"
-                      aria-pressed={selected}
-                      onClick={() => toggleFocus(opt.value)}
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 6,
-                        padding: '8px 14px',
-                        borderRadius: 999,
-                        border: `1.5px solid ${selected ? 'var(--mabel-600)' : 'var(--ink-200)'}`,
-                        background: selected ? 'var(--mabel-50, #FDF2F2)' : '#fff',
-                        color: selected ? 'var(--mabel-700)' : 'var(--ink-700)',
-                        fontSize: 13,
-                        fontWeight: selected ? 600 : 500,
-                        cursor: 'pointer',
-                        transition: 'all 0.15s ease',
-                        fontFamily: 'var(--font-sans)',
-                      }}
-                      onMouseEnter={(e) => {
-                        if (!selected) e.currentTarget.style.borderColor = 'var(--mabel-600)'
-                      }}
-                      onMouseLeave={(e) => {
-                        if (!selected) e.currentTarget.style.borderColor = 'var(--ink-200)'
-                      }}
-                    >
-                      <Icon
-                        size={14}
-                        style={{ color: selected ? 'var(--mabel-600)' : opt.color }}
-                        aria-hidden="true"
-                      />
-                      {opt.label}
-                    </button>
-                  </li>
-                )
-              })}
-            </ul>
-            {/* Mini-input cuando "Otro" está activo */}
-            {focus.includes('Otro') && (
-              <div className="fade-in" style={{ marginTop: 10 }}>
-                <input
-                  type="text"
-                  value={focusOther}
-                  onChange={(e) => setFocusOther(e.target.value.slice(0, FOCUS_OTHER_MAX))}
-                  placeholder="¿Quieres contarme brevemente?"
-                  aria-label="Cuéntame brevemente en qué quieres centrarte"
-                  maxLength={FOCUS_OTHER_MAX}
-                  style={{
-                    width: '100%',
-                    padding: '8px 12px',
-                    border: '1px solid var(--ink-300)',
-                    borderRadius: 8,
-                    fontSize: 13,
-                    color: 'var(--ink-900)',
-                    fontFamily: 'var(--font-sans)',
-                    outline: 'none',
-                  }}
-                  onFocus={(e) => {
-                    e.currentTarget.style.borderColor = 'var(--mabel-600)'
-                    e.currentTarget.style.boxShadow = 'var(--ring-mabel)'
-                  }}
-                  onBlur={(e) => {
-                    e.currentTarget.style.borderColor = 'var(--ink-300)'
-                    e.currentTarget.style.boxShadow = 'none'
-                  }}
-                />
-                <p
-                  style={{
-                    fontSize: 11,
-                    color: 'var(--ink-500)',
-                    textAlign: 'right',
-                    margin: '2px 2px 0',
-                  }}
-                >
-                  {focusOther.length}/{FOCUS_OTHER_MAX}
-                </p>
-              </div>
-            )}
-          </Section>
+          <PreguntaDeFocos
+            focus={focus}
+            focusOther={focusOther}
+            setFocusOther={setFocusOther}
+            toggleFocus={toggleFocus}
+          />
 
           {/* 7. Notas */}
           <Section label="¿Algo más que quieras compartir?" isLast>
@@ -751,241 +573,15 @@ export default function CheckIn() {
             formulario, el mismo criterio que en el detalle y el cierre de
             sesión. Como cuelga del `<section>` de arriba, no se convierte
             en el landmark `contentinfo` de la página. */}
-        <footer
-          ref={pieRef}
-          style={{
-            position: 'sticky',
-            bottom: 0,
-            zIndex: 2,
-            marginTop: 20,
-            marginInline: -16,
-            padding: '10px 16px calc(14px + var(--safe-bottom))',
-            background: 'var(--ink-50)',
-            borderTop: '1px solid var(--ink-200)',
-          }}
-        >
-          <p
-            style={{
-              margin: '0 0 8px',
-              textAlign: 'center',
-              fontSize: 'var(--text-sm)',
-              color: 'var(--ink-500)',
-              lineHeight: 1.4,
-            }}
-          >
-            {respondidas} de 7 respondidas · todas son opcionales
-          </p>
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              gap: 12,
-            }}
-          >
-            <button
-              type="button"
-              onClick={handleSkip}
-              disabled={submitting}
-              style={{
-                background: 'transparent',
-                border: 'none',
-                color: 'var(--ink-500)',
-                fontSize: 14,
-                fontWeight: 500,
-                cursor: submitting ? 'not-allowed' : 'pointer',
-                padding: '10px 4px',
-                textDecoration: 'underline',
-                textUnderlineOffset: 3,
-                fontFamily: 'var(--font-sans)',
-              }}
-            >
-              {/* Antes decía «Saltar todo», y nombraba dos destinos
-                contrarios con la misma palabra: sin sesión vuelve al
-                inicio, con sesión entra al chat. Cada camino dice ahora a
-                dónde lleva. */}
-              {isDraft ? 'Volver al inicio' : 'Volver a la conversación'}
-            </button>
-            <button
-              type="button"
-              onClick={handleSubmit}
-              disabled={submitting}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 8,
-                padding: '12px 22px',
-                borderRadius: 12,
-                border: 'none',
-                background: submitting ? 'var(--ink-300)' : 'var(--mabel-600)',
-                color: '#fff',
-                fontSize: 14,
-                fontWeight: 600,
-                cursor: submitting ? 'not-allowed' : 'pointer',
-                transition: 'background-color 0.15s ease, transform 0.15s ease',
-                boxShadow: submitting ? 'none' : 'var(--shadow-brand)',
-                fontFamily: 'var(--font-sans)',
-              }}
-              onMouseEnter={(e) => {
-                if (!submitting) e.currentTarget.style.background = 'var(--mabel-700, #8B1612)'
-              }}
-              onMouseLeave={(e) => {
-                if (!submitting) e.currentTarget.style.background = 'var(--mabel-600)'
-              }}
-            >
-              {submitting ? 'Guardando…' : isDraft ? 'Continuar' : 'Guardar cambios'}
-              {!submitting && <ArrowRight size={16} />}
-            </button>
-          </div>
-        </footer>
+        <PieDelCheckIn
+          pieRef={pieRef}
+          respondidas={respondidas}
+          handleSkip={handleSkip}
+          handleSubmit={handleSubmit}
+          submitting={submitting}
+          isDraft={isDraft}
+        />
       </section>
-    </div>
-  )
-}
-
-// ---------- Helpers de presentación ----------
-
-/**
- * Un bloque de pregunta del check-in.
- *
- * El enunciado era un `<label>` que no etiquetaba nada: no tiene `htmlFor`
- * ni envuelve ningún control —debajo hay un grupo de botones, no un campo—,
- * así que para un lector de pantalla era texto suelto. Ahora es el `<h2>`
- * de la pregunta (el `<h1>` es el título de la pantalla), y con él las
- * siete preguntas se recorren saltando de encabezado en encabezado.
- *
- * `margin: 0` delante: un `<h2>` trae margen propio del navegador y sin
- * anularlo el bloque se separaría; los tamaños y pesos ya venían fijados a
- * mano, así que se mantienen tal cual y no se mueve un píxel.
- *
- * El nombre de la región sale del mismo `label` que pinta el encabezado
- * —una sola variable, imposible que se desincronicen—. Se usa `useId` y no
- * un texto paralelo para que el vínculo sea con el encabezado visible.
- */
-function Section({
-  label,
-  helper,
-  isLast,
-  children,
-}: {
-  label: string
-  helper?: string
-  isLast?: boolean
-  children: React.ReactNode
-}) {
-  const headingId = useId()
-  return (
-    // `.checkin-pregunta` la hace contenedor: las opciones se reparten según
-    // el ancho de la pregunta, no el de la pantalla (index.css).
-    <section
-      aria-labelledby={headingId}
-      className="checkin-pregunta"
-      style={{
-        marginBottom: isLast ? 0 : 22,
-        paddingBottom: isLast ? 0 : 22,
-        borderBottom: isLast ? 'none' : '1px solid var(--ink-100)',
-      }}
-    >
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'baseline',
-          marginBottom: 10,
-          gap: 8,
-        }}
-      >
-        <h2
-          id={headingId}
-          style={{
-            margin: 0,
-            fontSize: 14,
-            fontWeight: 600,
-            color: 'var(--ink-900)',
-            lineHeight: 1.4,
-          }}
-        >
-          {label}
-        </h2>
-        {helper && (
-          <span
-            style={{
-              fontSize: 11,
-              color: 'var(--ink-500)',
-              fontWeight: 500,
-              flexShrink: 0,
-              textAlign: 'right',
-            }}
-          >
-            {helper}
-          </span>
-        )}
-      </div>
-      {children}
-    </section>
-  )
-}
-
-/**
- * Segmented selector de 4 puntos (también funciona para sleep quality).
- * Click sobre la opción seleccionada → la deselecciona.
- */
-function Segmented<T extends { value: string | number; label: string }>({
-  options,
-  value,
-  onToggle,
-  ariaLabel,
-}: {
-  options: T[]
-  value: T | null
-  onToggle: (opt: T) => void
-  ariaLabel: string
-}) {
-  return (
-    // Las columnas, en `.checkin-segmentos`: una por opción, y dos filas de
-    // dos en una pregunta estrecha, donde «Muy acompañada/o» se salía de la
-    // pantalla (decisión 51). `--opciones` lleva cuántas son.
-    <div
-      role="radiogroup"
-      aria-label={ariaLabel}
-      className="checkin-segmentos"
-      style={{ '--opciones': options.length } as CSSProperties}
-    >
-      {options.map((opt) => {
-        const selected = value?.value === opt.value
-        const style: CSSProperties = {
-          padding: '10px 6px',
-          borderRadius: 10,
-          border: `1.5px solid ${selected ? 'var(--mabel-600)' : 'var(--ink-200)'}`,
-          background: selected ? 'var(--mabel-50, #FDF2F2)' : '#fff',
-          color: selected ? 'var(--mabel-700)' : 'var(--ink-600)',
-          fontSize: 12.5,
-          fontWeight: selected ? 600 : 500,
-          cursor: 'pointer',
-          transition: 'all 0.15s ease',
-          fontFamily: 'var(--font-sans)',
-          textAlign: 'center',
-          lineHeight: 1.25,
-        }
-        return (
-          <button
-            key={String(opt.value)}
-            type="button"
-            role="radio"
-            aria-checked={selected}
-            onClick={() => onToggle(opt)}
-            style={style}
-            onMouseEnter={(e) => {
-              if (!selected) e.currentTarget.style.borderColor = 'var(--mabel-600)'
-            }}
-            onMouseLeave={(e) => {
-              if (!selected) e.currentTarget.style.borderColor = 'var(--ink-200)'
-            }}
-          >
-            {opt.label}
-          </button>
-        )
-      })}
     </div>
   )
 }
