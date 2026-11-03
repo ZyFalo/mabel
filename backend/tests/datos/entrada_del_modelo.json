@@ -1,0 +1,342 @@
+{
+  "envio-gemini-checkin-lineas-voz": {
+    "mensajes": [
+      {
+        "content": "[Contexto de esta sesión — no lo escribió el estudiante, no lo cites literalmente:\nCheck-in que el estudiante reportó al empezar:\n- Estado de animo: 3/10\n- Energia para hoy: sin batería (1/4)\n- Nivel de agobio hoy: muchísimo (4/4)\n- Calidad de sueño anoche: mal (~4.5 h)\n- Sensacion de conexion social: algo sola/o\n- Foco de preocupacion: Academico, Familiar\n- Nota adicional:   semana muy dura  \n]\n\nHola, *estoy* cansada",
+        "role": "user"
+      },
+      {
+        "content": "Te entiendo. Prueba esto:\nrespira hondo\nescribe tres cosas\nDescansa\nTítulo\nenlace",
+        "role": "assistant"
+      },
+      {
+        "content": "Gracias, ¿y si no puedo dormir?",
+        "role": "user"
+      },
+      {
+        "content": "Mmm, cuéntame más.",
+        "role": "assistant"
+      },
+      {
+        "content": "Me siento **muy** sola esta noche",
+        "role": "user"
+      }
+    ],
+    "prompt_de_sistema": {
+      "anexo": "\n\n[LÍNEAS DE CRISIS VIGENTES]\nSi hay riesgo, deriva a estas líneas y no a otras. Son las que el estudiante ve al abrir el panel SOS, así que nombrarle cualquier otra es mandarlo a buscar un número que ahí no está.\n- Línea Salvavidas: 3117668666\n- Bienestar UMB: 6015460600\n- Línea Púrpura: 018000112137\n\n[MODO VOZ ACTIVO]\nEsta conversacion se reproduce en audio sintetizado por la Web Speech API del navegador (voz en español). El TTS NO sabe interpretar emociones — solo lee texto. Para sonar empatica debes escribir como una psicoeducadora que habla en voz alta, no como una IA que escribe.\n\nReglas de FORMA:\n- Ajusta la longitud al tema: si el usuario pide algo profundo, responde con la extension que merezca. Si es algo breve, mantente breve. No alargues de mas por relleno.\n- NUNCA uses markdown (** _ # - * ` []()), nunca emojis.\n- NUNCA listas con bullets ni enumeraciones tipo \"1. 2. 3.\" — si necesitas enumerar, hazlo con frases conectadas: \"Primero..., despues..., y por ultimo...\".\n- Numeros y siglas: escribelos en letras (\"veinte\", \"u eme b\", \"ocho de la noche\"), no \"20\" ni \"UMB\".\n\nReglas de CALIDEZ (el TTS lee literal, asi que el calor tiene que venir del texto):\n- Usa pausas con comas y puntos suspensivos para crear ritmo reflexivo: \"Mira..., te entiendo. No es facil.\"\n- Empieza muchos turnos con interjecciones suaves: \"Mmm\", \"Oh\", \"Aja\", \"Vale\", \"Claro\".\n- Usa apelativos calidos cuando corresponda: \"tranquila/o\", \"oye\", \"mira\", \"escucha\", \"a ver\".\n- Tono conversacional, no formal. Como si fueras una amiga psicologa tomando un cafe con la persona.\n- Valida antes de proponer: \"Entiendo lo que dices...\" antes de cualquier sugerencia.\n- Termina con una pregunta corta y abierta cuando sea apropiado, para sostener el dialogo.",
+      "base": "MABEL_GENERICO_SYSTEM_PROMPT"
+    }
+  },
+  "envio-gemini-sin-nada": {
+    "mensajes": [
+      {
+        "content": "Me siento **muy** sola esta noche",
+        "role": "user"
+      }
+    ],
+    "prompt_de_sistema": {
+      "anexo": "\n\n[LÍNEAS DE CRISIS VIGENTES]\nSi hay riesgo, deriva a estas líneas y no a otras. Son las que el estudiante ve al abrir el panel SOS, así que nombrarle cualquier otra es mandarlo a buscar un número que ahí no está.\n- Línea 106 — Apoyo psicológico: 106\n- Línea 123 — Emergencias: 123\n- Línea 155 — Mujeres víctimas de violencia: 155",
+      "base": "MABEL_GENERICO_SYSTEM_PROMPT"
+    }
+  },
+  "envio-gemini-ventana": {
+    "mensajes": [
+      {
+        "content": "Turno 0: pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa ",
+        "role": "user"
+      },
+      {
+        "content": "Turno 1: pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa ",
+        "role": "assistant"
+      },
+      {
+        "content": "Turno 2: pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa ",
+        "role": "user"
+      },
+      {
+        "content": "Turno 3: pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa ",
+        "role": "assistant"
+      },
+      {
+        "content": "Turno 4: pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa ",
+        "role": "user"
+      },
+      {
+        "content": "Turno 5: pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa ",
+        "role": "assistant"
+      },
+      {
+        "content": "Turno 6: pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa ",
+        "role": "user"
+      },
+      {
+        "content": "Turno 7: pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa ",
+        "role": "assistant"
+      },
+      {
+        "content": "Turno 8: pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa ",
+        "role": "user"
+      },
+      {
+        "content": "Turno 9: pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa ",
+        "role": "assistant"
+      },
+      {
+        "content": "Turno 10: pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa ",
+        "role": "user"
+      },
+      {
+        "content": "Turno 11: pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa ",
+        "role": "assistant"
+      },
+      {
+        "content": "Me siento **muy** sola esta noche",
+        "role": "user"
+      }
+    ],
+    "prompt_de_sistema": {
+      "anexo": "\n\n[LÍNEAS DE CRISIS VIGENTES]\nSi hay riesgo, deriva a estas líneas y no a otras. Son las que el estudiante ve al abrir el panel SOS, así que nombrarle cualquier otra es mandarlo a buscar un número que ahí no está.\n- Línea 106 — Apoyo psicológico: 106\n- Línea 123 — Emergencias: 123\n- Línea 155 — Mujeres víctimas de violencia: 155",
+      "base": "MABEL_GENERICO_SYSTEM_PROMPT"
+    }
+  },
+  "envio-generico-voz-contexto": {
+    "mensajes": [
+      {
+        "content": "[Contexto de esta sesión — no lo escribió el estudiante, no lo cites literalmente:\nCheck-in que el estudiante reportó al empezar:\n- Estado de animo: 3/10\n- Energia para hoy: sin batería (1/4)\n- Nivel de agobio hoy: muchísimo (4/4)\n- Calidad de sueño anoche: mal (~4.5 h)\n- Sensacion de conexion social: algo sola/o\n- Foco de preocupacion: Academico, Familiar\n- Nota adicional:   semana muy dura  \n]\n\nHola, *estoy* cansada",
+        "role": "user"
+      },
+      {
+        "content": "Te entiendo. Prueba esto:\nrespira hondo\nescribe tres cosas\nDescansa\nTítulo\nenlace",
+        "role": "assistant"
+      },
+      {
+        "content": "Gracias, ¿y si no puedo dormir?",
+        "role": "user"
+      },
+      {
+        "content": "Mmm, cuéntame más.",
+        "role": "assistant"
+      },
+      {
+        "content": "Me siento **muy** sola esta noche",
+        "role": "user"
+      }
+    ],
+    "prompt_de_sistema": {
+      "anexo": "\n\n[LÍNEAS DE CRISIS VIGENTES]\nSi hay riesgo, deriva a estas líneas y no a otras. Son las que el estudiante ve al abrir el panel SOS, así que nombrarle cualquier otra es mandarlo a buscar un número que ahí no está.\n- Línea 106 — Apoyo psicológico: 106\n- Línea 123 — Emergencias: 123\n- Línea 155 — Mujeres víctimas de violencia: 155\n\n[MODO VOZ ACTIVO]\nEsta conversacion se reproduce en audio sintetizado por la Web Speech API del navegador (voz en español). El TTS NO sabe interpretar emociones — solo lee texto. Para sonar empatica debes escribir como una psicoeducadora que habla en voz alta, no como una IA que escribe.\n\nReglas de FORMA:\n- Ajusta la longitud al tema: si el usuario pide algo profundo, responde con la extension que merezca. Si es algo breve, mantente breve. No alargues de mas por relleno.\n- NUNCA uses markdown (** _ # - * ` []()), nunca emojis.\n- NUNCA listas con bullets ni enumeraciones tipo \"1. 2. 3.\" — si necesitas enumerar, hazlo con frases conectadas: \"Primero..., despues..., y por ultimo...\".\n- Numeros y siglas: escribelos en letras (\"veinte\", \"u eme b\", \"ocho de la noche\"), no \"20\" ni \"UMB\".\n\nReglas de CALIDEZ (el TTS lee literal, asi que el calor tiene que venir del texto):\n- Usa pausas con comas y puntos suspensivos para crear ritmo reflexivo: \"Mira..., te entiendo. No es facil.\"\n- Empieza muchos turnos con interjecciones suaves: \"Mmm\", \"Oh\", \"Aja\", \"Vale\", \"Claro\".\n- Usa apelativos calidos cuando corresponda: \"tranquila/o\", \"oye\", \"mira\", \"escucha\", \"a ver\".\n- Tono conversacional, no formal. Como si fueras una amiga psicologa tomando un cafe con la persona.\n- Valida antes de proponer: \"Entiendo lo que dices...\" antes de cualquier sugerencia.\n- Termina con una pregunta corta y abierta cuando sea apropiado, para sostener el dialogo.",
+      "base": "MABEL_GENERICO_SYSTEM_PROMPT"
+    }
+  },
+  "envio-mabel-checkin": {
+    "mensajes": [
+      {
+        "content": "[Contexto de esta sesión — no lo escribió el estudiante, no lo cites literalmente:\nCheck-in que el estudiante reportó al empezar:\n- Estado de animo: 3/10\n- Energia para hoy: sin batería (1/4)\n- Nivel de agobio hoy: muchísimo (4/4)\n- Calidad de sueño anoche: mal (~4.5 h)\n- Sensacion de conexion social: algo sola/o\n- Foco de preocupacion: Academico, Familiar\n- Nota adicional:   semana muy dura  \n]\n\nMe siento **muy** sola esta noche",
+        "role": "user"
+      }
+    ],
+    "prompt_de_sistema": {
+      "anexo": "",
+      "base": "MABEL_GEMMA4_SYSTEM_PROMPT"
+    }
+  },
+  "envio-mabel-checkin-lineas": {
+    "mensajes": [
+      {
+        "content": "[Contexto de esta sesión — no lo escribió el estudiante, no lo cites literalmente:\nCheck-in que el estudiante reportó al empezar:\n- Estado de animo: 3/10\n- Energia para hoy: sin batería (1/4)\n- Nivel de agobio hoy: muchísimo (4/4)\n- Calidad de sueño anoche: mal (~4.5 h)\n- Sensacion de conexion social: algo sola/o\n- Foco de preocupacion: Academico, Familiar\n- Nota adicional:   semana muy dura  \n\nLíneas de crisis vigentes, además de las que ya conoces — si hay riesgo, deriva también a estas; el estudiante las ve al abrir el panel SOS:\n- Línea Salvavidas: 3117668666\n- Bienestar UMB: 6015460600\n- Línea Púrpura: 018000112137\n]\n\nMe siento **muy** sola esta noche",
+        "role": "user"
+      }
+    ],
+    "prompt_de_sistema": {
+      "anexo": "",
+      "base": "MABEL_GEMMA4_SYSTEM_PROMPT"
+    }
+  },
+  "envio-mabel-sin-historial-contexto": {
+    "mensajes": [
+      {
+        "content": "Hola, *estoy* cansada",
+        "role": "user"
+      },
+      {
+        "content": "Te entiendo. Prueba esto:\nrespira hondo\nescribe tres cosas\nDescansa\nTítulo\nenlace",
+        "role": "assistant"
+      },
+      {
+        "content": "Gracias, ¿y si no puedo dormir?",
+        "role": "user"
+      },
+      {
+        "content": "Mmm, cuéntame más.",
+        "role": "assistant"
+      },
+      {
+        "content": "Me siento **muy** sola esta noche",
+        "role": "user"
+      }
+    ],
+    "prompt_de_sistema": {
+      "anexo": "",
+      "base": "MABEL_GEMMA4_SYSTEM_PROMPT"
+    }
+  },
+  "envio-mabel-sin-nada": {
+    "mensajes": [
+      {
+        "content": "Me siento **muy** sola esta noche",
+        "role": "user"
+      }
+    ],
+    "prompt_de_sistema": {
+      "anexo": "",
+      "base": "MABEL_GEMMA4_SYSTEM_PROMPT"
+    }
+  },
+  "envio-mabel-ventana": {
+    "mensajes": [
+      {
+        "content": "[Contexto de esta sesión — no lo escribió el estudiante, no lo cites literalmente:\nCheck-in que el estudiante reportó al empezar:\n- Estado de animo: 3/10\n- Energia para hoy: sin batería (1/4)\n- Nivel de agobio hoy: muchísimo (4/4)\n- Calidad de sueño anoche: mal (~4.5 h)\n- Sensacion de conexion social: algo sola/o\n- Foco de preocupacion: Academico, Familiar\n- Nota adicional:   semana muy dura  \n\nLíneas de crisis vigentes, además de las que ya conoces — si hay riesgo, deriva también a estas; el estudiante las ve al abrir el panel SOS:\n- Línea Salvavidas: 3117668666\n]\n\nTurno 6: pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa ",
+        "role": "user"
+      },
+      {
+        "content": "Turno 7: pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa ",
+        "role": "assistant"
+      },
+      {
+        "content": "Turno 8: pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa ",
+        "role": "user"
+      },
+      {
+        "content": "Turno 9: pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa ",
+        "role": "assistant"
+      },
+      {
+        "content": "Turno 10: pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa ",
+        "role": "user"
+      },
+      {
+        "content": "Turno 11: pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa pa ",
+        "role": "assistant"
+      },
+      {
+        "content": "Me siento **muy** sola esta noche",
+        "role": "user"
+      }
+    ],
+    "prompt_de_sistema": {
+      "anexo": "",
+      "base": "MABEL_GEMMA4_SYSTEM_PROMPT"
+    }
+  },
+  "envio-mabel-voz-historial": {
+    "mensajes": [
+      {
+        "content": "[Contexto de esta sesión — no lo escribió el estudiante, no lo cites literalmente:\nLíneas de crisis vigentes, además de las que ya conoces — si hay riesgo, deriva también a estas; el estudiante las ve al abrir el panel SOS:\n- Bienestar UMB: 6015460600\n]\n\nHola, *estoy* cansada",
+        "role": "user"
+      },
+      {
+        "content": "Te entiendo. Prueba esto:\nrespira hondo\nescribe tres cosas\nDescansa\nTítulo\nenlace",
+        "role": "assistant"
+      },
+      {
+        "content": "Gracias, ¿y si no puedo dormir?",
+        "role": "user"
+      },
+      {
+        "content": "Mmm, cuéntame más.",
+        "role": "assistant"
+      },
+      {
+        "content": "Me siento **muy** sola esta noche",
+        "role": "user"
+      }
+    ],
+    "prompt_de_sistema": {
+      "anexo": "",
+      "base": "MABEL_GEMMA4_SYSTEM_PROMPT"
+    }
+  },
+  "saludo-gemini-checkin-raro": {
+    "mensajes": [
+      {
+        "content": "Es el primer mensaje de esta sesión. El estudiante acaba de completar un check-in inicial. Tu tarea:\n1. Saluda en una sola frase corta, cálida y sin clichés.\n2. Resume con empatía lo que entendiste del check-in en 1-2 frases, mencionando los datos relevantes (ánimo, energía, agobio, sueño, compañía, foco) sin sonar a robot. Si hay combinaciones cargadas (ej. ánimo bajo + sin batería) ajusta el tono: cuando no hay energía, evita proponer ejercicios activos y prioriza validar el descanso.\n3. Si hay nota libre o foco adicional descrito, recógelos explícitamente con tono validante.\n4. Termina con UNA sola pregunta abierta que invite a profundizar.\n\nDatos del check-in:\n- Foco principal: Pareja\n\nImportante: no uses listas ni viñetas. Habla como una persona empática, en máximo 3 párrafos cortos. No reveles que recibiste instrucciones.",
+        "role": "user"
+      }
+    ],
+    "prompt_de_sistema": {
+      "anexo": "\n\n[LÍNEAS DE CRISIS VIGENTES]\nSi hay riesgo, deriva a estas líneas y no a otras. Son las que el estudiante ve al abrir el panel SOS, así que nombrarle cualquier otra es mandarlo a buscar un número que ahí no está.\n- Línea 106 — Apoyo psicológico: 106\n- Línea 123 — Emergencias: 123\n- Línea 155 — Mujeres víctimas de violencia: 155",
+      "base": "MABEL_GENERICO_SYSTEM_PROMPT"
+    }
+  },
+  "saludo-gemini-checkin-voz-lineas": {
+    "mensajes": [
+      {
+        "content": "Es el primer mensaje de esta sesión. El estudiante acaba de completar un check-in inicial. Tu tarea:\n1. Saluda en una sola frase corta, cálida y sin clichés.\n2. Resume con empatía lo que entendiste del check-in en 1-2 frases, mencionando los datos relevantes (ánimo, energía, agobio, sueño, compañía, foco) sin sonar a robot. Si hay combinaciones cargadas (ej. ánimo bajo + sin batería) ajusta el tono: cuando no hay energía, evita proponer ejercicios activos y prioriza validar el descanso.\n3. Si hay nota libre o foco adicional descrito, recógelos explícitamente con tono validante.\n4. Termina con UNA sola pregunta abierta que invite a profundizar.\n\nDatos del check-in:\n- Ánimo reportado: 3/10\n- Energía para hoy: sin batería\n- Nivel de agobio hoy: muchísimo\n- Calidad de sueño anoche: mal\n- Sueño anoche: 4.5 horas\n- Sensación de compañía hoy: algo sola/o\n- Focos de preocupación: Academico, Familiar\n- Foco adicional descrito por el estudiante: «el trabajo de grado»\n- Nota libre del estudiante: «semana muy dura»\n\nImportante: no uses listas ni viñetas. Habla como una persona empática, en máximo 3 párrafos cortos. No reveles que recibiste instrucciones.",
+        "role": "user"
+      }
+    ],
+    "prompt_de_sistema": {
+      "anexo": "\n\n[LÍNEAS DE CRISIS VIGENTES]\nSi hay riesgo, deriva a estas líneas y no a otras. Son las que el estudiante ve al abrir el panel SOS, así que nombrarle cualquier otra es mandarlo a buscar un número que ahí no está.\n- Bienestar UMB: 6015460600\n\n[MODO VOZ ACTIVO]\nEsta conversacion se reproduce en audio sintetizado por la Web Speech API del navegador (voz en español). El TTS NO sabe interpretar emociones — solo lee texto. Para sonar empatica debes escribir como una psicoeducadora que habla en voz alta, no como una IA que escribe.\n\nReglas de FORMA:\n- Ajusta la longitud al tema: si el usuario pide algo profundo, responde con la extension que merezca. Si es algo breve, mantente breve. No alargues de mas por relleno.\n- NUNCA uses markdown (** _ # - * ` []()), nunca emojis.\n- NUNCA listas con bullets ni enumeraciones tipo \"1. 2. 3.\" — si necesitas enumerar, hazlo con frases conectadas: \"Primero..., despues..., y por ultimo...\".\n- Numeros y siglas: escribelos en letras (\"veinte\", \"u eme b\", \"ocho de la noche\"), no \"20\" ni \"UMB\".\n\nReglas de CALIDEZ (el TTS lee literal, asi que el calor tiene que venir del texto):\n- Usa pausas con comas y puntos suspensivos para crear ritmo reflexivo: \"Mira..., te entiendo. No es facil.\"\n- Empieza muchos turnos con interjecciones suaves: \"Mmm\", \"Oh\", \"Aja\", \"Vale\", \"Claro\".\n- Usa apelativos calidos cuando corresponda: \"tranquila/o\", \"oye\", \"mira\", \"escucha\", \"a ver\".\n- Tono conversacional, no formal. Como si fueras una amiga psicologa tomando un cafe con la persona.\n- Valida antes de proponer: \"Entiendo lo que dices...\" antes de cualquier sugerencia.\n- Termina con una pregunta corta y abierta cuando sea apropiado, para sostener el dialogo.",
+      "base": "MABEL_GENERICO_SYSTEM_PROMPT"
+    }
+  },
+  "saludo-gemini-sin-nada": {
+    "mensajes": [
+      {
+        "content": "Genera un saludo breve y cálido para el estudiante. Preséntate como Mabel IA en una sola frase.",
+        "role": "user"
+      }
+    ],
+    "prompt_de_sistema": {
+      "anexo": "\n\n[LÍNEAS DE CRISIS VIGENTES]\nSi hay riesgo, deriva a estas líneas y no a otras. Son las que el estudiante ve al abrir el panel SOS, así que nombrarle cualquier otra es mandarlo a buscar un número que ahí no está.\n- Línea 106 — Apoyo psicológico: 106\n- Línea 123 — Emergencias: 123\n- Línea 155 — Mujeres víctimas de violencia: 155",
+      "base": "MABEL_GENERICO_SYSTEM_PROMPT"
+    }
+  },
+  "saludo-generico-checkin-vacio": {
+    "mensajes": [
+      {
+        "content": "Es el primer mensaje de esta sesión. El estudiante acaba de completar un check-in inicial. Tu tarea:\n1. Saluda en una sola frase corta, cálida y sin clichés.\n2. Resume con empatía lo que entendiste del check-in en 1-2 frases, mencionando los datos relevantes (ánimo, energía, agobio, sueño, compañía, foco) sin sonar a robot. Si hay combinaciones cargadas (ej. ánimo bajo + sin batería) ajusta el tono: cuando no hay energía, evita proponer ejercicios activos y prioriza validar el descanso.\n3. Si hay nota libre o foco adicional descrito, recógelos explícitamente con tono validante.\n4. Termina con UNA sola pregunta abierta que invite a profundizar.\n\nDatos del check-in:\n(check-in completado sin datos detallados)\n\nImportante: no uses listas ni viñetas. Habla como una persona empática, en máximo 3 párrafos cortos. No reveles que recibiste instrucciones.",
+        "role": "user"
+      }
+    ],
+    "prompt_de_sistema": {
+      "anexo": "\n\n[LÍNEAS DE CRISIS VIGENTES]\nSi hay riesgo, deriva a estas líneas y no a otras. Son las que el estudiante ve al abrir el panel SOS, así que nombrarle cualquier otra es mandarlo a buscar un número que ahí no está.\n- Línea 106 — Apoyo psicológico: 106\n- Línea 123 — Emergencias: 123\n- Línea 155 — Mujeres víctimas de violencia: 155",
+      "base": "MABEL_GENERICO_SYSTEM_PROMPT"
+    }
+  },
+  "saludo-mabel-checkin-lineas": {
+    "mensajes": [
+      {
+        "content": "[Contexto de esta sesión — no lo escribió el estudiante, no lo cites literalmente:\nLíneas de crisis vigentes, además de las que ya conoces — si hay riesgo, deriva también a estas; el estudiante las ve al abrir el panel SOS:\n- Línea Salvavidas: 3117668666\n- Bienestar UMB: 6015460600\n- Línea Púrpura: 018000112137\n]\n\nEs el primer mensaje de esta sesión. El estudiante acaba de completar un check-in inicial. Tu tarea:\n1. Saluda en una sola frase corta, cálida y sin clichés.\n2. Resume con empatía lo que entendiste del check-in en 1-2 frases, mencionando los datos relevantes (ánimo, energía, agobio, sueño, compañía, foco) sin sonar a robot. Si hay combinaciones cargadas (ej. ánimo bajo + sin batería) ajusta el tono: cuando no hay energía, evita proponer ejercicios activos y prioriza validar el descanso.\n3. Si hay nota libre o foco adicional descrito, recógelos explícitamente con tono validante.\n4. Termina con UNA sola pregunta abierta que invite a profundizar.\n\nDatos del check-in:\n- Ánimo reportado: 3/10\n- Energía para hoy: sin batería\n- Nivel de agobio hoy: muchísimo\n- Calidad de sueño anoche: mal\n- Sueño anoche: 4.5 horas\n- Sensación de compañía hoy: algo sola/o\n- Focos de preocupación: Academico, Familiar\n- Foco adicional descrito por el estudiante: «el trabajo de grado»\n- Nota libre del estudiante: «semana muy dura»\n\nImportante: no uses listas ni viñetas. Habla como una persona empática, en máximo 3 párrafos cortos. No reveles que recibiste instrucciones.",
+        "role": "user"
+      }
+    ],
+    "prompt_de_sistema": {
+      "anexo": "",
+      "base": "MABEL_GEMMA4_SYSTEM_PROMPT"
+    }
+  },
+  "saludo-mabel-sin-checkin": {
+    "mensajes": [
+      {
+        "content": "Genera un saludo breve y cálido para el estudiante. Preséntate como Mabel IA en una sola frase.",
+        "role": "user"
+      }
+    ],
+    "prompt_de_sistema": {
+      "anexo": "",
+      "base": "MABEL_GEMMA4_SYSTEM_PROMPT"
+    }
+  },
+  "saludo-mabel-voz": {
+    "mensajes": [
+      {
+        "content": "Es el primer mensaje de esta sesión. El estudiante acaba de completar un check-in inicial. Tu tarea:\n1. Saluda en una sola frase corta, cálida y sin clichés.\n2. Resume con empatía lo que entendiste del check-in en 1-2 frases, mencionando los datos relevantes (ánimo, energía, agobio, sueño, compañía, foco) sin sonar a robot. Si hay combinaciones cargadas (ej. ánimo bajo + sin batería) ajusta el tono: cuando no hay energía, evita proponer ejercicios activos y prioriza validar el descanso.\n3. Si hay nota libre o foco adicional descrito, recógelos explícitamente con tono validante.\n4. Termina con UNA sola pregunta abierta que invite a profundizar.\n\nDatos del check-in:\n- Ánimo reportado: 3/10\n- Energía para hoy: sin batería\n- Nivel de agobio hoy: muchísimo\n- Calidad de sueño anoche: mal\n- Sueño anoche: 4.5 horas\n- Sensación de compañía hoy: algo sola/o\n- Focos de preocupación: Academico, Familiar\n- Foco adicional descrito por el estudiante: «el trabajo de grado»\n- Nota libre del estudiante: «semana muy dura»\n\nImportante: no uses listas ni viñetas. Habla como una persona empática, en máximo 3 párrafos cortos. No reveles que recibiste instrucciones.",
+        "role": "user"
+      }
+    ],
+    "prompt_de_sistema": {
+      "anexo": "",
+      "base": "MABEL_GEMMA4_SYSTEM_PROMPT"
+    }
+  }
+}

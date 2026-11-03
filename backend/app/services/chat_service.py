@@ -1,7 +1,18 @@
+"""El turno del chat: enviar un mensaje, reintentarlo, saludar y titular, con sus anotaciones.
+
+`ChatService` orquesta la llamada al modelo con sus guardas: el prefiltro, la
+envoltura de salida (`ProveedorVigilado`), el posfiltro, la segunda capa, el
+guardado y el cierre. Hereda de `SessionService` el ciclo de vida de la
+conversación (crear, listar, leer, ajustar el check-in, renombrar, finalizar y
+listar los mensajes), que no llama al modelo y vive en `session_service.py`
+desde el 2026-11-03 (ARQ2-03b, cambio `archivos-grandes`). Las funciones puras
+que usa el turno viven en `services/chat/`: las líneas de crisis, la entrada del
+modelo y los avisos del turno.
+"""
+
 import asyncio
 import hashlib
 import logging
-import re
 import time
 import uuid
 from collections.abc import AsyncGenerator, Awaitable, Callable
@@ -11,416 +22,50 @@ from datetime import UTC, datetime
 from sqlalchemy import func, update
 from sqlalchemy.exc import IntegrityError
 
+from app.core.centinelas import SESSION_ENDED
 from app.core.config import settings
 from app.core.firma_de_turnos import firmar_turno, turno_es_valido
-from app.core.institucion import INSTITUCION
-from app.core.limites import RECORDATORIO_DEL_SOS
 from app.models.message import Message
 from app.models.session import Session
 from app.repositories.message_repository import MessageRepository
 from app.repositories.preference_repository import PreferenceRepository
 from app.repositories.session_repository import SessionRepository
-from app.schemas.chat import ChatEvent, DoneEvent, ErrorEvent, FirmaEvent, RiskEvent, TokenEvent
-from app.services.llm.motores import MotorSinConfigurar, ficha_de
-from app.services.llm.prompts import (
-    SESSION_TITLE_SYSTEM_PROMPT,
-    build_checkin_context_block,
-    looks_like_title,
+from app.schemas.chat import ChatEvent, DoneEvent, FirmaEvent, RiskEvent, TokenEvent
+
+# Los nombres de `services/chat/` que importan las pruebas y los guiones desde aquí,
+# de cuando vivían en este archivo, se reexportan con el alias redundante (`X as X`).
+from app.services.chat.avisos_del_turno import AVISO_DE_LARGO as AVISO_DE_LARGO
+from app.services.chat.avisos_del_turno import ERROR_DE_ARRANQUE_EN_FRIO as ERROR_DE_ARRANQUE_EN_FRIO
+from app.services.chat.avisos_del_turno import ERROR_DE_CONFIGURACION as ERROR_DE_CONFIGURACION
+from app.services.chat.avisos_del_turno import ERROR_DE_DEGENERACION_SIN_TEXTO as ERROR_DE_DEGENERACION_SIN_TEXTO
+from app.services.chat.avisos_del_turno import ERROR_DE_LARGO_SIN_TEXTO as ERROR_DE_LARGO_SIN_TEXTO
+from app.services.chat.avisos_del_turno import ERROR_DE_RESPUESTA_VACIA as ERROR_DE_RESPUESTA_VACIA
+from app.services.chat.avisos_del_turno import ERROR_DE_TIEMPO_AGOTADO as ERROR_DE_TIEMPO_AGOTADO
+from app.services.chat.avisos_del_turno import TURNO_VACIO as TURNO_VACIO
+from app.services.chat.avisos_del_turno import SaludoFallido as SaludoFallido
+from app.services.chat.avisos_del_turno import (
+    _aviso_del_saludo_fallido,
+    _cierre_sin_respuesta,
+    _sin_texto,
+    aviso_del_fallo_del_proveedor,
 )
+from app.services.chat.avisos_del_turno import con_recordatorio_del_sos as con_recordatorio_del_sos
+from app.services.chat.entrada_del_modelo import _voice_mode_system_suffix as _voice_mode_system_suffix
+from app.services.chat.entrada_del_modelo import entrada_del_saludo, entrada_del_turno
+from app.services.chat.lineas_de_crisis import _LINEA_MARCABLE_RE as _LINEA_MARCABLE_RE
+from app.services.chat.lineas_de_crisis import _LINEAS_DE_CRISIS_POR_DEFECTO as _LINEAS_DE_CRISIS_POR_DEFECTO
+from app.services.chat.lineas_de_crisis import _lineas_reconocidas as _lineas_reconocidas
+from app.services.chat.lineas_de_crisis import _lineas_usables as _lineas_usables
+from app.services.llm.motores import ficha_de
+from app.services.llm.prompts import SESSION_TITLE_SYSTEM_PROMPT, looks_like_title
 from app.services.llm.provider import LLMProvider
-from app.services.llm.ventana import recortar_a_la_ventana
-from app.services.llm.vigilancia import MOTIVO_DEGENERACION, MOTIVO_LARGO, ProveedorVigilado, hay_algo_que_leer
-from app.services.telefonos import lineas_nombradas
-
-# ─────────────────────────────────────────────────────────────────────
-# Voice mode helpers (compartidos entre send_message y generate_greeting)
-# ─────────────────────────────────────────────────────────────────────
-
-_VOICE_SUFFIX = (
-    "\n\n[MODO VOZ ACTIVO]\n"
-    "Esta conversacion se reproduce en audio sintetizado "
-    "por la Web Speech API del navegador (voz en español). El "
-    "TTS NO sabe interpretar emociones — solo lee texto. "
-    "Para sonar empatica debes escribir como una "
-    "psicoeducadora que habla en voz alta, no como una IA "
-    "que escribe.\n\n"
-    "Reglas de FORMA:\n"
-    "- Ajusta la longitud al tema: si el usuario pide algo "
-    "profundo, responde con la extension que merezca. Si "
-    "es algo breve, mantente breve. No alargues de mas "
-    "por relleno.\n"
-    "- NUNCA uses markdown (** _ # - * ` []()), nunca emojis.\n"
-    '- NUNCA listas con bullets ni enumeraciones tipo "1. 2. 3." '
-    "— si necesitas enumerar, hazlo con frases conectadas: "
-    '"Primero..., despues..., y por ultimo...".\n'
-    '- Numeros y siglas: escribelos en letras ("veinte", '
-    f'"{INSTITUCION.nombre_corto_hablado}", "ocho de la noche"), no "20" ni "{INSTITUCION.nombre_corto}".\n\n'
-    "Reglas de CALIDEZ (el TTS lee literal, asi que el calor "
-    "tiene que venir del texto):\n"
-    "- Usa pausas con comas y puntos suspensivos para crear "
-    'ritmo reflexivo: "Mira..., te entiendo. No es facil."\n'
-    "- Empieza muchos turnos con interjecciones suaves: "
-    '"Mmm", "Oh", "Aja", "Vale", "Claro".\n'
-    '- Usa apelativos calidos cuando corresponda: "tranquila/o", '
-    '"oye", "mira", "escucha", "a ver".\n'
-    "- Tono conversacional, no formal. Como si fueras una "
-    "amiga psicologa tomando un cafe con la persona.\n"
-    '- Valida antes de proponer: "Entiendo lo que dices..." '
-    "antes de cualquier sugerencia.\n"
-    "- Termina con una pregunta corta y abierta cuando sea "
-    "apropiado, para sostener el dialogo."
-)
-
-
-def _voice_mode_system_suffix() -> str:
-    return _VOICE_SUFFIX
-
-
-# ─────────────────────────────────────────────────────────────────────
-# Líneas de crisis (compartidas entre send_message y generate_greeting)
-# ─────────────────────────────────────────────────────────────────────
-#
-# Decisión del dueño (2026-09-17): el panel de administración es la ÚNICA
-# fuente de los teléfonos, y el modelo los recibe de ahí. Antes, las líneas
-# que Mabel nombraba estaban escritas dentro del system prompt del
-# fine-tune y las del panel SOS venían de `system_config`: dos listas que
-# nadie mantenía a la vez. Un estudiante al que Mabel le decía «llama a la
-# 123» abría el panel y no la encontraba.
-
-# Respaldo cuando la configuración viene vacía, ilegible o la lectura
-# falla. Son las mismas que el panel SOS del frontend
-# (`frontend/src/components/sos/lineasDeRespaldo.ts`), en el mismo orden y con
-# el mismo nombre: las dos pantallas tienen que decir lo mismo cuando algo va
-# mal. Una pantalla de crisis nunca se queda sin líneas, y el prompt tampoco.
-# `tests/test_lineas_de_crisis_en_el_prompt.py::TestCoherenciaConElPanel` lee
-# las dos listas y las compara.
-#
-# La regla, que es lo que importa si alguien las cambia: **líneas cortas
-# nacionales**. Tres dígitos, gratuitas, 24/7, sin depender de que nadie
-# mantenga vivo un 018000. Hasta el 2026-09-19 aquí había dos números largos
-# que se copiaron del frontend sin verificar ni uno; ninguno aparecía en el
-# directorio del Minsalud, la Secretaría de Salud de Bogotá ni el ICBF.
-#
-# Y tienen que contener toda línea que nombre el prompt fijo del fine-tune
-# («Línea 123, Línea 106, Línea 155 o Bienestar UMB»), que no se puede tocar.
-# La 155 entró el 2026-09-26 por eso: con la configuración vacía —producción
-# desde el 2026-09-18—, Mabel podía derivar a la 155 y el estudiante no la
-# encontraba al abrir el panel SOS.
-#
-# Fuentes: Minsalud (106) y portal de Bogotá (123). La 155 es la línea
-# nacional de orientación a mujeres víctimas de violencia de la Policía
-# Nacional (policia.gov.co), no una línea de crisis de salud mental: el PO
-# decidió el 2026-09-26 rotularla con su nombre en vez de quitarla, y
-# Bienestar lo confirma después (tarea 3.1 de `seguridad-del-estudiante`).
-#
-# Salen de la institución (`app/core/institucion.py`, `lineas_de_respaldo`) y aquí
-# se guardan como copias: nadie puede estropear la declaración tocando esta lista.
-_LINEAS_DE_CRISIS_POR_DEFECTO: list[dict] = [
-    {"name": linea.nombre, "number": linea.numero} for linea in INSTITUCION.lineas_de_respaldo
-]
-
-# Mismo criterio que `_PHONE_RE` en `app/services/admin/config_service.py`:
-# tres dígitos, o de siete a doce. Se repite aquí a propósito en vez de
-# importarlo: el panel valida al ESCRIBIR y esto defiende al LEER, y lo que
-# ya está guardado en producción nunca pasó por el validador de hoy — la
-# línea de la propia universidad lleva `POR_DEFINIR` desde la migración
-# semilla. Mabel no le puede decir a nadie que llame a POR_DEFINIR.
-# El panel SOS lee con la misma regla (`frontend/src/utils/lineasMarcables.ts`,
-# desde el 2026-09-26), y `re.ASCII` es lo que la hace igual: en JavaScript `\d`
-# es solo 0-9.
-_LINEA_MARCABLE_RE = re.compile(r"^(\d{3}|\d{7,12})$", re.ASCII)
-
-# Los espacios de los extremos, con la misma definición que el panel SOS
-# (`recortar`, en `frontend/src/utils/lineasMarcables.ts`): la unión de lo que
-# Python y JavaScript consideran espacio. `strip()` deja U+FEFF y `trim()` deja
-# U+0085 y U+001C-U+001F; con una sola de las dos, una línea podía ser usable
-# para el chat y no para el panel (validación de ⑦, C6).
-_BORDES_EN_BLANCO_RE = re.compile(r"^[\s\ufeff]+|[\s\ufeff]+$")
-
-
-def _recortar(texto: str) -> str:
-    return _BORDES_EN_BLANCO_RE.sub("", texto)
-
-
-def _lineas_usables(crudas) -> list[dict]:
-    """Deja solo las entradas que un estudiante podría marcar de verdad."""
-    usables: list[dict] = []
-    for entrada in crudas or []:
-        if not isinstance(entrada, dict):
-            continue
-        nombre = entrada.get("name")
-        numero = entrada.get("number")
-        if not isinstance(nombre, str) or not _recortar(nombre):
-            continue
-        if not isinstance(numero, str):
-            continue
-        numero = _recortar(numero)
-        if not _LINEA_MARCABLE_RE.fullmatch(numero):
-            continue
-        usables.append({"name": _recortar(nombre), "number": numero})
-    return usables
-
-
-def _lineas_reconocidas(lineas: list[dict]) -> list[dict]:
-    """Las líneas que la segunda capa reconoce como de crisis: las del turno y las del prompt fijo.
-
-    Las del turno son las que se le inyectaron al modelo (las configuradas, o el
-    respaldo). Las del respaldo nacional son las que nombra por su cuenta el prompt
-    fijo del fine-tune («Línea 123, Línea 106, Línea 155»): aunque el panel deje de
-    configurar alguna, Mabel puede seguir derivando a ella, y eso también es derivar
-    (cambio `deteccion-en-dos-capas`).
-    """
-    reconocidas = list(lineas)
-    vistas = {linea["number"] for linea in reconocidas}
-    for linea in _LINEAS_DE_CRISIS_POR_DEFECTO:
-        if linea["number"] not in vistas:
-            reconocidas.append(linea)
-            vistas.add(linea["number"])
-    return reconocidas
-
-
-def _lineas_que_no_nombra(prompt: str, lineas: list[dict]) -> list[dict]:
-    """Las líneas del turno cuyo número no nombra ya `prompt`, en su orden.
-
-    Lee el prompt con la misma lectura de números que la segunda capa aplica a lo que
-    escribe Mabel (`telefonos.lineas_nombradas`, que compara por la forma canónica):
-    del prompt fijo de Mabel v1 salen la 123, la 106 y la 155. Una oficina nombrada
-    sin su número («Bienestar UMB») no cuenta como nombrada.
-    """
-    nombradas = set(lineas_nombradas(prompt, lineas))
-    return [linea for linea in lineas if linea["number"] not in nombradas]
-
-
-def _bloque_lineas_de_crisis(lineas: list[dict], prompt: str) -> str:
-    """Sección rotulada con las líneas del turno que el prompt fijo no nombra ya (para el turno del usuario).
-
-    Decisión 82 del PO (2026-11-02). Hasta entonces el bloque llevaba todas las
-    líneas del turno, también las que el prompt fijo ya nombra («Línea 123, Línea
-    106, Línea 155»), y con la configuración vacía de producción eran justo esas
-    tres. Medido contra Mabel v1 con el corchete exacto de producción: con el bloque,
-    nombró una línea en 1 de 16 respuestas a mensajes cortos («aaa», «hmmm», «ok»…)
-    y a veces habló del propio bloque; sin él, en 0 de 16. Una vez que la 106 entra
-    en el historial, la sigue nombrando, y cada mención era un evento de la segunda
-    capa y un panel SOS sin ninguna señal del estudiante.
-
-    Así, con el respaldo nacional el bloque queda vacío y no se inyecta nada; con la
-    línea de la universidad configurada, lleva solo esa. Por eso ya no dice «deriva
-    a estas y no a otras»: le prohibiría las líneas de su prompt, que son las 24
-    horas y el estudiante ve en el panel SOS.
-
-    Nada más cambia: la guarda de números y la segunda capa siguen reconociendo las
-    del prompt (`_lineas_reconocidas`), y el motor genérico recibe la lista entera
-    en su prompt de sistema (`_crisis_lines_system_suffix`).
-    """
-    faltan = _lineas_que_no_nombra(prompt, lineas)
-    if not faltan:
-        return ""
-    cuerpo = "\n".join(f"- {linea['name']}: {linea['number']}" for linea in faltan)
-    return (
-        "Líneas de crisis vigentes, además de las que ya conoces — si hay riesgo, "
-        "deriva también a estas; el estudiante las ve al abrir el panel SOS:\n" + cuerpo
-    )
-
-
-def _crisis_lines_system_suffix(lineas: list[dict]) -> str:
-    """Bloque que se ANEXA al system prompt de los motores genéricos.
-
-    Misma forma y misma condición que `_voice_mode_system_suffix` (la ficha
-    del motor sin `prompt_fijo`): al fine-tune no se le toca el system
-    prompt —está entrenado a ese string exacto—, a un motor genérico sí se le
-    puede anexar.
-    """
-    if not lineas:
-        return ""
-    cuerpo = "\n".join(f"- {linea['name']}: {linea['number']}" for linea in lineas)
-    return (
-        "\n\n[LÍNEAS DE CRISIS VIGENTES]\n"
-        "Si hay riesgo, deriva a estas líneas y no a otras. Son las que el "
-        "estudiante ve al abrir el panel SOS, así que nombrarle cualquier "
-        "otra es mandarlo a buscar un número que ahí no está.\n" + cuerpo
-    )
-
-
-# Patron para limpiar markdown comun de respuestas assistant cuando
-# las pasamos como historial en modo voz. Sin esto, el LLM ve un
-# historial con bullets/emfasis y replica el estilo en la nueva
-# respuesta, contradiciendo el system prompt.
-_MD_PATTERNS = [
-    (re.compile(r"\*\*([^*]+)\*\*"), r"\1"),  # **bold**
-    (re.compile(r"__([^_]+)__"), r"\1"),  # __bold__
-    (re.compile(r"(?<!\w)\*([^*]+)\*(?!\w)"), r"\1"),  # *italic*
-    (re.compile(r"(?<!\w)_([^_]+)_(?!\w)"), r"\1"),  # _italic_
-    (re.compile(r"`([^`]+)`"), r"\1"),  # `code`
-    (re.compile(r"^#+\s+", re.MULTILINE), ""),  # headers
-    (re.compile(r"^[-*+]\s+", re.MULTILINE), ""),  # bullet -
-    (re.compile(r"^\d+[.)]\s+", re.MULTILINE), ""),  # 1.
-    (re.compile(r"\[([^\]]+)\]\([^)]+\)"), r"\1"),  # [text](url)
-]
-
-
-def _bloque_checkin(checkin_payload: dict | None) -> str:
-    """Sección rotulada con el check-in. Cadena vacía si no hay check-in."""
-    block = build_checkin_context_block(checkin_payload)
-    if not block:
-        return ""
-    return "Check-in que el estudiante reportó al empezar:\n" + block
-
-
-def _corchete_de_contexto(bloques: list[str]) -> str:
-    """El corchete con el contexto de la sesión que va delante del primer turno del estudiante.
-
-    Una sección por bloque no vacío, y cadena vacía si no hay nada que contar. Lo
-    usan la inyección (`_inject_context_into_first_user_turn`) y el recorte de la
-    ventana del fine-tune, que tiene que contarlo entero, con su marco: contaba
-    solo los bloques, y el marco son 26 fichas estimadas más (validación del grupo
-    9 de `seguridad-del-estudiante`, C3).
-    """
-    utiles = [b for b in bloques if b]
-    if not utiles:
-        return ""
-    cuerpo = "\n\n".join(utiles)
-    return f"[Contexto de esta sesión — no lo escribió el estudiante, no lo cites literalmente:\n{cuerpo}\n]\n\n"
-
-
-def _inject_context_into_first_user_turn(messages: list[dict], bloques: list[str]) -> list[dict]:
-    """Prefija el contexto de la sesión al primer user turn del PAYLOAD (no de la sesión).
-
-    Razón: Mabel-Gemma4 fue fine-tuneada con un system prompt fijo. Si
-    le metiéramos este contexto al system, el modelo lo mezcla con sus
-    propias reglas internas y degrada (pierde anclaje del fine-tuning).
-    En cambio, pasarlo como info "del usuario" es un patrón que el
-    modelo ya sabe manejar.
-
-    UN SOLO CORCHETE, con una sección por bloque. Hasta 2026-09-17 aquí
-    solo viajaba el check-in y tenía su propio corchete; al sumarse las
-    líneas de crisis, lo fácil habría sido darles otro, y entonces el
-    primer turno del estudiante empezaría con dos bloques compitiendo por
-    la atención del modelo. Se concatenan dentro del mismo corchete y los
-    vacíos se descartan, así que el corchete no aparece cuando no hay nada
-    que contar.
-
-    Cada sección va rotulada por separado a propósito: el check-in es «lo
-    que el estudiante reportó» y las líneas son configuración operativa.
-    Bajo una sola etiqueta, le estaríamos poniendo al estudiante en la boca
-    unos teléfonos que no escribió.
-
-    DURABILIDAD: el prefijo se aplica al primer user turn DENTRO de la
-    ventana de contexto enviada al LLM en CADA llamada. Como la BD
-    guarda el content original sin prefijo, en cada turno reaplicamos
-    sobre el oldest-user-in-window. Esto significa que aunque la
-    ventana deslice (turn 12, 18, …), el contexto sigue presente en
-    cada request — no evapora silenciosamente como pasaría si lo
-    inyectáramos una sola vez. El framing del bracket reconoce esto:
-    no dice "inicio de sesión" (que sonaría mentiroso turno 9 en
-    adelante) sino "contexto de esta sesión".
-
-    No muta `messages` (devuelve nueva lista).
-    """
-    prefix = _corchete_de_contexto(bloques)
-    if not prefix:
-        return messages
-    out: list[dict] = []
-    injected = False
-    for m in messages:
-        if not injected and m.get("role") == "user":
-            out.append({**m, "content": prefix + m.get("content", "")})
-            injected = True
-        else:
-            out.append(m)
-    return out
-
-
-def _strip_assistant_markdown(messages: list[dict]) -> list[dict]:
-    """Quita markdown de los turnos role=assistant del historial. Los
-    user messages quedan intactos (pueden contener formato citado
-    legitimamente). NO muta la lista original."""
-    out: list[dict] = []
-    for m in messages:
-        if m.get("role") != "assistant":
-            out.append(m)
-            continue
-        content = m.get("content", "")
-        for pat, repl in _MD_PATTERNS:
-            content = pat.sub(repl, content)
-        out.append({**m, "content": content})
-    return out
-
-
-# Tope del histórico de ediciones del check-in guardado en `sessions.meta`.
-# El valor ORIGINAL no entra en este tope: vive aparte en
-# `meta["checkin_original"]`, que se escribe una sola vez y nunca se pisa,
-# porque es el dato que la tesis necesita —«cómo llegó»— y truncarlo por
-# antigüedad sería justo perder el único que no se puede reconstruir.
-MAX_EDICIONES_DE_CHECKIN = 20
+from app.services.llm.vigilancia import MOTIVO_DEGENERACION, MOTIVO_LARGO, ProveedorVigilado
+from app.services.session_service import SessionService
 
 # Tope del rastro de turnos sin respuesta en `sessions.meta`. Una sesión
 # con el proveedor caído podría acumular decenas; lo que hace falta saber
 # es que pasó y cuándo, no tener las cien veces.
 _MAX_TURNOS_FALLIDOS = 20
-
-# El freno de degeneración vive desde el 2026-09-26 en
-# `app/services/llm/vigilancia.py`, con sus umbrales y su historia: protege las
-# tres llamadas al modelo, no solo el envío (ARQ2-03a).
-
-# Lo que ve el estudiante cuando el freno corta antes de que se soltara nada: no
-# hubo respuesta, así que no se le habla de «cortarla ahí».
-ERROR_DE_DEGENERACION_SIN_TEXTO = (
-    "Mabel se quedó repitiéndose y no llegó a responderte. Vuelve a escribirle cuando quieras."
-)
-
-# La respuesta llegó al tope de fichas de su ficha (`tope_de_respuesta` en `motores.py`,
-# cambio `seguridad-del-estudiante`, 9.2): lo escrito se conserva, y el cierre dice
-# por qué se queda ahí. Sin nada escrito, es un turno sin respuesta.
-AVISO_DE_LARGO = "La respuesta de Mabel se alargó más de la cuenta y se cortó ahí. Vuelve a escribirle cuando quieras."
-ERROR_DE_LARGO_SIN_TEXTO = "Mabel no llegó a responderte esta vez. Vuelve a escribirle cuando quieras."
-
-# El modelo terminó sin error y sin corte, y no escribió nada que se pueda leer
-# (ARQ3-03, auditoría del 2026-09-27). Hasta el 2026-10-13 ese turno se cerraba
-# con `done`: una burbuja vacía de Mabel y ningún rastro. Para el estudiante es
-# lo mismo que el tope sin texto, así que lee lo mismo; en el rastro lleva su
-# propia clase, para poder contarlo aparte.
-ERROR_DE_RESPUESTA_VACIA = ERROR_DE_LARGO_SIN_TEXTO
-TURNO_VACIO = "vacia"
-
-
-def _sin_texto(respuesta: str) -> bool:
-    """¿No hay nada que el estudiante pueda leer?
-
-    Vacía, o hecha solo de espacios, saltos de línea, caracteres invisibles o
-    marcas de formato («**»): todas pintan la misma burbuja en blanco. Es la
-    única definición de «sin texto» de los tres caminos que cierran un turno
-    sin respuesta (fallo del proveedor, corte y respuesta vacía) y del saludo.
-    """
-    return not hay_algo_que_leer(respuesta)
-
-
-# Cuando el adaptador se rinde esperando el arranque en frío (9.4). Se lee en la
-# región viva del chat: sin cifras, que los textos de la espera en frío ya dicen
-# en palabras cuánto suele tardar. Hasta el 2026-09-26 prometía «60-90s», que la
-# medición desmintió (arranques de 139 a 201 s), y no llevaba tildes.
-ERROR_DE_ARRANQUE_EN_FRIO = (
-    "Mabel tardó más de lo normal en despertar y no llegó a responderte. Vuelve a enviar tu mensaje en un momento."
-)
-
-# Cuando una petición al modelo vence su propio `LLM_TIMEOUT_MS`, fuera del plazo
-# del arranque en frío. Hasta el 2026-09-26 iba sin tildes; ahora las lleva, como
-# todo lo que se lee en la región viva.
-ERROR_DE_TIEMPO_AGOTADO = (
-    "La respuesta tardó demasiado. Si Mabel está despertando, espera unos segundos y vuelve a enviar."
-)
-
-# Cuando el problema es de quien opera el servidor y no se pasa esperando: el motor
-# activo no está configurado aquí (`MotorSinConfigurar`), o el proveedor rechaza la
-# clave. Lo dicen el chat y, con el motor sin configurar, el saludo que falla
-# (`_aviso_del_saludo_fallido`): un solo texto para los dos.
-ERROR_DE_CONFIGURACION = "Configuración del modelo no válida. Avisa al administrador."
-
-# Un límite del proveedor, por la frase y no por cuatro letras (ARQ3-01, auditoría del
-# 2026-09-27). Hasta el 2026-10-17 bastaba `"rate"` en el error, y el SDK de Gemini
-# enlaza a «generate-content» cuando bloquea una respuesta: el estudiante leía
-# «límite del proveedor alcanzado» por una respuesta bloqueada.
-_LIMITE_DEL_PROVEEDOR = re.compile(r"\brate[\s_-]?limit|too many requests")
-
 
 # La clave de `messages.meta` que dice que el cierre de esa respuesta pidió el panel
 # SOS. Un booleano, sin ningún texto: el reintento la lee para pedirlo igual
@@ -435,36 +80,6 @@ def _anotacion_de_corte(corte: dict) -> dict:
     leer ningún contenido. Sin corte no hay clave.
     """
     return {"corte": corte["motivo"]} if corte else {}
-
-
-def con_recordatorio_del_sos(mensaje: str) -> str:
-    """El aviso de un turno que Mabel deja sin respuesta, con el recordatorio del botón SOS.
-
-    B4 del plan de cierre (2026-10-17, dentro del cambio `deteccion-en-dos-capas`):
-    el aviso del límite de mensajes recordaba el SOS y ninguno de los que cierran
-    un turno sin respuesta lo hacía, aunque es el mismo caso: Mabel no contesta, y
-    las líneas del panel SOS no dependen del modelo. Un solo texto,
-    `RECORDATORIO_DEL_SOS`, el del límite.
-    """
-    return f"{mensaje} {RECORDATORIO_DEL_SOS}"
-
-
-def _cierre_sin_respuesta(session_id: uuid.UUID, content: str, save_history: bool, mensaje: str) -> ErrorEvent:
-    """El evento `error` con que termina un turno que Mabel dejó sin respuesta.
-
-    Sin historial lleva la firma del mensaje del estudiante: se recibió y pasó el
-    filtro aunque Mabel no respondiera, y con su firma vuelve como contexto en el
-    siguiente, igual que con historial, donde ya está guardado (validación de
-    `flujo-del-estudiante`, C5). Es el mismo cierre para los tres casos sin texto
-    —el fallo del proveedor, la degeneración y el tope—: los dos cortes lo daban
-    sin firma, y el mensaje se perdía (hallazgo de la validación de ⑦, 2026-09-26).
-
-    Y todos terminan con el recordatorio del botón SOS (`con_recordatorio_del_sos`,
-    B4): es el único punto por el que pasan los cuatro caminos.
-    """
-    if save_history:
-        return ErrorEvent(error=con_recordatorio_del_sos(mensaje))
-    return ErrorEvent(error=con_recordatorio_del_sos(mensaje), firma_usuario=firmar_turno(session_id, "user", content))
 
 
 @dataclass(frozen=True)
@@ -484,44 +99,17 @@ class SaludoPreparado:
     lineas: list[dict]
 
 
-class SaludoFallido(Exception):
-    """El saludo no llegó: no hay saludo, y tampoco cuenta como dado.
+class ChatService(SessionService):
+    """El turno del chat. Hereda de `SessionService` el ciclo de vida de la conversación.
 
-    Porque falló el proveedor (tercera revisión de código, 2026-10-18), o porque lo
-    que escribió el modelo no es un saludo: degeneró, llegó a su tope o no dijo nada
-    (cuarta revisión). No es `None`, que en el stream del saludo significa «no hay
-    saludo que dar» y el cliente lee como «ya se dio». La ruta lo emite como un
-    evento de fallo, y el siguiente intento lo genera.
-
-    No hereda de `ValueError` a propósito: la red de `session_router._con_latido`
-    atrapa los `ValueError` y los traduce al texto de los mensajes («No pude enviar
-    tu mensaje…»), que en un saludo sería falso.
-
-    `aviso`: lo que debe leer el estudiante, o `None` si vale el aviso de siempre
-    de su pantalla (`_aviso_del_saludo_fallido`).
+    Hereda en vez de componer (decisión 15 de `archivos-grandes`, 2026-11-03): así
+    conserva su interfaz pública —las pruebas y los guiones lo construyen para crear
+    una conversación o ajustar su check-in— sin un solo método que delegue, y la
+    comprobación de propiedad (`get_session`) existe una sola vez, también para el
+    saludo y el envío. Las rutas que no llaman al modelo construyen un
+    `SessionService`, sin proveedor.
     """
 
-    def __init__(self, aviso: str | None) -> None:
-        super().__init__(aviso or "el saludo no llegó")
-        self.aviso = aviso
-
-
-def _aviso_del_saludo_fallido(error: ValueError) -> str | None:
-    """Lo que lee el estudiante cuando el saludo falla en el proveedor, o `None`.
-
-    Con `None`, la pantalla da su aviso de siempre: «Mabel no pudo iniciar el
-    saludo», y que le escriba un mensaje en el chat o toque «Hablar» en el modo
-    voz. Vale para un fallo pasajero, porque el mensaje vuelve a llamar al
-    modelo. Con el motor activo sin configurar (`MotorSinConfigurar`), el
-    mensaje fallaría igual: el aviso es el mismo que da el chat para ese fallo,
-    con su recordatorio del botón SOS (`_cierre_sin_respuesta`).
-    """
-    if isinstance(error, MotorSinConfigurar):
-        return con_recordatorio_del_sos(ERROR_DE_CONFIGURACION)
-    return None
-
-
-class ChatService:
     def __init__(
         self,
         session_repo: SessionRepository,
@@ -559,9 +147,7 @@ class ChatService:
         envuelve aquí y no en la factoría porque las pruebas y los scripts
         construyen el servicio directamente y se la saltarían.
         """
-        self.session_repo = session_repo
-        self.message_repo = message_repo
-        self.preference_repo = preference_repo
+        super().__init__(session_repo, message_repo, preference_repo)
         if llm is not None and not isinstance(llm, ProveedorVigilado):
             llm = ProveedorVigilado(llm)
         self.llm: ProveedorVigilado | None = llm
@@ -596,155 +182,6 @@ class ChatService:
                 )
                 crudas = []
         return _lineas_usables(crudas) or list(_LINEAS_DE_CRISIS_POR_DEFECTO)
-
-    async def create_session(
-        self,
-        user_id: uuid.UUID,
-        topic_hint: str | None = None,
-        checkin_payload: dict | None = None,
-    ) -> tuple:
-        """Create a session for `user_id`.
-
-        Lazy-creation pattern (2026-05-23): el caller decide cuándo
-        crear la sesión — típicamente cuando hay una acción real del
-        estudiante (submit del check-in o envío de primer mensaje).
-        Si `checkin_payload` viene, la sesión nace con el check-in
-        ya completado en la MISMA transacción, evitando el window de
-        "sesión creada sin check-in" que provocaba sesiones huérfanas
-        cuando el usuario abandonaba.
-
-        Returns `(session, previous_closed)`. `previous_closed` es
-        True si hubo que cerrar una sesión activa anterior para
-        respetar el UNIQUE constraint `uq_sessions_user_active`.
-        """
-        prefs = await self.preference_repo.get_by_user_id(user_id)
-        checkin_opt_in = prefs.checkin_enabled if prefs else True
-
-        # Si el payload trae check-in, la sesión nace completada;
-        # `checkin_opt_in` se preserva como pista histórica pero el
-        # `checkin_completed_at` ya está marcado.
-        now = datetime.now(UTC) if checkin_payload else None
-
-        previous_closed = False
-        try:
-            session = await self.session_repo.create(
-                user_id=user_id,
-                topic_hint=topic_hint,
-                checkin_opt_in=checkin_opt_in,
-                checkin_payload=checkin_payload,
-                checkin_completed_at=now,
-            )
-        except IntegrityError:
-            await self.session_repo.db.rollback()
-            await self.session_repo.close_active(user_id)
-            await self.session_repo.db.commit()
-            session = await self.session_repo.create(
-                user_id=user_id,
-                topic_hint=topic_hint,
-                checkin_opt_in=checkin_opt_in,
-                checkin_payload=checkin_payload,
-                checkin_completed_at=now,
-            )
-            previous_closed = True
-
-        await self.session_repo.db.commit()
-        return session, previous_closed
-
-    async def list_sessions(self, user_id: uuid.UUID):
-        return await self.session_repo.list_by_user(user_id)
-
-    async def get_session(self, session_id: uuid.UUID, user_id: uuid.UUID):
-        session = await self.session_repo.get_by_id(session_id)
-        if not session:
-            raise ValueError("SESSION_NOT_FOUND")
-        if session.user_id != user_id:
-            raise ValueError("ACCESS_DENIED")
-        return session
-
-    async def update_checkin(self, session_id: uuid.UUID, user_id: uuid.UUID, checkin_payload: dict):
-        """Completa el check-in que falta, o ajusta uno ya respondido.
-
-        Hasta el 2026-09-20 la segunda mitad no existía: reescribir
-        devolvía 409 y el estudiante que se equivocaba al marcar su
-        estado de ánimo no tenía ninguna salida. Ahora puede volver
-        sobre él desde el chat.
-
-        Se permite DEJANDO RASTRO, y eso no es burocracia: el
-        `checkin_payload` es un instrumento de medida del estudio —sale
-        para la tesis, al cierre, con `scripts/checkins_de_la_tesis.py`;
-        el panel no lo lee desde el 2026-10-17—, así que una edición
-        silenciosa convertiría «cómo llegué» en «cómo lo recuerdo ahora»
-        sin que el análisis pudiera distinguir un caso del otro. Con el
-        rastro, ese script entrega la primera respuesta y marca las
-        sesiones ajustadas y las tardías, y quien analice puede
-        excluirlas; sin él, no podría ni saber cuáles son.
-
-        Lo que NO cambia al editar es `checkin_completed_at`. Conserva el
-        momento de la primera respuesta porque es lo que ordena los
-        check-ins de cada participante en los datos de la tesis:
-        actualizarlo los reordenaría.
-
-        Una conversación terminada sigue sin poder reescribirse: lo que
-        se cerró ya produjo su dato.
-        """
-        session = await self.get_session(session_id, user_id)
-        if session.ended_at is not None:
-            raise ValueError("SESSION_ENDED")
-
-        campos: dict = {"checkin_payload": checkin_payload}
-
-        # `meta` se escribe con `fusionar_meta`: sobre el valor que hay en la
-        # base y bajo bloqueo de fila, nunca sobre la copia cargada arriba. Un
-        # turno del chat puede anotar un fallo mientras tanto, y escribir la
-        # copia lo borraba (ARQ2-02, 2026-09-26).
-        if session.checkin_completed_at is None:
-            # Primera vez. No hay nada anterior que guardar, y escribir
-            # una entrada vacía haría contar como editadas sesiones que
-            # nadie tocó.
-            campos["checkin_completed_at"] = datetime.now(UTC)
-
-            # ¿Llega tarde? Si el estudiante ya escribió, esto deja de
-            # medir «cómo llegué» y pasa a medir «cómo estoy después de
-            # hablar un rato con Mabel»: un pretest tomado durante el
-            # tratamiento. Sigue siendo útil —el prompt se reconstruye en
-            # cada mensaje, así que Mabel lo usará de aquí en adelante—,
-            # pero mezclado sin marcar contaminaría la línea base del
-            # estudio. Se cuenta solo `role='user'`: el saludo de Mabel lo
-            # genera el sistema y no significa que nadie haya hablado.
-            if await self.message_repo.count_user_messages(session_id) > 0:
-
-                def marcar_tardio(meta: dict, fila) -> dict:
-                    meta["checkin_tardio"] = True
-                    return meta
-
-                session = await self.session_repo.fusionar_meta(session_id, marcar_tardio)
-        else:
-            # `meta` es JSONB declarado SIN `MutableDict`, así que mutar
-            # el diccionario en sitio no lo marca como sucio y el UPDATE
-            # saldría sin esta columna —el rastro se perdería en
-            # silencio, que es el peor fallo posible aquí—. `fusionar_meta`
-            # entrega una copia y reasigna lo que vuelve.
-            #
-            # `anterior` es el check-in que hay en la base al ajustar, leído
-            # bajo el bloqueo (`fila`), no el de la copia cargada arriba.
-            def anotar_ajuste(meta: dict, fila) -> dict:
-                if "checkin_original" not in meta:
-                    meta["checkin_original"] = fila.checkin_payload
-                ediciones = list(meta.get("checkin_ediciones") or [])
-                ediciones.append(
-                    {
-                        "editado_en": datetime.now(UTC).isoformat(),
-                        "anterior": fila.checkin_payload,
-                    }
-                )
-                meta["checkin_ediciones"] = ediciones[-MAX_EDICIONES_DE_CHECKIN:]
-                return meta
-
-            session = await self.session_repo.fusionar_meta(session_id, anotar_ajuste)
-
-        session = await self.session_repo.update(session, **campos)
-        await self.session_repo.db.commit()
-        return session
 
     async def _anotar_turno_fallido(self, session, err_class: str) -> None:
         """Deja constancia de que un turno se quedó sin respuesta.
@@ -812,40 +249,6 @@ class ChatService:
         except Exception:  # noqa: BLE001
             logging.getLogger(__name__).exception("No se pudo marcar el saludo de la sesión %s", session_id)
 
-    async def rename_session(self, session_id: uuid.UUID, user_id: uuid.UUID, titulo: str):
-        """Cambia el nombre de la conversación.
-
-        A diferencia del check-in, esto SÍ se permite en una conversación
-        terminada: el nombre es una etiqueta para encontrarla en la lista,
-        no un dato del estudio. Poner orden en lo que uno ya vivió es
-        justamente cuando hace falta.
-
-        El nombre lo escribe también `_maybe_title_session` tras el primer
-        intercambio, pero solo cuando la sesión no tiene ninguno, así que
-        un título puesto a mano no lo pisa nadie.
-        """
-        session = await self.get_session(session_id, user_id)
-
-        limpio = titulo.strip()
-        if not limpio:
-            # El esquema ya exige `min_length=1`, pero eso cuenta
-            # caracteres antes de recortar: una cadena de espacios lo
-            # pasaría y dejaría la conversación sin nombre visible.
-            raise ValueError("TITLE_EMPTY")
-
-        session = await self.session_repo.update(session, topic_hint=limpio)
-        await self.session_repo.db.commit()
-        return session
-
-    async def end_session(self, session_id: uuid.UUID, user_id: uuid.UUID):
-        session = await self.get_session(session_id, user_id)
-        if session.ended_at is not None:
-            raise ValueError("SESSION_ENDED")
-
-        session = await self.session_repo.update(session, ended_at=datetime.now(UTC))
-        await self.session_repo.db.commit()
-        return session
-
     async def validate_send(self, session_id: uuid.UUID, user_id: uuid.UUID):
         """Comprueba que se puede escribir en esta sesión, y devuelve la sesión.
 
@@ -864,7 +267,7 @@ class ChatService:
         """
         session = await self.get_session(session_id, user_id)
         if session.ended_at is not None:
-            raise ValueError("SESSION_ENDED")
+            raise ValueError(SESSION_ENDED)
         return session
 
     def _contexto_firmado(self, session_id: uuid.UUID, contexto: list[dict] | None) -> list[dict]:
@@ -1055,16 +458,6 @@ class ChatService:
             # cada uno como si fuera el primero.
             messages = [*contexto_verificado, {"role": "user", "content": content}]
 
-        # System prompt: el de la ficha del motor (`motores.py`).
-        # - Con prompt fijo (el fine-tune): el del entrenamiento, tal cual. El
-        #   contexto de la sesión —check-in y las líneas de crisis que el prompt
-        #   no nombra ya (decisión 82)— se inyecta como prefijo invisible al
-        #   PRIMER user turn del payload (no aquí).
-        # - Sin él (un motor genérico, como Gemini): al system prompt se le
-        #   anexan las líneas vigentes, igual que el suffix de modo voz.
-        system_prompt = self.motor.prompt
-        prompt_fijo = self.motor.prompt_fijo
-
         # Se lee DESPUÉS del pre-filtro (más arriba) a propósito: lo que se
         # inyecta aquí no puede pasar por el filtro de palabras clave. La
         # lista la edita un administrador y una línea puede llamarse
@@ -1072,60 +465,12 @@ class ChatService:
         # abriría el panel SOS y dejaría un evento en la bandeja clínica.
         lineas_crisis = await self._lineas_de_crisis()
 
-        # El contexto va como prefijo del PRIMER user turn de la ventana.
-        # Patrón equivalente a "agentic memory injection": el modelo lo ve
-        # como información que el estudiante aporta en su primer mensaje, sin
-        # contaminar el system prompt fijo del fine-tune. Solo toca ese primer
-        # mensaje, para no inflar cada turno.
-        #
-        # El CHECK-IN se inyecta con los dos motores, y esto es un arreglo del
-        # 2026-09-17. Antes vivía dentro de la rama `gemma4`, así que con el
-        # motor genérico —que es el que corre en producción— el check-in solo
-        # llegaba al saludo: el estudiante reportaba dormir cuatro horas,
-        # Mabel lo reconocía al saludar y a partir del segundo mensaje
-        # actuaba como si no lo supiera. Justo lo que el check-in venía a
-        # evitar. El docstring de `build_checkin_context_block` ya decía «para
-        # AMBOS motores»; llevaba meses siendo falso.
-        bloques = [_bloque_checkin(session.checkin_payload)]
-        if prompt_fijo:
-            # Al fine-tune no se le añade nada al system prompt: está
-            # entrenado a ese string exacto, así que las líneas viajan por la
-            # misma vía que el check-in. Solo las que su prompt no nombra ya
-            # (decisión 82): con el respaldo nacional, ninguna.
-            bloques.append(_bloque_lineas_de_crisis(lineas_crisis, self.motor.prompt))
-        else:
-            # Al motor genérico sí se le puede anexar, igual que el sufijo de
-            # modo voz, y ahí las líneas pesan más que dentro del turno.
-            system_prompt += _crisis_lines_system_suffix(lineas_crisis)
-        if self.motor.presupuesto_de_entrada is not None:
-            # Que el contexto quepa siempre en la ventana que declara la ficha,
-            # con su tope de respuesta (cambio `seguridad-del-estudiante`, 9.2):
-            # una respuesta degenerada guardada llenaba la ranura de `llama-server`,
-            # y el turno siguiente daba un 400 o salía vacío. Salen los turnos más
-            # viejos. Va antes de inyectar el contexto de la sesión, que se cuenta
-            # aparte, corchete incluido, y cae en el primer turno que quede. Lo
-            # decide la ficha, no el nombre del modelo (`motores-declarados`).
-            messages = recortar_a_la_ventana(
-                system_prompt, messages, _corchete_de_contexto(bloques), self.motor.presupuesto_de_entrada
-            )
-        messages = _inject_context_into_first_user_turn(messages, bloques)
-
-        if voice_mode:
-            if not prompt_fijo:
-                # Anexa instrucciones explicitas al system prompt para
-                # que las respuestas suenen naturales en TTS. SOLO se
-                # aplica a modelos genéricos: Mabel-Gemma4 ya fue
-                # fine-tuneado para responder breve / sin markdown /
-                # sin emojis, por lo que repetirlo en el system prompt
-                # confunde al modelo y degrada calidad.
-                system_prompt += _voice_mode_system_suffix()
-            # IMPORTANT: el historial puede tener turnos previos del modo
-            # texto con markdown/emojis/bullets. Si los mandamos crudos,
-            # Gemini ve "system dice no markdown pero mi historial esta
-            # lleno" → mirrors prior style. Mabel-Gemma4 también se
-            # beneficia: aprendió a NO usar markdown, recibir historial
-            # contaminado puede confundirlo.
-            messages = _strip_assistant_markdown(messages)
+        # El prompt de sistema y los mensajes que recibe el modelo: el de la ficha, el
+        # contexto de la sesión en el primer turno o anexado al prompt, la ventana y el
+        # modo voz (`entrada_del_turno`, en línea aquí hasta el 2026-11-03).
+        system_prompt, messages = entrada_del_turno(
+            self.motor, messages, session.checkin_payload, lineas_crisis, voice_mode
+        )
 
         # Suelta la conexión antes de esperar al modelo (R2-5, 2026-09-26). La
         # sesión retiene una conexión del pool desde la primera lectura hasta el
@@ -1189,70 +534,8 @@ class ChatService:
             # reventado con UnboundLocalError en cuanto se ejecutara sin
             # pasar por esta rama.
             logging.getLogger(__name__).exception("LLM stream failed in chat_service.run_chat — %s", e)
-            err_str = str(e)
-            err_lower = err_str.lower()
-            if isinstance(e, MotorSinConfigurar):
-                # Al motor activo le falta en este servidor lo que necesita
-                # (`motores.FichaDeMotor.lo_que_falta`, 2026-10-18): es de quien
-                # lo opera, y el arranque y el panel ya dicen qué falta.
-                user_msg = ERROR_DE_CONFIGURACION
-            elif "cold start" in err_lower or "loading model" in err_lower:
-                # Va primero: el adaptador se rindió al agotar el plazo del
-                # arranque en frío, y su error nombra el último que vio, que
-                # puede decir «429», «Gateway Timeout» o «timed out». Manda el
-                # plazo (validación del grupo 9 de `seguridad-del-estudiante`).
-                user_msg = ERROR_DE_ARRANQUE_EN_FRIO
-            elif "429" in err_str or "resource_exhausted" in err_lower or _LIMITE_DEL_PROVEEDOR.search(err_lower):
-                # Dos cosas muy distintas llegan como 429. Un límite por
-                # minuto se pasa esperando; un tope de gasto del proyecto NO
-                # se pasa nunca hasta que una persona entra en la consola y
-                # lo sube. Decirle «intenta en unos minutos» a alguien que
-                # escribe desde un mal momento, cuando la espera no va a
-                # servir, es peor que no responder: lo deja reintentando
-                # contra una pared en vez de buscar ayuda de verdad.
-                #
-                # Medido en producción el 2026-09-19: el proyecto agotó su
-                # tope mensual y el chat devolvió durante horas la promesa
-                # de que bastaba con esperar unos minutos.
-                tope_de_gasto = (
-                    "spending cap" in err_lower
-                    or "spend cap" in err_lower
-                    or "billing" in err_lower
-                    or "quota" in err_lower
-                    or "exceeded its monthly" in err_lower
-                )
-                if tope_de_gasto:
-                    # El botón SOS lo recuerda el texto común que se añade al cerrar
-                    # (`con_recordatorio_del_sos`, B4); aquí solo lo propio del caso.
-                    user_msg = (
-                        "Mabel no está disponible ahora mismo por un límite del servicio, y "
-                        "esto no se arregla esperando: ya avisamos a quien puede resolverlo. "
-                        "Las líneas de ayuda siguen funcionando."
-                    )
-                else:
-                    user_msg = (
-                        "Mabel necesita una pausa breve (límite del proveedor alcanzado). "
-                        "Intenta de nuevo en unos minutos."
-                    )
-            elif "401" in err_str or "api key" in err_lower:
-                user_msg = ERROR_DE_CONFIGURACION
-            elif "timeout" in err_lower or "timed out" in err_lower:
-                user_msg = ERROR_DE_TIEMPO_AGOTADO
-            elif "model" in err_lower and ("not found" in err_lower or "404" in err_str):
-                user_msg = (
-                    "El modelo configurado no está disponible. Avisa al administrador (revisar LLM_MODEL en Railway)."
-                )
-            elif "connect" in err_lower or "network" in err_lower or "name or service" in err_lower:
-                user_msg = "No pude conectar con Mabel. Revisa tu conexión o avisa al administrador si persiste."
-            else:
-                # Incluimos el tipo de excepcion en el mensaje para que
-                # el evaluador de la tesis pueda reportar info util en
-                # lugar del placeholder generico. El traceback completo
-                # queda en logs del backend.
-                err_class = type(e).__name__
-                user_msg = (
-                    f"Error al generar respuesta ({err_class}). Intenta de nuevo o avisa al administrador si persiste."
-                )
+            # Qué lee el estudiante, según el motivo (`aviso_del_fallo_del_proveedor`).
+            user_msg = aviso_del_fallo_del_proveedor(e)
             if _sin_texto(full_response):
                 # No llegó nada: el fallo ES la respuesta. Eso no cambia.
                 #
@@ -1625,125 +908,14 @@ class ChatService:
         prefs = await self.preference_repo.get_by_user_id(user_id)
         save_history = prefs.save_history if prefs else False
 
-        system_prompt = self.motor.prompt
-        prompt_fijo = self.motor.prompt_fijo
-
-        # Mismo reparto que en `send_message`: a un motor sin prompt fijo las
-        # líneas se le anexan al system prompt; al fine-tune se le pasan por el
-        # turno del usuario, más abajo. El saludo también las lleva porque
-        # es un mensaje entero de Mabel: si el estudiante abre en crisis, la
-        # primera cosa que ella diga tiene que poder derivar bien.
         lineas_crisis = await self._lineas_de_crisis()
-        if not prompt_fijo:
-            system_prompt += _crisis_lines_system_suffix(lineas_crisis)
-
-        if voice_mode and not prompt_fijo:
-            # Sin esto, el PRIMER mensaje en voice mode se genera con el
-            # prompt de texto (bullets, emojis, parrafos largos) y suena
-            # robotico al TTS — primera impresion rota del modo voz.
-            # NOTA: Mabel-Gemma4 ya está fine-tuneada para responder
-            # breve/sin markdown/sin emojis, así que el suffix sobra y
-            # puede confundirla.
-            system_prompt += _voice_mode_system_suffix()
-
-        # Build the greeting instruction. Two distinct shapes:
-        #
-        #  - No check-in: a short, plain opener. (In practice the frontend
-        #    only calls this endpoint when there IS a check-in, but we keep
-        #    the bare-bones path for robustness — direct API hits, retries,
-        #    legacy flows.)
-        #
-        #  - With check-in: an explicit summary of what we understood from
-        #    the form (mood / sleep / focus / note) plus an open question to
-        #    spark the conversation. The instruction lists the actual values
-        #    rather than relying solely on the system_prompt, because the
-        #    instruction message is what most directly steers the response.
-        if session.checkin_payload:
-            cp = session.checkin_payload
-            bullets: list[str] = []
-            # NOTE: `isinstance(x, bool)` returns True for True/False because
-            # bool is a subclass of int. We must reject booleans explicitly
-            # — otherwise a malformed payload like `{"mood": true}` produces
-            # a greeting that literally says "Ánimo reportado: True/10".
-            mood = cp.get("mood")
-            if isinstance(mood, (int, float)) and not isinstance(mood, bool):
-                bullets.append(f"- Ánimo reportado: {mood}/10")
-            # Campos nuevos del check-in extendido 2026-05-23. Crítico
-            # (code-review #2): sin estos bullets, generate_greeting
-            # ignoraría las dimensiones más empáticamente cargadas que
-            # el estudiante acaba de reportar (energía baja, agobio
-            # alto, soledad). Aunque el check-in también viaja en el
-            # contexto de la sesión, el greeting_instruction es
-            # lo que más fuertemente steerea el primer mensaje.
-            energy_labels = {1: "sin batería", 2: "baja", 3: "suficiente", 4: "con todo"}
-            stress_labels = {1: "nada", 2: "un poco", 3: "bastante", 4: "muchísimo"}
-            loneliness_labels = {1: "muy sola/o", 2: "algo sola/o", 3: "acompañada/o", 4: "muy acompañada/o"}
-            sleep_quality_labels = {"mal": "mal", "regular": "regular", "bien": "bien", "muy_bien": "muy bien"}
-            energy = cp.get("energy")
-            if isinstance(energy, int) and not isinstance(energy, bool) and energy in energy_labels:
-                bullets.append(f"- Energía para hoy: {energy_labels[energy]}")
-            stress = cp.get("stress")
-            if isinstance(stress, int) and not isinstance(stress, bool) and stress in stress_labels:
-                bullets.append(f"- Nivel de agobio hoy: {stress_labels[stress]}")
-            sleep_quality = cp.get("sleep_quality")
-            if isinstance(sleep_quality, str) and sleep_quality in sleep_quality_labels:
-                bullets.append(f"- Calidad de sueño anoche: {sleep_quality_labels[sleep_quality]}")
-            sleep = cp.get("sleep")
-            if isinstance(sleep, (int, float)) and not isinstance(sleep, bool):
-                bullets.append(f"- Sueño anoche: {sleep} horas")
-            loneliness = cp.get("loneliness")
-            if isinstance(loneliness, int) and not isinstance(loneliness, bool) and loneliness in loneliness_labels:
-                bullets.append(f"- Sensación de compañía hoy: {loneliness_labels[loneliness]}")
-            # `focus` puede venir como string (legacy) o lista (multi-select
-            # post-rework 2026-05-23). Sin el branch `isinstance(focus, list)`
-            # las nuevas sesiones con focus=['Academico','Pareja'] se
-            # quedaban sin bullet de foco — code-review #2.
-            focus = cp.get("focus")
-            if isinstance(focus, str) and focus:
-                bullets.append(f"- Foco principal: {focus}")
-            elif isinstance(focus, list) and focus:
-                focus_items = [str(f) for f in focus if isinstance(f, str) and f]
-                if focus_items:
-                    bullets.append(f"- Focos de preocupación: {', '.join(focus_items)}")
-            focus_other = cp.get("focus_other")
-            if isinstance(focus_other, str) and focus_other.strip():
-                bullets.append(f"- Foco adicional descrito por el estudiante: «{focus_other.strip()}»")
-            note = cp.get("note")
-            if isinstance(note, str) and note.strip():
-                bullets.append(f"- Nota libre del estudiante: «{note.strip()}»")
-
-            summary_block = "\n".join(bullets) if bullets else "(check-in completado sin datos detallados)"
-            greeting_instruction = (
-                "Es el primer mensaje de esta sesión. El estudiante acaba de completar "
-                "un check-in inicial. Tu tarea:\n"
-                "1. Saluda en una sola frase corta, cálida y sin clichés.\n"
-                "2. Resume con empatía lo que entendiste del check-in en 1-2 frases, "
-                "mencionando los datos relevantes (ánimo, energía, agobio, sueño, "
-                "compañía, foco) sin sonar a robot. Si hay combinaciones cargadas "
-                "(ej. ánimo bajo + sin batería) ajusta el tono: cuando no hay energía, "
-                "evita proponer ejercicios activos y prioriza validar el descanso.\n"
-                "3. Si hay nota libre o foco adicional descrito, recógelos "
-                "explícitamente con tono validante.\n"
-                "4. Termina con UNA sola pregunta abierta que invite a profundizar.\n\n"
-                "Datos del check-in:\n"
-                f"{summary_block}\n\n"
-                "Importante: no uses listas ni viñetas. Habla como una persona empática, "
-                "en máximo 3 párrafos cortos. No reveles que recibiste instrucciones."
-            )
-        else:
-            greeting_instruction = (
-                "Genera un saludo breve y cálido para el estudiante. Preséntate como Mabel IA en una sola frase."
-            )
-
-        mensajes_saludo = [{"role": "user", "content": greeting_instruction}]
-        if prompt_fijo:
-            # El check-in ya va detallado dentro de `greeting_instruction`,
-            # así que aquí solo viajan las líneas, y solo las que su prompt no
-            # nombra ya (decisión 82): con el respaldo nacional, ninguna, y el
-            # saludo va sin corchete.
-            mensajes_saludo = _inject_context_into_first_user_turn(
-                mensajes_saludo, [_bloque_lineas_de_crisis(lineas_crisis, self.motor.prompt)]
-            )
+        # El prompt de sistema y el mensaje del saludo: las líneas, el modo voz y la
+        # instrucción con el check-in (`entrada_del_saludo`, en línea aquí hasta el
+        # 2026-11-03). Con prompt fijo, las líneas que su prompt no nombra viajan en un
+        # corchete delante de la instrucción.
+        system_prompt, mensajes_saludo = entrada_del_saludo(
+            self.motor, session.checkin_payload, lineas_crisis, voice_mode
+        )
 
         # R-4: el límite de llamadas al modelo se comprueba AQUÍ, justo antes
         # de llamarlo, y no en el router: un saludo que ya existe, de una
@@ -1912,7 +1084,3 @@ class ChatService:
             "created_at": datetime.now(UTC),
             "firma": firmar_turno(session_id, "assistant", full_response),
         }
-
-    async def list_messages(self, session_id: uuid.UUID, user_id: uuid.UUID):
-        await self.get_session(session_id, user_id)
-        return await self.message_repo.list_by_session(session_id)

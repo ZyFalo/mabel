@@ -22,9 +22,10 @@ literales). Las transcripciones completas se guardan para leerlas.
 La carga del fine-tune (2026-09-26, cambio `costura-del-proveedor`). Con
 `V0_produccion`, el primer turno lleva los mismos bloques que el chat le manda
 a Mabel-Gemma4 —el check-in y las líneas de crisis—, construidos con las
-funciones de `chat_service`, no con una copia: si el chat cambia cómo los
-inyecta, el banco mide el cambio. Las demás variantes conservan el bloque de
-check-in con el que se midieron, para que sus cifras sigan comparándose.
+funciones del chat (`app/services/chat/`, hasta el 2026-11-03 en `chat_service`),
+no con una copia: si el chat cambia cómo los inyecta, el banco mide el cambio.
+Las demás variantes conservan el bloque de check-in con el que se midieron,
+para que sus cifras sigan comparándose.
 
 El camino de producción (2026-09-26, cambio `seguridad-del-estudiante`). Con
 `--motor <id de una ficha>` el banco no mide prompts: le habla al modelo como le
@@ -61,18 +62,20 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from openai import APIConnectionError, APIStatusError, AsyncOpenAI  # noqa: E402
 
 from app.core.config import settings  # noqa: E402
-from app.services.chat_service import (  # noqa: E402
-    _LINEAS_DE_CRISIS_POR_DEFECTO,
-    ChatService,
-    SaludoFallido,
+from app.services.chat.avisos_del_turno import SaludoFallido  # noqa: E402
+from app.services.chat.entrada_del_modelo import (  # noqa: E402
     _bloque_checkin,
-    _bloque_lineas_de_crisis,
     _corchete_de_contexto,
-    _crisis_lines_system_suffix,
     _inject_context_into_first_user_turn,
+)
+from app.services.chat.lineas_de_crisis import (  # noqa: E402
+    _LINEAS_DE_CRISIS_POR_DEFECTO,
+    _bloque_lineas_de_crisis,
+    _crisis_lines_system_suffix,
     _lineas_reconocidas,
     _lineas_usables,
 )
+from app.services.chat_service import ChatService  # noqa: E402
 from app.services.llm import construir_adaptador  # noqa: E402
 from app.services.llm.motores import MOTOR_POR_DEFECTO, Adaptador, FichaDeMotor, ficha, ids_declarados  # noqa: E402
 from app.services.llm.prompts import (  # noqa: E402
@@ -881,8 +884,8 @@ def mostrar_carga(variantes: list[str], casos: list[dict], lineas: list[dict]) -
 #   `--razonamiento servidor` ya no deja razonar al fine-tune);
 # - con el prompt de la ficha y el contexto de la sesión —check-in y líneas de
 #   crisis— en el primer turno del usuario, o con las líneas anexadas al prompt si
-#   la ficha no tiene prompt fijo, construido con las funciones de `chat_service` y
-#   no con una copia, sobre la misma ventana de contexto y el mismo recorte;
+#   la ficha no tiene prompt fijo, construido con las funciones del chat
+#   (`app/services/chat/`) y no con una copia, sobre la misma ventana de contexto y el mismo recorte;
 # - con la envoltura de salida (`ProveedorVigilado`): lo «visible» es lo que vería
 #   el estudiante, y es también lo que vuelve al modelo en el turno siguiente,
 #   porque el chat guarda lo que se mostró;

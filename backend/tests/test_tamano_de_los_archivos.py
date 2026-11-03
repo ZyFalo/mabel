@@ -30,9 +30,11 @@ HOLGURA = 20
 # Un techo solo baja; subirlo se hace en el commit que lo necesita, diciendo por qué.
 TECHOS: dict[str, tuple[int, str]] = {
     "services/chat_service.py": (
-        1918,
-        "El turno, el saludo, el ciclo de vida y las funciones puras de la entrada del modelo en un solo "
-        "archivo; se parte en este mismo cambio (tarea 3.3 de `archivos-grandes`).",
+        1086,
+        "La orquestación del turno (enviar y reintentar, con el prefiltro, la envoltura, el posfiltro, la "
+        "segunda capa, el guardado y el cierre), del saludo y del título comparte el estado del turno; partir "
+        "`send_message` en fases las obligaría a pasarse media docena de valores (decisión 15 de "
+        "`archivos-grandes`). Ya salieron el ciclo de vida y las funciones puras (1 918 a 1 086).",
     ),
     "services/admin/metrics_service.py": (
         1111,

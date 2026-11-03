@@ -137,9 +137,16 @@ El ASR se ejecuta en el navegador (`useSpeechRecognition`, Web Speech API). `Asr
 
 ---
 
-### 2.5 `chat_service.ChatService` (1 883 líneas al 2026-11-02 — núcleo del producto)
+### 2.5 `chat_service.ChatService` (1 086 líneas al 2026-11-03 — núcleo del producto)
 
-**Propósito**: orquesta el ciclo completo de chat — creación de sesiones, check-in, contexto, llamadas al LLM (streaming), guardrails pre/post, persistencia de mensajes, manejo de greeting con race-protection, modo voz, y atribución de tokens.
+**Propósito**: orquesta el turno del chat — llamadas al LLM (streaming), guardrails pre/post, persistencia de mensajes, el saludo con race-protection, el título y la atribución de tokens. El ciclo de vida de la conversación lo hereda de `SessionService` (§2.5.bis).
+
+**Cómo está partido** (2026-11-03, cambio `archivos-grandes`; llegó a 1 918 líneas). El código se movió tal cual, por responsabilidades, sin reescribir nada:
+- `services/session_service.py` — `SessionService`, el ciclo de vida: lo que el estudiante hace con su conversación sin llamar al modelo (§2.5.bis). `ChatService` **hereda** de él: conserva su interfaz pública sin métodos que deleguen, y `get_session`, la comprobación de propiedad, existe una sola vez, también para el saludo y el envío.
+- `services/chat/lineas_de_crisis.py` — las líneas de crisis del turno: cuáles valen (`_lineas_usables`, `_LINEA_MARCABLE_RE`, el respaldo `_LINEAS_DE_CRISIS_POR_DEFECTO`), cuáles reconocen la segunda capa y la guarda de números (`_lineas_reconocidas`) y cómo se le dan al modelo (`_lineas_que_no_nombra`, `_bloque_lineas_de_crisis`, `_crisis_lines_system_suffix`). Viven aparte de la entrada porque también las usa la detección.
+- `services/chat/entrada_del_modelo.py` — lo que lee el modelo: el sufijo del modo voz, la limpieza del markdown, el bloque del check-in, el corchete y su inyección, y dos funciones que eran código en línea: `entrada_del_turno` (el prompt y los mensajes de un mensaje del estudiante, con el recorte de la ventana) y `entrada_del_saludo` (los del saludo, con `instruccion_del_saludo`). `tests/test_entrada_del_modelo.py` fija, caso por caso, lo que recibe el modelo (los dos motores, voz, check-in, líneas, historial y ventana).
+- `services/chat/avisos_del_turno.py` — lo que lee el estudiante cuando un turno o un saludo no llega: los textos, `con_recordatorio_del_sos`, `_cierre_sin_respuesta`, `_sin_texto`, `SaludoFallido` y `aviso_del_fallo_del_proveedor`, la cadena de `if` que traducía el `ValueError` del proveedor dentro de `send_message`.
+- En `chat_service.py` se queda la orquestación: `send_message` y el reintento, el saludo (`preparar_saludo`, `generar_saludo`), el título y las anotaciones del turno (`_anotar_turno_fallido`, `_anotar_saludo`, `_contexto_firmado`), además de `_lineas_de_crisis`, que lee `system_config`. Reexporta los nombres de `services/chat/` que importan las pruebas, y sus registros salen con el mismo nombre de siempre (`app.services.chat_service`). Figura en la tabla del trinquete de tamaño (§1) con su motivo: partir `send_message` en fases obligaría a pasar entre ellas el estado del turno.
 
 **Constructor**: `ChatService(session_repo, message_repo, preference_repo, llm: LLMProvider, guardrails=None, provider_name=None, config_repo=None)`.
 
@@ -148,6 +155,8 @@ El ASR se ejecuta en el navegador (`useSpeechRecognition`, Web Speech API). `Asr
 - `config_repo` es el `SystemConfigRepository` de la request, de donde salen las **líneas de crisis** que el prompt nombra (2026-09-17). `session_router._get_chat_service` pasa la **misma instancia** que ya usan los guardrails: el repositorio cachea por instancia y carga todas las filas de `system_config` en un solo SELECT, que el pre-filtro ya dispara en cada mensaje — la lectura no añade ninguna consulta. Es opcional (`None`) para tests y scripts sin BD, y en ese caso se usa el respaldo nacional.
 
 **Métodos públicos** (todos `async`):
+
+#### El ciclo de vida, heredado de `SessionService` (§2.5.bis)
 
 #### `create_session(user_id, topic_hint=None, checkin_payload=None) -> (session, previous_closed)`
 **Lazy-creation pattern (2026-05-23)**: la sesión nace cuando hay acción real del estudiante (envío de check-in o primer mensaje). Si `checkin_payload` viene, la sesión se crea con el check-in completado en la misma transacción → cero ventana de "sesión huérfana sin check-in".
@@ -247,10 +256,10 @@ El titulado (`_maybe_title_session`) también pasa por la envoltura, con las lí
 
 **Token attribution para el race-loser**: aunque el INSERT perdió, el LLM ya cobró por `usage_sink`. Para no sub-reportar costo, se hace UPDATE atómico al ganador con `func.coalesce(Message.tokens_prompt, 0) + :delta` (SQL-side increment — Python read-modify-write perdería deltas con 3+ requests concurrentes).
 
-**Instrucción de greeting**: construye bullets a partir del check-in con `_ENERGY_LABEL`, `_STRESS_LABEL`, `_LONELINESS_LABEL`, `_SLEEP_QUALITY_LABEL`. Rechazo explícito de bools en `isinstance(mood, (int, float))` para no producir "Ánimo: True/10". Soporta `focus` como string (legacy) o list (multi-select post-2026-05-23). El instruction explicita el plan: saluda → resume con empatía → recoge nota libre/foco adicional → pregunta abierta.
+**Instrucción de greeting** (`instruccion_del_saludo`, en `services/chat/entrada_del_modelo.py` desde el 2026-11-03): construye bullets a partir del check-in con sus cuatro mapas de etiquetas (energía, agobio, compañía y calidad del sueño). Rechazo explícito de bools en `isinstance(mood, (int, float))` para no producir "Ánimo: True/10". Soporta `focus` como string (legacy) o list (multi-select post-2026-05-23). El instruction explicita el plan: saluda → resume con empatía → recoge nota libre/foco adicional → pregunta abierta.
 
 #### `list_messages(session_id, user_id)`
-Validación de propiedad + delegate a `message_repo.list_by_session`.
+Validación de propiedad + delegate a `message_repo.list_by_session`. Heredado de `SessionService` (§2.5.bis).
 
 **Repos**: `SessionRepository`, `MessageRepository`, `PreferenceRepository`. Inyecta `LLMProvider` y `GuardrailsService` opcional.
 
@@ -258,10 +267,20 @@ Validación de propiedad + delegate a `message_repo.list_by_session`.
 
 **Side effects**: streaming LLM (network), guardrails (BD: `safety_events`).
 
-**Notas no-evidentes**:
+**Notas no-evidentes** (las tres funciones viven en `services/chat/entrada_del_modelo.py`):
 - `_voice_mode_system_suffix` es ~58 líneas de texto literal con reglas de prosodia muy específicas (números en letras, pausas con comas, interjecciones).
 - `_strip_assistant_markdown` aplica 9 regex (bold/italic/code/headers/bullets/links).
-- `_inject_checkin_into_first_user_turn` muta solo el primer user turn de la ventana (no de la sesión).
+- `_inject_context_into_first_user_turn` toca solo el primer user turn de la ventana (no de la sesión), y devuelve una lista nueva.
+
+### 2.5.bis `session_service.SessionService` (2026-11-03, ARQ2-03b)
+
+**Propósito**: el ciclo de vida de una conversación, lo que el estudiante hace con ella **sin llamar al modelo**: `create_session`, `list_sessions`, `get_session` (la comprobación de propiedad: `SESSION_NOT_FOUND` y `ACCESS_DENIED`, que lanza, como `SESSION_ENDED` y `TITLE_EMPTY`, con las constantes de `app/core/centinelas.py`), `update_checkin` (con `MAX_EDICIONES_DE_CHECKIN`), `rename_session`, `end_session` y `list_messages`. Sus contratos son los de §2.5, de donde se movieron tal cual (cambio `archivos-grandes`).
+
+**Constructor**: `SessionService(session_repo, message_repo, preference_repo)`. `ChatService` hereda de él y añade el modelo, los guardrails y la ficha del motor.
+
+**Por qué existe**: hasta ese día el ciclo de vida vivía en `ChatService`, y `session_router._get_chat_service` construía el proveedor del modelo (una consulta a `system_config` y un cliente del adaptador) también para crear, listar, leer, cambiar y listar los mensajes de una conversación, que nunca lo llaman. El criterio de la frontera es «¿llama al modelo?»: las anotaciones que el turno escribe en `sessions.meta` mientras espera al modelo (el turno sin respuesta, la marca del saludo y el título) se quedan en `ChatService`, con la disciplina de R2-5; su atomicidad la da `SessionRepository.fusionar_meta` (ARQ2-02). La valoración comprueba la propiedad en `SessionRatingService` (§2.11.bis), que admite a propósito una conversación oculta.
+
+**Tests**: `tests/test_ciclo_de_vida_de_la_sesion.py` (por HTTP: 403 y 404 en cada operación, sin escribir, sin llamar al modelo ni gastar cupo; el contrato de crear, finalizar, ajustar y renombrar), además de `test_ajuste_del_checkin.py`, `test_renombrar_conversacion.py` y `test_escrituras_de_la_sesion.py`, que siguen construyendo `ChatService`.
 
 ---
 
@@ -1053,7 +1072,7 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
 - **Una sola operación**: hasta el 2026-11-03 eran dos (`espera` y `anotar`), y el par solo era atómico mientras quien las llamaba no metiera un `await` en medio. `admitir` no espera a nada, así que es atómico en el bucle de eventos; el inicio de sesión, la recuperación y el cambio de contraseña lo llaman antes de esperar a su servicio, y los dos primeros borran la cuenta si se acierta. Anotar al volver el fallo dejaba pasar peticiones en paralelo, y un intento frenado no se anota (no alarga el bloqueo).
 - Barrido de lo caducado como mucho una vez por minuto, y solo con 10.000 claves vivas o más; tope de 50.000 claves (olvida la más antigua). Barrer en cada anotación bloqueaba el único proceso.
 - Los mensajes con señales de riesgo no pasan por aquí (`ChatService.es_de_riesgo`): pasan siempre y no cuentan.
-- **`RECORDATORIO_DEL_SOS`** (público desde el 2026-10-17, B4): el texto con que terminan los dos avisos del límite del modelo (`middleware/limites_http.py`) y todos los de un turno sin respuesta (`chat_service.con_recordatorio_del_sos`). Se queda en `core/` porque lo usa un servicio, y un servicio no importa de `middleware/`. El cliente lleva el mismo (`frontend/src/constants/recordatorioDelSos.ts`) para cuando se corta la conexión; `tests/test_recordatorio_del_sos.py` compara los dos.
+- **`RECORDATORIO_DEL_SOS`** (público desde el 2026-10-17, B4): el texto con que terminan los dos avisos del límite del modelo (`middleware/limites_http.py`) y todos los de un turno sin respuesta (`con_recordatorio_del_sos`, en `services/chat/avisos_del_turno.py`). Se queda en `core/` porque lo usa un servicio, y un servicio no importa de `middleware/`. El cliente lleva el mismo (`frontend/src/constants/recordatorioDelSos.ts`) para cuando se corta la conexión; `tests/test_recordatorio_del_sos.py` compara los dos.
 - **Riesgo que queda**: bloquear a propósito una cuenta ajena tecleando mal su contraseña; es el precio de limitar por cuenta sin ver la IP. Lo mitigan que recuperar la contraseña desbloquee y que un redespliegue vacíe los contadores.
 - Tests: `tests/test_limites_de_intentos.py` (con las pruebas en paralelo de los cuatro caminos, `TestUnaSolaOperacion` y `TestElContratoDelFreno`, que fija los cinco textos y su `Retry-After`). `tests/conftest.py` vacía los contadores entre pruebas.
 

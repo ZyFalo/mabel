@@ -366,7 +366,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 - **Notas**:
   - Sin reconnect formal. Si el cliente se desconecta a mitad del stream, el mensaje del estudiante ya quedó guardado (con `save_history=true`), pero la respuesta no: el servidor deja de generarla. Con uvicorn, Starlette cancela el stream al cerrarse la conexión; con cualquier otro servidor, el latido siguiente pregunta `request.is_disconnected()` (2026-10-17, `saludo-con-latido`). Ni se guarda ni se anota en `turnos_sin_respuesta`: el estudiante se fue, el modelo no falló.
   - `voice_mode=true` activa system-prompt extra para respuestas TTS-friendly (sin markdown ni emojis), excepto cuando el modelo activo es `mabel-gemma4` (ya entrenado así).
-- **Implementación**: `session_router.py:190` → `ChatService.validate_send()` (validación, con el status aún elegible) → `ChatService.send_message()` (chat_service.py:279).
+- **Implementación**: `session_router.py:190` → `ChatService.validate_send()` (validación, con el status aún elegible) → `ChatService.send_message()` (`chat_service.py`).
   El generador SSE captura además cualquier `ValueError` que se le escape y emite `data: {"error": "..."}` en vez de cerrar la conexión en silencio — la ventana en que una sesión se cierra desde otra pestaña entre la validación y el primer token.
 
 #### GET /sessions/{session_id}/messages

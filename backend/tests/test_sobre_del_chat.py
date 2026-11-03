@@ -311,9 +311,15 @@ def _llamadas(arbol: ast.AST, nombres: tuple[str, ...]) -> list[ast.Call]:
 def test_todo_evento_pasa_por_el_mismo_serializador():
     """Ni el servicio ni el router escriben el JSON del sobre por su cuenta: solo `serializar_evento`."""
     raiz = Path(session_router.__file__).resolve().parents[1]
-    servicio = ast.parse((raiz / "services" / "chat_service.py").read_text(encoding="utf-8"))
-    en_el_servicio = [n.lineno for n in _llamadas(servicio, ("dumps", "_json_str"))]
-    assert not en_el_servicio, f"chat_service.py vuelve a serializar el sobre (líneas {en_el_servicio}): emite modelos"
+    # El servicio y sus piezas de `services/chat/` (desde la partición de `archivos-grandes`): los avisos del
+    # turno arman el evento de un turno sin respuesta.
+    servicios = [raiz / "services" / "chat_service.py", *sorted((raiz / "services" / "chat").glob("*.py"))]
+    en_el_servicio = [
+        f"{ruta.name}:{n.lineno}"
+        for ruta in servicios
+        for n in _llamadas(ast.parse(ruta.read_text(encoding="utf-8")), ("dumps", "_json_str"))
+    ]
+    assert not en_el_servicio, f"el servicio del chat vuelve a serializar el sobre ({en_el_servicio}): emite modelos"
 
     router = ast.parse(Path(session_router.__file__).read_text(encoding="utf-8"))
     fuera = [

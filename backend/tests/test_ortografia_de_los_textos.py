@@ -90,7 +90,7 @@ ARCHIVOS_FUERA = frozenset(
 # (archivo, comienzo del texto, motivo). Solo lo que NO es un texto de pantalla y no vive en un archivo excluido.
 EXCEPCIONES: tuple[tuple[str, str, str], ...] = (
     (
-        "services/chat_service.py",
+        "services/chat/entrada_del_modelo.py",
         "\n\n[MODO VOZ ACTIVO]",
         "se le envía al modelo como instrucción del sistema (sufijo del modo voz), no se muestra",
     ),
