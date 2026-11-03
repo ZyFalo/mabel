@@ -61,6 +61,25 @@ function pagina(nombreDePagina: string): string {
   return sinComentarios(entrada[1])
 }
 
+/**
+ * El código de una página y el de las piezas que se sacaron de ella a su carpeta de `components/admin/`
+ * (`archivos-grandes`, 2026-11-03): una lista que parte su filtro o su tabla en otro archivo sigue usando
+ * las piezas comunes, y es el conjunto lo que esta prueba mira.
+ */
+const CARPETA_DE_LA_PAGINA: Record<string, string> = {
+  SafetyEvents: '/components/admin/eventos/',
+  Users: '/components/admin/usuarios/',
+}
+
+function paginaYSusPiezas(nombreDePagina: string): string {
+  const carpeta = CARPETA_DE_LA_PAGINA[nombreDePagina]
+  if (!carpeta) return pagina(nombreDePagina)
+  const piezas = Object.entries(COMPONENTES)
+    .filter(([ruta]) => ruta.includes(carpeta))
+    .map(([, fuente]) => sinComentarios(fuente))
+  return [pagina(nombreDePagina), ...piezas].join('\n')
+}
+
 describe('La capa compartida del panel', () => {
   it('recorre de verdad el código del panel', () => {
     // Una prueba que no lee ningún archivo pasa en verde sin mirar nada.
@@ -171,7 +190,7 @@ describe('La capa compartida del panel', () => {
     const PIEZAS = ['DataTable', 'FilterBar', 'BannerDeError', 'Pagination', 'RangoDeFechas']
     const fallos: string[] = []
     for (const p of ['SafetyEvents', 'Reports', 'Users', 'AuditLogs']) {
-      const codigo = pagina(p)
+      const codigo = paginaYSusPiezas(p)
       for (const pieza of PIEZAS) {
         if (!codigo.includes(`<${pieza}`)) fallos.push(`${p}: sin <${pieza}>`)
       }

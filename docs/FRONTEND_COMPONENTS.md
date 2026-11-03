@@ -483,6 +483,9 @@ Desde el 2026-10-17, `Chip` acepta un `color` de paleta además del `tono`, y `t
 - `Pagination`: `unidad` («eventos», «cuentas») y el selector de tamaño opcional.
 - `BannerDeError`: `titulo` («No se pudo abrir la ficha») además del mensaje. `PanelVacio`: `titulo`; absorbe `EmptyChart` y los huecos propios de Métricas.
 
+##### `components/admin/usuarios/` — el listado de cuentas (2026-11-03, cambio `archivos-grandes`, A-7)
+`pages/admin/Users.tsx` tenía 1 017 líneas; la página (unas 540) conserva el estado —filtros, paginación, selección múltiple, grupos, la ficha del panel lateral y los diálogos de lote— y monta `FiltrosDeUsuarios.tsx` (búsqueda, estado, consentimiento, grupo y fecha de registro), `BarraDeAccionesEnLote.tsx` (la barra pegada arriba cuando hay filas seleccionadas) y las columnas de `columnas.tsx` (`columnasDeUsuarios`, que recibe la selección porque las casillas la capturan y la página recalcula las columnas cuando cambia). Al lado, `ConsentChip.tsx`, `StatusBadge.tsx`, `truncateId.ts` y `tipos.ts`. Código movido tal cual. `capa-compartida-del-panel.test.ts` mira la página junto con su carpeta para comprobar que la lista sigue usando `FilterBar`, `RangoDeFechas` y el resto de las piezas comunes.
+
 ##### `components/admin/metricas/` — las pestañas de Métricas (2026-11-03, cambio `archivos-grandes`, A-7)
 `pages/admin/Metrics.tsx` tenía 1 205 líneas; la página (333) conserva el rango de fechas, el grupo, la pestaña activa y el CSV, y monta `TabUsage.tsx`, `TabWellbeing.tsx`, `TabTechnical.tsx` («Rendimiento») y `TabSafety.tsx`, cada una con su respuesta tipada y sus avisos propios. Las piezas que comparten están al lado: `ChartCard.tsx`, `EstadoDeLaPestana.tsx`, `SectionHeading.tsx`, `useTabFetch.ts` y `tipos.ts`. Código movido tal cual: no cambia lo que se pide a la API ni lo que se ve; el contrato de las respuestas es de T-2 (`contratos-en-las-fronteras`).
 
