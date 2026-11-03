@@ -65,13 +65,15 @@
 
 ## 4. Las valoraciones pasan por un servicio (A-3)
 
-- [ ] 4.1 Escribir `backend/tests/test_valoracion_de_sesiones.py` con todos los escenarios del spec `valoracion-de-sesiones`. Entran por HTTP, con `dependency_overrides` de `get_db` (un doble que sirve conversaciones y valoraciones y registra la bitácora y los `commit()`) y de la identidad, para que valgan igual antes y después de cambiar la firma de las rutas. Fijan el comportamiento de hoy, así que tienen que pasar contra el router actual: si alguna falla, parar, porque el spec describe mal lo que hay. Escribir `frontend/e2e/valoracion-de-sesion.spec.ts` (valorar en el chat, recargar y cambiar desde el detalle). Las e2e las corre el orquestador al integrar (2026-11-03).
-- [ ] 4.2 Implementar:
+- [x] 4.1 Escribir `backend/tests/test_valoracion_de_sesiones.py` con todos los escenarios del spec `valoracion-de-sesiones`. Entran por HTTP, con `dependency_overrides` de `get_db` (un doble que sirve conversaciones y valoraciones y registra la bitácora y los `commit()`) y de la identidad, para que valgan igual antes y después de cambiar la firma de las rutas. Fijan el comportamiento de hoy, así que tienen que pasar contra el router actual: si alguna falla, parar, porque el spec describe mal lo que hay. Escribir `frontend/e2e/valoracion-de-sesion.spec.ts` (valorar en el chat, recargar y cambiar desde el detalle). Las e2e las corre el orquestador al integrar (2026-11-03).
+  **2026-11-03**: 12 pruebas, en verde contra el router de entonces; tres mutaciones sobre ese router (sin la propiedad, auditar siempre, `previous_rating` nulo) las hacen caer. La e2e, escrita y sin correr aquí.
+- [x] 4.2 Implementar:
   - `repositories/session_rating_repository.py` y `services/session_rating_service.py`, siguiendo la decisión 7 del diseño, con `include_hidden=True`. ⑪ no ha entrado (2026-11-03), así que va un servicio nuevo;
   - el router, que solo traduce `SESSION_NOT_FOUND` y `ACCESS_DENIED` por igualdad, con los mismos textos;
   - en `test_capas.py`, `session_router.py` baja a 0 consultas, 0 escrituras y 0 `commit()`.
-- [ ] 4.3 Suites completas: pytest, ruff, vitest, tsc, ESLint con techo y build. E2E de chat, detalle de la conversación y la nueva de valoración. Mutaciones M10 a M14; restaurar y comprobar con `cmp`.
-- [ ] 4.4 En el mismo commit, la documentación:
+- [x] 4.3 Suites completas: pytest, ruff, vitest, tsc, ESLint con techo y build. E2E de chat, detalle de la conversación y la nueva de valoración. Mutaciones M10 a M14; restaurar y comprobar con `cmp`.
+  **2026-11-03**: M10 (GET y PUT), M11, M12, M13, M14 y un `db.add` en el router (la forma estricta de M4 para `session_router.py`) caen y se restauran idénticas. Pytest 6793 pasan; PostgreSQL 116; ESLint 17 avisos (el techo); el cliente no cambia, así que vitest, tsc y el build no se tocan.
+- [x] 4.4 En el mismo commit, la documentación:
   - `docs/BACKEND_SERVICES.md`: §2, el servicio nuevo; §5, la tabla de repositorios;
   - `docs/API_REFERENCE.md`: el mismo contrato, con el commit ahora en el servicio;
   - `docs/TESTING_STRATEGY.md`.

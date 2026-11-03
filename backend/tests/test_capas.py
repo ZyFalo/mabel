@@ -53,7 +53,6 @@ REGLA = "muévela a un repositorio (docs/BACKEND_SERVICES.md §1)"
 TECHO_DE_CONSULTAS: dict[str, int] = {
     "routers/admin/audit_logs_router.py": 2,
     "routers/admin/users_router.py": 1,
-    "routers/session_router.py": 4,
     "services/account_service.py": 5,
     "services/admin/config_service.py": 4,
     "services/admin/metrics_service.py": 31,
@@ -65,7 +64,6 @@ TECHO_DE_CONSULTAS: dict[str, int] = {
 }
 
 TECHO_DE_ESCRITURAS: dict[str, int] = {
-    "routers/session_router.py": 1,
     "services/admin/config_service.py": 3,
     "services/admin/users_service.py": 4,
     "services/chat_service.py": 1,
@@ -84,7 +82,6 @@ TECHO_DE_COMMITS_EN_ROUTERS: dict[str, int] = {
     "routers/data_control_router.py": 5,
     "routers/llm_health_router.py": 1,
     "routers/safety_event_router.py": 1,
-    "routers/session_router.py": 1,
     "routers/users_router.py": 1,
 }
 
