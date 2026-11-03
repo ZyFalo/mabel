@@ -672,7 +672,7 @@ interface EnableUserModalProps {
 ```
 
 ##### `UserDetailDrawer.tsx`
-*Partido el 2026-11-03 (cambio `archivos-grandes`, A-7), de 1 005 a unas 590 líneas.* El cajón conserva la carga de la ficha, los cinco diálogos de acción, el menú del pie y la cabecera; el cuerpo de la ficha es `usuario/FichaDeLaCuenta.tsx`, y los átomos que vivían al final del archivo, `usuario/Section.tsx`, `Row.tsx`, `ActionButton.tsx`, `CohortField.tsx` y `siNo.tsx`. Código movido tal cual. `RawUserDetail` se queda exportado desde el cajón: lo importan `ChangeRoleModal` y `ChangeEmailModal`.
+*Partido el 2026-11-03 (cambio `archivos-grandes`, A-7), de 1 005 a unas 590 líneas.* El cajón conserva la carga de la ficha, los cinco diálogos de acción, el menú del pie y la cabecera; el cuerpo de la ficha es `usuario/FichaDeLaCuenta.tsx`, y los átomos que vivían al final del archivo, `usuario/Section.tsx`, `Row.tsx`, `ActionButton.tsx`, `CohortField.tsx` y `siNo.tsx`. Código movido tal cual. (`RawUserDetail` se quedaba exportado desde el cajón; desde el 2026-11-03 la ficha es `FichaDeUsuario`, de `api/tipos.ts`, y el cajón no exporta ningún tipo.)
 
 Ficha **única** del usuario (desde 2026-09-13; antes convivía con la página `/admin/users/:id`, retirada). Side panel deslizable que carga `GET /admin/users/:id` y no saca al admin de la tabla (preserva scroll/filtros/selección). Contiene:
 
