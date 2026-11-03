@@ -5,7 +5,7 @@ import type { UserRole } from '../stores/authStore'
 // al estudiante, que vive fuera. La distinción gobierna la política de
 // rechazo de abajo, y se comparte con el panel para que «cuenta de
 // personal» signifique lo mismo en el guardia y en la interfaz.
-import { ROLE_HOME, homeForRole, isStaffRole } from '../constants/roles'
+import { homeForRole, isStaffRole } from '../constants/roles'
 
 interface RoleGuardProps {
   /**

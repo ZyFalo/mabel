@@ -395,3 +395,43 @@ def test_el_job_e2e_monta_la_pila_y_guarda_lo_que_falla():
         f"la subida del informe de «e2e» no depende de que falle: if={subida.get('if')!r}"
     )
     assert str(subida["with"].get("retention-days")) == "7", "el informe de «e2e» tiene que conservarse 7 días"
+
+
+def test_el_ci_exige_el_formato_de_los_dos_lados():
+    """`ruff format --check` y `prettier --check` corren en los jobs que ya corren ruff y ESLint, y bloquean.
+
+    Cambio `convenciones-y-herramientas`, decisión 88 del plan (2026-11-03). Antes de ese día 35
+    archivos de Python y 22 del cliente no tenían formato y `CLAUDE.md` tenía que decir «nunca
+    sobre carpetas» para que nadie lanzara el formateador. Lo que ninguna herramienta vigila
+    retrocede: este paso es lo que mantiene el árbol entero formateado.
+    """
+    backend = _job("backend")
+    ordenes = _ordenes(backend)
+    lint = [o for o in ordenes if o.startswith("ruff check ")]
+    formato = [o for o in ordenes if o.startswith("ruff format --check ")]
+    assert len(lint) == 1 and len(formato) == 1, f"«backend» tiene que correr ruff check y ruff format: {ordenes}"
+    # Las mismas carpetas: el formato no puede dejar fuera lo que el linter mira.
+    assert formato[0].split()[3:] == lint[0].split()[2:] == ["app", "tests", "scripts"], (
+        f"ruff check ({lint[0]!r}) y ruff format ({formato[0]!r}) no miran las mismas carpetas"
+    )
+
+    frontend = _job("frontend")
+    ordenes = _ordenes(frontend)
+    prettier = [o for o in ordenes if o.startswith("npx prettier --check ")]
+    assert len(prettier) == 1, f"«frontend» tiene que correr `npx prettier --check` una vez: {ordenes}"
+    rutas = prettier[0].split()[3:]
+    for obligatoria in ("src", "e2e", "vite", "scripts"):
+        assert obligatoria in rutas, f"`prettier --check` ya no mira «{obligatoria}»: {rutas}"
+    for ruta in rutas:
+        assert (RAIZ / "frontend" / ruta).exists(), f"`prettier --check` nombra «{ruta}», que no existe en frontend/"
+    # Los archivos de configuración del cliente que están en la raíz de frontend/.
+    for config in sorted((RAIZ / "frontend").glob("*.config.*")):
+        assert config.name in rutas, f"`prettier --check` no mira el archivo de configuración {config.name}"
+
+    for nombre in ("backend", "frontend"):
+        for paso in _job(nombre)["steps"]:
+            orden = paso.get("run", "")
+            if "ruff format" in orden or "prettier --check" in orden:
+                assert _bloquea(paso.get("continue-on-error")), f"el paso «{paso['name']}» no bloquea"
+                assert "if" not in paso, f"el paso «{paso['name']}» es condicional: {paso['if']!r}"
+                assert "||" not in orden, f"el paso «{paso['name']}» ignora su resultado: {orden}"

@@ -210,13 +210,13 @@ Para probarlo con datos no hace falta sembrar nada a mano: `backend/tests/postgr
 ## 8. Comandos de mantenimiento
 
 ```bash
-# Backend lint + format
-cd backend && ruff check app tests scripts          # como el CI; alembic/ queda fuera hasta C-5
-cd backend && ruff format <archivos que tocaste>     # nunca sobre carpetas: ~50 archivos siguen sin formato (C-5)
+# Backend lint + formato (el CI exige los dos desde 2026-11-03)
+cd backend && ruff check app tests scripts           # como el CI; alembic/ queda fuera: sus migraciones arrastran 39 avisos
+cd backend && ruff format --check app tests scripts  # como el CI; para formatear, `ruff format app tests scripts`
 
-# Frontend lint + format
-cd frontend && npx eslint . --max-warnings=20              # techo de 20 avisos, como el CI
-cd frontend && npx prettier --check <archivos que tocaste>  # nunca sobre todo: 24 archivos siguen sin formato y el CI no lo corre (C-5)
+# Frontend lint + formato (el CI exige los dos desde 2026-11-03)
+cd frontend && npx eslint . --max-warnings=17        # techo de 17 avisos, como el CI
+cd frontend && npx prettier --check src e2e vite scripts eslint.config.js vite.config.js vitest.config.ts playwright.config.ts svgo.config.mjs   # como el CI; para formatear, `--write` en lugar de `--check`
 
 # TypeScript check (sin build)
 cd frontend && npx tsc --noEmit

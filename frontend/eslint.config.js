@@ -28,8 +28,23 @@ export default defineConfig([
       },
     },
     rules: {
-      'no-unused-vars': ['error', { varsIgnorePattern: '^[A-Z_]' }],
+      // Hasta el 2026-11-03 el patrón era `'^[A-Z_]'`: callaba todo import sin
+      // uso cuyo nombre empezara por mayúscula —o sea, todo componente— y
+      // escondía ocho en TypeScript. Hoy solo se perdona lo marcado con guion
+      // bajo («esto espera, no sobra»).
+      'no-unused-vars': ['error', { varsIgnorePattern: '^_' }],
       'prettier/prettier': 'warn',
+    },
+  },
+  // La única excepción que sí tiene motivo: ESLint 9 no sigue el JSX de
+  // `src/main.jsx` (`<StrictMode>`, `<App />`) y daría por sin uso los dos
+  // únicos imports que el archivo existe para hacer. No hay un plugin de
+  // React que lo resuelva en este proyecto. Se queda en ese archivo y no en
+  // todo el bloque JS, para que ningún otro lo herede.
+  {
+    files: ['src/main.jsx'],
+    rules: {
+      'no-unused-vars': ['error', { varsIgnorePattern: '^[A-Z_]' }],
     },
   },
   // TypeScript. Hasta el 2026-09-14 este archivo solo declaraba
@@ -40,10 +55,9 @@ export default defineConfig([
   // y ahí viven defectos que `tsc` no puede ver: dependencias mal declaradas,
   // `setState` dentro de efectos, refs leídas durante el render.
   //
-  // `prettier/prettier` NO se activa aquí a propósito: ocho archivos del
-  // panel están formateados a 80 columnas cuando `.prettierrc` dice 100, y
-  // encenderlo llenaría la salida de ruido preexistente que taparía los
-  // avisos reales. El formato se sigue comprobando con `prettier --check`.
+  // `prettier/prettier` NO se activa aquí a propósito: el formato lo exige el
+  // CI con `prettier --check` (desde el 2026-11-03, sobre todo el cliente),
+  // y repetirlo como aviso de ESLint solo duplicaría la salida.
   {
     files: ['**/*.{ts,tsx}'],
     extends: [
@@ -58,14 +72,14 @@ export default defineConfig([
       globals: globals.browser,
     },
     rules: {
-      // Mismo `varsIgnorePattern` que el bloque JS, por coherencia y porque
-      // el proyecto ya lo usa a propósito: `Settings.tsx` conserva latentes
-      // `_ttsVoice`, `_chatMode` y `AccesibilidadSection` a la espera del
-      // avatar 2D con voz. Borrarlos para contentar al linter perdería
-      // trabajo hecho; el guion bajo es la marca de «esto espera, no sobra».
+      // Mismo `varsIgnorePattern` que el bloque JS. El proyecto marca con
+      // guion bajo lo latente —lo que espera a una función futura y no se
+      // borra para contentar al linter—; todo lo demás sin uso, incluido un
+      // componente importado, es un error. Sin la excepción de las
+      // mayúsculas desde el 2026-11-03.
       '@typescript-eslint/no-unused-vars': [
         'error',
-        { varsIgnorePattern: '^[A-Z_]', argsIgnorePattern: '^_' },
+        { varsIgnorePattern: '^_', argsIgnorePattern: '^_' },
       ],
       // DEUDA CONOCIDA, no exención. Al activar el linter sobre TypeScript
       // (2026-09-14) quedaron 13 casos, de dos familias:

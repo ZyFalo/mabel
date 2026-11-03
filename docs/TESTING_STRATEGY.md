@@ -16,7 +16,7 @@
 | Frontend E2E (`playwright`) | ❌ | Mismo caso: documentado en stack original, nunca instalado |
 | Smoke tests | 🟡 manual | `backend/scripts/smoke_admin_bulk_action.py`, `smoke_admin_delete_user.py`, `smoke_tokens_capture.py` existen pero son scripts standalone, no `pytest`. Sin aserciones formales; útiles como playbook manual. |
 | Type checking | ✅ | Backend: Pydantic + SQLAlchemy types verifican en runtime. Frontend: `npx tsc --noEmit` debe pasar (sin errores actualmente) |
-| Linting | ✅ | Backend: `ruff check .`. Frontend: `eslint` + `prettier` |
+| Linting y formato | ✅ | Backend: `ruff check app tests scripts` y `ruff format --check app tests scripts`. Frontend: `eslint` y `prettier --check`. El CI exige las cuatro desde el 2026-11-03 (decisión 88) |
 | Code review (manual) | ✅ | Skill `code-review` invocado high-effort pre-commit grande (memoria `code-review-workflow`) — equivale a un review humano con 3 ángulos + verifiers |
 
 **Implicación**: el código se sostiene hoy por: (1) linters, (2) type checking, (3) code-review skill manual, (4) smoke tests ad-hoc del autor. No hay safety net automática. Cualquier refactor depende del cuidado humano.
@@ -331,9 +331,9 @@ Existe desde el 2026-09-15. Se ejecuta en cada push a `master`, `release/**` y `
 
 | Job | Qué hace |
 |---|---|
-| `backend` (Python 3.11 y 3.14) | Instala desde `requirements-dev.lock` con `pip install --require-hashes`; después `ruff check app tests scripts`, `pytest tests/` y comprobar que la aplicación se importa. `DATABASE_URL` y `JWT_SECRET` van a nivel de job, con valores ficticios: ninguna prueba abre una conexión |
+| `backend` (Python 3.11 y 3.14) | Instala desde `requirements-dev.lock` con `pip install --require-hashes`; después `ruff check app tests scripts`, `ruff format --check app tests scripts` (desde el 2026-11-03 el formato se exige; `alembic/` queda fuera de las dos), `pytest tests/` y comprobar que la aplicación se importa. `DATABASE_URL` y `JWT_SECRET` van a nivel de job, con valores ficticios: ninguna prueba abre una conexión |
 | `postgres` (Python 3.11, PostgreSQL 18) | Un servicio `postgres:18` (la versión mayor de producción) con la base desechable `mabel_ci_prueba`, y Python 3.11 desde el bloqueo con hashes. Antes de las pruebas ejecuta, en este orden, `alembic upgrade head`, `alembic check` (los modelos coinciden con las migraciones), `alembic downgrade base` (todas se deshacen) y otra vez `upgrade head` y `check`. Después, `pytest tests/postgres` con `PRUEBAS_POSTGRES_OBLIGATORIAS=1`: una prueba que se saltara es un fallo. Todo ficticio, ningún secreto |
-| `frontend` (Node 20) | `npm ci`, ESLint con techo de 20 avisos (`--max-warnings=20`: un techo, no un trinquete; quien arregle avisos baja el número en el mismo commit), `tsc --noEmit`, vitest y el build de producción, que desde el 2026-09-26 encadena `scripts/comprobar-carga-inicial.mjs`: falla si el panel de administración o `recharts` vuelven a la carga inicial del estudiante, o si el precache lleva JavaScript que la carga inicial no usa (E-3a) |
+| `frontend` (Node 20) | `npm ci`, ESLint con techo de 17 avisos (`--max-warnings=17`: un techo, no un trinquete; quien arregle avisos baja el número en el mismo commit), `prettier --check` sobre `src`, `e2e`, `vite`, `scripts` y los archivos de configuración de la raíz del cliente (desde el 2026-11-03 el formato se exige), `tsc --noEmit`, vitest y el build de producción, que desde el 2026-09-26 encadena `scripts/comprobar-carga-inicial.mjs`: falla si el panel de administración o `recharts` vuelven a la carga inicial del estudiante, o si el precache lleva JavaScript que la carga inicial no usa (E-3a) |
 | `documentacion` | Corre `scripts/buscar_secretos.py --arbol` (**bloquea**: ver «La comprobación de secretos» abajo) y, después de instalar `requirements-dev.lock` con hashes (hace falta PyYAML), `scripts/verify_docs.py` sobre un checkout con toda la historia (`fetch-depth: 0`: comprueba que cada commit citado esté publicado, alcanzable desde HEAD o desde una rama remota). **Bloquea**: una violación pone el job en rojo |
 | `e2e` (**solo a demanda**, Node 20, Python 3.11, PostgreSQL 18) | Se lanza a mano (`workflow_dispatch`) y nunca en un push: ver «El job `e2e`» abajo. Un servicio `postgres:18` con la base desechable `mabel_e2e_prueba`, el backend desde el bloqueo con hashes, `npm ci`, `npx playwright install --with-deps chromium` y `npx playwright test`, que levanta la pila entera y siembra la base. Después el build de producción servido por FastAPI con su política de contenido (§4.6). Todo ficticio, ningún secreto, el modelo falso |
 
@@ -387,7 +387,7 @@ cd /tmp/ci-limpio/backend
 python3.11 -m venv .venv-ci && . .venv-ci/bin/activate
 pip install --require-hashes -r requirements-dev.lock
 export JWT_SECRET=solo-para-ci-no-es-un-secreto-real DATABASE_URL=postgresql+asyncpg://ci@localhost:5432/ci
-ruff check app tests scripts && python -m pytest tests/
+ruff check app tests scripts && ruff format --check app tests scripts && python -m pytest tests/
 ```
 
 ---
