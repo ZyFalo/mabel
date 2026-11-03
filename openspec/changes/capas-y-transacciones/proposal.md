@@ -2,7 +2,7 @@
 
 `docs/BACKEND_SERVICES.md` §1 ya dice la regla que el proyecto sostiene: **repositorio obligatorio para escribir y para toda lectura con una regla de privacidad; los agregados analíticos pueden vivir en el servicio**. La escribió `limpieza-previa` (⑧) el 2026-09-26, pero nada impide que el código se aleje más de ella, y hoy se aleja en tres sitios que importan:
 
-- **La regla que decide quién entra en la tesis** (`get_research_eligible_user_ids`) vive en `services/`, y el filtro que la aplica se escribe a mano en 16 sitios de `metrics_service.py`. ⑧ vigila las lecturas de `survey_responses` y `empathy_ratings`. Las superficies de investigación sobre `sessions`, `messages` y `session_ratings` (Uso, Bienestar, Técnicas y las series del Resumen) no tienen ninguna prueba que falle si pierden el filtro: olvidarlo una vez publica en la tesis los datos de quien no consintió.
+- **La regla que decide quién entra en la tesis** (`get_research_eligible_user_ids`) vive en `services/`, y el filtro que la aplica se escribe a mano en 7 sitios de `metrics_service.py` (eran 16 el 2026-09-27; los quitaron el retiro del estudio, decisión 63, y `eventos-sueltos`, decisión 33). El detector de ⑧ sobre `survey_responses` y `empathy_ratings` se retiró con las dos tablas el 2026-10-18. Las superficies de investigación que quedan, sobre `sessions`, `messages` y `session_ratings` (Uso, Bienestar, Técnicas, las series del Resumen y los CSV de Uso y Rendimiento), no tienen ninguna prueba que falle si pierden el filtro: olvidarlo una vez publica en la tesis los datos de quien no consintió.
 - **La transacción no tiene dueño.** Cuatro repositorios confirman por su cuenta, contra D-12. Borrar la propia cuenta solo se guarda porque `UserRepository.delete` confirma a escondidas, y la prueba que lo vigila usa un doble que confirma igual, así que no vería que se quitara. `data_control_router.py` tuvo que tocar el ORM desde el router para esquivar el commit de `PreferenceRepository.update`.
 - **El router de sesiones escribe en la base.** Las valoraciones de sesión (corazones) se leen y escriben con SQL y ORM dentro del handler, sin ninguna prueba de backend ni e2e.
 
@@ -17,9 +17,19 @@ Hallazgos: A-2 (la regla escrita, el trinquete y la extracción), A-3, A-4 y ARQ
 
 Por grupos: verificación 1-1,5 h, trinquete 2-3 h, limitador 4-6 h, valoraciones 3-5 h, transacciones 8-12 h, elegibilidad y `users` 8-12 h, y cierre 2-3 h.
 
-## Estado de los hallazgos (verificado el 2026-09-27 sobre `ef68825`)
+## Estado de los hallazgos (verificado otra vez el 2026-11-03 sobre `ca89dc8`)
 
-Recuentos con el AST de `backend/app/`, que cuenta llamadas y no ve comentarios ni docstrings.
+Recuentos con el AST de `backend/app/` (el detector de `test_capas.py`), que cuenta llamadas y no ve comentarios ni docstrings.
+
+| ID | Estado el 2026-11-03 | Dónde está hoy |
+|---|---|---|
+| **A-2a** | **Vigente** | La regla escrita sigue en `BACKEND_SERVICES.md` §1, y el trinquete `backend/tests/test_capas.py` sigue sin existir. Consultas fuera de `repositories/` y `models/`: 31 en `metrics_service` (eran 42; el retiro del estudio quitó la pestaña Estudio y el SUS), 24 en `users_service` (21, más `create_clinical_reviewer` y el listado de E-4), 7 en `history_service`, 5 en `account_service`, 4 en `config_service`, 2 en `consent_eligibility`, 2 en `notas_de_revision` (nuevo, SEG-09b) y 1 en `audit_service`. Escrituras: 4 en `users_service`, 4 en `history_service`, 3 en `config_service` y 1 en `chat_service`. En `routers/`: 4 consultas, 1 escritura y 1 `commit()` en `session_router.py`, 2 consultas en `admin/audit_logs_router.py` y 1 en `admin/users_router.py`. `commit()` en routers: 22 (`admin/audit_logs_router.py` tiene 2 desde E-4, que suelta la conexión en cada lote de la exportación) |
+| **A-2b** | **Cambiado** | El filtro se escribe a mano en **7 sitios**: `metrics_service.py:270` (Resumen, valoración media), `:377` (Uso), `:516` (Bienestar), `:569` (Técnicas), `:849` (CSV), `:994` y `:1017` (series del Resumen). Ya no hay lecturas directas de la lista. La caché por petición es un atributo del servicio (`:136-160`). Seguridad dejó de filtrar el 2026-10-13 (`eventos-sueltos`, decisión 33): es operativa, así que la «diferencia entre la tasa y su CSV» que se observó el 27 ya no existe. La regla vive en `services/consent_eligibility.py:76-178`; la importan `metrics_service.py:47` y dos guiones de la tesis (`scripts/checkins_de_la_tesis.py:83` y `scripts/cifras_de_seguridad_de_la_tesis.py:69`), y 12 pruebas la sustituyen con `monkeypatch` por su nombre en el módulo. `AdminStudyImportService` ya no existe. **Consultas de `users`**: 3 en routers (`admin/audit_logs_router.py:116` y `:124`, `admin/users_router.py:128`) y 11 búsquedas por id o por correo en `users_service.py` (`:329`, `:495`, `:506`, `:550`, `:594`, `:652`, `:732`, `:802`, `:880`, `:1004` y `:1072`; la de `:732` es del alta de revisión clínica, del 2026-10-17) |
+| **A-3** | **Vigente** | `session_router.py:443-476` (GET) y `:478-558` (PUT), con las importaciones dentro de la función, 4 `select` crudos (`:459`, `:467`, `:508` y `:516`), la propiedad comprobada en el router, `db.add` en `:531` y el commit en `:556`. Los textos ya llevan tilde («Sesión no encontrada», C-2). No existe `session_rating_repository.py` ni ninguna prueba de backend de las valoraciones |
+| **A-4** | **Vigente** | Los mismos 4 `commit()` en repositorios: `preference_repository.py:20` y `:27`, `password_reset_repository.py:17` y `user_repository.py:65`. Sus llamadores: `preference_service.py:51` y `:54`, `auth_service.py:224` y `account_service.py:86`. El atajo sigue en `data_control_router.py:79-82` y `:119-122`. Los dobles siguen igual (`test_bitacora_tras_eliminar_cuenta.py:86-92` confirma; `test_correo_de_recuperacion.py:62-73` no tiene sesión). De las 5 rutas de control de datos, solo `DELETE /users/me/messages` tiene prueba por HTTP (`test_supresion_del_historial.py`, del 2026-10-17) |
+| **ARQ2-04b** | **Vigente** | `core/limites.py:62` importa `HTTPException` y `status`; `espera()` en `:97`, `anotar()` en `:105`, `demasiados()` en `:145` y `comprobar_llamada_al_modelo()` en `:164`. Las llamadas, en `auth_router.py:75-85` (inicio de sesión), `:171-177` (recuperación) y `:258-263` (cambio de contraseña), con `olvidar()` en `:151`, `:239`, `:266` y `:291`; y en `session_router.py:333` (saludo) y `:394` (mensaje). `RECORDATORIO_DEL_SOS` también lo usa `chat_service.py:17` |
+
+La tabla de abajo es la del 2026-09-27 y se conserva como historia.
 
 | ID | Estado | Dónde está hoy |
 |---|---|---|
@@ -37,9 +47,9 @@ Recuentos con el AST de `backend/app/`, que cuenta llamadas y no ve comentarios 
 - **A-3, las valoraciones por un servicio**: `SessionRatingRepository` (solo `flush`) y `SessionRatingService` (propiedad, bitácora solo si cambia el valor, un único commit). Si ⑪ llegó antes, los dos métodos van en su `SessionService`. El router solo traduce errores, y sigue devolviendo los mismos 404 y 403 con los mismos textos. Antes se escriben las pruebas que hoy no existen, backend y e2e.
 - **A-4, una transacción con un solo dueño**: los repositorios solo hacen `flush`. Borrar la cuenta y guardar las preferencias confirman en su servicio. La recuperación confirma el token en el servicio antes de enviar el correo. Las 5 rutas de control de datos delegan en `HistoryService`, que hace la acción, la preferencia (por su repositorio), la bitácora y el único commit. Antes se corrigen los dobles que imitan el commit del repositorio.
 - **A-2b, la regla de elegibilidad en un repositorio**:
-  - `services/consent_eligibility.py` pasa a `repositories/research_eligibility_repository.py` (`ResearchEligibilityRepository`), con la misma consulta, la caché por petición y el mismo nombre `research_user_id_filter`. Métricas y la importación de instrumentos lo reciben por el constructor.
-  - Las 3 consultas de `users` de los routers y las 10 búsquedas de `users_service` pasan a `UserRepository`. Así, **ningún router construye SQL**.
-  - Una prueba semántica en dos piezas, que ⑧ dejó para aquí. En el CI, cada sentencia de las superficies de investigación lleva, en su `WHERE`, la columna de la persona restringida a los elegibles. Contra PostgreSQL, cada superficie da lo mismo con y sin quien no consintió, y las cifras operativas siguen contándolo.
+  - `services/consent_eligibility.py` pasa a `repositories/research_eligibility_repository.py` (`ResearchEligibilityRepository`), con la misma consulta, la caché por petición y el mismo nombre `research_user_id_filter`. Métricas lo recibe por el constructor, y los dos guiones de la tesis lo construyen sobre su sesión.
+  - Las 3 consultas de `users` de los routers y las 11 búsquedas de `users_service` pasan a `UserRepository`. Así, **ningún router construye SQL**.
+  - Una prueba semántica en dos piezas, que ⑧ dejó para aquí. En el CI, cada sentencia de las superficies de investigación lleva, en su `WHERE`, la columna de la persona restringida a los elegibles. Contra PostgreSQL, cada superficie da lo mismo con y sin quien no consintió, y las cifras operativas (Seguridad incluida, desde la decisión 33) siguen contándolo.
   - Un volcado de todas las superficies y exportaciones antes y después, comparado byte a byte.
 
 ## Capabilities
@@ -57,13 +67,16 @@ Recuentos con el AST de `backend/app/`, que cuenta llamadas y no ve comentarios 
 - **Backend, código**:
   - `app/core/limites.py`, `app/middleware/limites_http.py` (nuevo), `app/routers/auth_router.py`, `app/routers/session_router.py`, `app/routers/data_control_router.py`, `app/routers/admin/audit_logs_router.py` y `app/routers/admin/users_router.py`;
   - `app/repositories/` (`preference_repository.py`, `password_reset_repository.py`, `user_repository.py`, y los nuevos `session_rating_repository.py` y `research_eligibility_repository.py`);
-  - `app/services/` (`account_service.py`, `auth_service.py`, `preference_service.py`, `history_service.py`, el nuevo `session_rating_service.py` (o el `SessionService` de ⑪, si llegó antes), `admin/metrics_service.py`, `admin/study_import_service.py` y `admin/users_service.py`), y sale `services/consent_eligibility.py`.
+  - `app/services/` (`account_service.py`, `auth_service.py`, `preference_service.py`, `history_service.py`, el nuevo `session_rating_service.py` (o el `SessionService` de ⑪, si llegó antes), `admin/metrics_service.py` y `admin/users_service.py`), y sale `services/consent_eligibility.py`. Desde el 2026-11-03 ya no hay `admin/study_import_service.py`; en su lugar, los guiones `scripts/checkins_de_la_tesis.py` y `scripts/cifras_de_seguridad_de_la_tesis.py`, que leen la regla.
+  - Los `commit()` que quedan en routers son 16 y no 15: la exportación de la bitácora confirma en cada lote desde E-4, para soltar la conexión mientras el navegador descarga.
 - **Pruebas**: `tests/test_capas.py`, `tests/test_valoracion_de_sesiones.py`, `tests/test_control_de_datos.py`, `tests/test_transacciones_de_escritura.py`, `tests/test_superficies_de_investigacion.py`, `tests/postgres/test_transacciones_en_postgres.py` y `tests/postgres/test_superficies_de_investigacion_en_postgres.py`. Se amplían `test_limites_de_intentos.py` y `test_correo_de_recuperacion.py`, y se corrigen los dobles de `test_bitacora_tras_eliminar_cuenta.py`. Una e2e nueva, `frontend/e2e/valoracion-de-sesion.spec.ts`.
 - **Guion nuevo**: `backend/scripts/volcar_superficies_de_investigacion.py`, que solo corre a mano contra una base local desechable y queda fuera de la imagen por la lista de permitidos del `.dockerignore`.
 - **Documentación**: `docs/BACKEND_SERVICES.md` (§1, §2, §5, §7 y §9), `docs/API_REFERENCE.md` (la regla de D-12 de `:25`, el control de datos de `:417` y las valoraciones), `docs/TESTING_STRATEGY.md`, `docs/ADMIN_PANEL.md` y `docs/DB_SCHEMA.md` (donde citan `consent_eligibility`), `docs/DEPLOY_RUNBOOK.md` y `CLAUDE.md` (límites, elegibilidad, recuentos).
 - **Sin migraciones, sin cambios de API y sin cambios en el frontend**, salvo la e2e nueva.
 
 ## Ventana y orden
+
+**Actualización del 2026-11-03 (decisión 88)**: los refactors de la segunda tanda se hacen ya, con producción congelada en la 1.0.0. Este cambio se integra en `release/testing` y sale después del piloto, como 1.1.0, así que no hay paso a `master` ni comprobación en producción hasta entonces. ⑨ `contratos-en-las-fronteras` se trabaja en paralelo (decoradores y modelos de respuesta de los routers, `schemas/` y el cliente) y ⑪ `archivos-grandes` va después (partirá `chat_service.py`, y podrá absorber `SessionRatingService` en su `SessionService`). De ⑮ ya entró E-4 (el listado de usuarios y las exportaciones por clave), y ⑫ ya corre `tests/postgres` en el CI. Lo que sigue de esta sección es el orden que se pensó el 2026-09-27.
 
 **Ventana C**, después de la recogida de datos. Lo que se puede adelantar es el grupo 2, el trinquete: son solo pruebas y cabe en la ventana B si el PO quiere (tarea 2.4). El resto no:
 - A-2b cambia el código que lee los datos de la tesis;
@@ -88,6 +101,9 @@ Depende de `red-de-pruebas-y-ci` (①), desplegado y archivado.
 
 ## Decisiones del PO que aplica
 
+- **Decisión 88 (2026-11-03)**: los refactors de la segunda tanda, ahora y sin ninguna regresión; producción congelada en la 1.0.0.
+- **Decisión 63 (2026-10-18)**: el estudio se mide fuera de la aplicación. Se retiraron `survey_responses`, `empathy_ratings`, `AdminStudyImportService` y la pestaña Estudio, así que la regla de elegibilidad y su prueba semántica se recortan a lo que queda.
+- **Decisión 33 (2026-10-13, `eventos-sueltos`)**: la pestaña Seguridad y su CSV son operativos y cuentan todos los eventos. Pasan de las superficies de investigación a las cifras que cuentan a todos.
 - **2026-09-25**: formalizar la mitigación en OpenSpec. Este cambio es del ciclo posterior al estudio, y A-2a se puede adelantar a la ventana B.
 - **2026-09-23 (R-4)**: límites por cuenta, no por IP, y en la memoria del proceso; los mensajes con señales de riesgo pasan siempre y no cuentan. El puerto del limitador conserva todo eso: no mueve el limitador a Redis ni a PostgreSQL.
 - **2026-09-26**: en Railway, ni `WEB_CONCURRENCY` ni réplicas. Un solo proceso, que es lo que hace válido un almacén en memoria.

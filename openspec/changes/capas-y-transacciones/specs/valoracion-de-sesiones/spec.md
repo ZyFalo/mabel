@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Solo el dueño de una conversación la valora y ve su valoración
-`GET` y `PUT /api/v1/sessions/{id}/rating` SHALL exigir consentimiento vigente (`require_consent`). Si la conversación no existe, SHALL responder 404 con «Sesion no encontrada». Si es de otra persona, SHALL responder 403 con «Acceso denegado». En los dos casos NO SHALL leer ni escribir ninguna valoración ni ninguna fila de bitácora. La comprobación de propiedad SHALL vivir en el servicio de las valoraciones, `SessionRatingService` (o el `SessionService` de `archivos-grandes`, si llegó antes), y el router solo traduce sus centinelas (`SESSION_NOT_FOUND` y `ACCESS_DENIED`), comparados por igualdad, a esas respuestas. Los textos son los de hoy; sus tildes son C-2, del cambio `convenciones-y-herramientas`.
+`GET` y `PUT /api/v1/sessions/{id}/rating` SHALL exigir consentimiento vigente (`require_consent`). Si la conversación no existe, SHALL responder 404 con «Sesión no encontrada». Si es de otra persona, SHALL responder 403 con «Acceso denegado». En los dos casos NO SHALL leer ni escribir ninguna valoración ni ninguna fila de bitácora. La comprobación de propiedad SHALL vivir en el servicio de las valoraciones, `SessionRatingService` (o el `SessionService` de `archivos-grandes`, si llegó antes), y el router solo traduce sus centinelas (`SESSION_NOT_FOUND` y `ACCESS_DENIED`), comparados por igualdad, a esas respuestas. Los textos son los de hoy, que ya llevan sus tildes (C-2).
 
 #### Scenario: Conversación ajena
 - **GIVEN** una conversación de otro estudiante
@@ -11,7 +11,7 @@
 
 #### Scenario: Conversación inexistente
 - **WHEN** un estudiante pide o escribe la valoración de un id que no existe
-- **THEN** recibe 404 con «Sesion no encontrada», y no se escribe nada
+- **THEN** recibe 404 con «Sesión no encontrada», y no se escribe nada
 - **Verificado por**: `backend/tests/test_valoracion_de_sesiones.py::test_una_conversacion_inexistente_da_404` (parametrizada: `GET` y `PUT`)
 
 #### Scenario: Sin consentimiento vigente

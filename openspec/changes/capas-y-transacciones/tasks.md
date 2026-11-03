@@ -1,26 +1,28 @@
 ## 1. Verificar los hallazgos contra el código actual
 
-- [ ] 1.1 Recontar con el AST, archivo por archivo, las consultas, escrituras y `commit()` fuera de `repositories/` y `models/`, y los `commit()` de `repositories/`, con las mismas categorías de la decisión 1 del diseño. Compararlo con la tabla del diseño (hecha sobre `ef68825`) y confirmar que `docs/BACKEND_SERVICES.md:12-19` sigue diciendo la regla de ⑧. Si algo cambió por el grupo 7 de ⑧, por ⑨, por ⑮ o por el formato de ⑯ (C-5), corregir la tabla y los techos iniciales antes del grupo 2.
-- [ ] 1.2 Confirmar A-2b:
+> **2026-11-03, sobre `ca89dc8`** (decisión 88): verificado otra vez. Los recuentos y las rutas de hoy están en la tabla nueva de `proposal.md` («Estado de los hallazgos») y lo que cambia en cada decisión, en «Actualización del 2026-11-03» de `design.md`. En resumen: el retiro del estudio (decisión 63) quitó `survey_responses`, `empathy_ratings`, `AdminStudyImportService`, la pestaña Estudio y el detector de ⑧; Seguridad es operativa desde la decisión 33; el filtro de elegibilidad se escribe a mano en 7 sitios; las búsquedas de `users` del servicio son 11; los routers tienen 22 `commit()` y quedarán en 16. ⑨ se trabaja en paralelo, ⑪ va después, de ⑮ ya entró E-4 y ⑫ ya corre `tests/postgres` en el CI.
+
+- [x] 1.1 Recontar con el AST, archivo por archivo, las consultas, escrituras y `commit()` fuera de `repositories/` y `models/`, y los `commit()` de `repositories/`, con las mismas categorías de la decisión 1 del diseño. Compararlo con la tabla del diseño (hecha sobre `ef68825`) y confirmar que `docs/BACKEND_SERVICES.md:12-19` sigue diciendo la regla de ⑧. Si algo cambió por el grupo 7 de ⑧, por ⑨, por ⑮ o por el formato de ⑯ (C-5), corregir la tabla y los techos iniciales antes del grupo 2.
+- [x] 1.2 Confirmar A-2b:
   - las 14 llamadas de `research_user_id_filter` y las 2 lecturas de la lista (`metrics_service.py:409` … `:1617`, `:1099` y `:1211`), y la caché (`:284-307`);
   - `services/consent_eligibility.py:66-160` y sus importadores (`metrics_service.py:39`, `study_import_service.py:63`, `:518` y `:670`, `tests/test_research_eligibility.py:52`);
   - la diferencia de Seguridad (`:1099-1102` frente a `:1270` y `:1389-1394`);
   - las consultas de `users` (`admin/audit_logs_router.py:124` y `:132`, `admin/users_router.py:103`, y las 10 de `users_service.py`);
   - todas las menciones de `consent_eligibility` en `docs/` y `CLAUDE.md`, con `git grep`.
-- [ ] 1.3 Confirmar A-3 y A-4:
+- [x] 1.3 Confirmar A-3 y A-4:
   - `session_router.py:341-456`;
   - los 4 `commit()` de repositorios (`preference_repository.py:20` y `:27`, `password_reset_repository.py:17`, `user_repository.py:48`) y sus únicos llamadores (`preference_service.py:53` y `:56`, `auth_service.py:190`, `account_service.py:79`);
   - el atajo de `data_control_router.py:73-77` y `:113-117`;
   - los dobles que confirman o no tienen sesión (`test_bitacora_tras_eliminar_cuenta.py:84-91`, `test_correo_de_recuperacion.py:63-73`);
   - que ni las valoraciones ni las 5 rutas de control de datos tienen pruebas.
-- [ ] 1.4 Confirmar ARQ2-04b: `core/limites.py:62`, `:97-115` y `:145-176`; las llamadas de `auth_router.py` (`:75-85`, `:151`, `:171-177`, `:241` y `:257-284`) y de `session_router.py` (`:197` y `:240`); el gancho síncrono `antes_del_modelo` (`chat_service.py:1221` y `:1362-1363`); y `tests/conftest.py:35-50`.
-- [ ] 1.5 Confirmar la base:
+- [x] 1.4 Confirmar ARQ2-04b: `core/limites.py:62`, `:97-115` y `:145-176`; las llamadas de `auth_router.py` (`:75-85`, `:151`, `:171-177`, `:241` y `:257-284`) y de `session_router.py` (`:197` y `:240`); el gancho síncrono `antes_del_modelo` (`chat_service.py:1221` y `:1362-1363`); y `tests/conftest.py:35-50`.
+- [x] 1.5 Confirmar la base:
   - el grupo 7 de ⑧ está en `master` y ⑧ está archivado, así que existe `openspec/specs/datos-de-investigacion/`;
   - qué de ⑨, ⑪, ⑫, ⑮ y ⑯ ya entró, y si el CI tiene PostgreSQL (Q-3);
   - hay una base local desechable para `PRUEBAS_POSTGRES_URL` y una carpeta del equipo para los volcados.
 
   Si ⑪ o ⑮ llegaron antes, rehacer los techos y el alcance de los grupos 4 a 6 con el orquestador.
-- [ ] 1.6 **(PO)** Decidir si las exportaciones definitivas del estudio se descargan antes de desplegar este cambio. Recomendado: sí (diseño, Open Questions). Bloquea el merge, no la implementación.
+- [ ] 1.6 **(PO)** Decidir si las exportaciones definitivas del estudio se descargan antes de desplegar este cambio. Recomendado: sí (diseño, Open Questions). Bloquea el merge, no la implementación. Con producción congelada (decisión 88), se decide antes de la 1.1.0.
 
 ## 2. El trinquete de capas (A-2a)
 
@@ -37,7 +39,7 @@
   - `docs/TESTING_STRATEGY.md`: la prueba y los recuentos.
 
   El grupo va en un commit propio, para poder adelantarlo solo.
-- [ ] 2.4 **(PO)** Decidir si el grupo 2 se adelanta a la ventana B. Recomendado sí si hay hueco: solo son pruebas, y vigila cualquier arreglo que entre durante el estudio.
+- [x] 2.4 ~~**(PO)** Decidir si el grupo 2 se adelanta a la ventana B.~~ Ya no hay ventanas: la decisión 88 hace el cambio entero ahora.
 
 ## 3. El limitador detrás de un puerto (ARQ2-04b)
 
@@ -60,9 +62,9 @@
 
 ## 4. Las valoraciones pasan por un servicio (A-3)
 
-- [ ] 4.1 Escribir `backend/tests/test_valoracion_de_sesiones.py` con todos los escenarios del spec `valoracion-de-sesiones`. Entran por HTTP, con `dependency_overrides` de `get_db` (un doble que sirve conversaciones y valoraciones y registra la bitácora y los `commit()`) y de la identidad, para que valgan igual antes y después de cambiar la firma de las rutas. Fijan el comportamiento de hoy, así que tienen que pasar contra el router actual: si alguna falla, parar, porque el spec describe mal lo que hay. Escribir `frontend/e2e/valoracion-de-sesion.spec.ts` (valorar en el chat, recargar y cambiar desde el detalle) y pasarla contra el backend local.
+- [ ] 4.1 Escribir `backend/tests/test_valoracion_de_sesiones.py` con todos los escenarios del spec `valoracion-de-sesiones`. Entran por HTTP, con `dependency_overrides` de `get_db` (un doble que sirve conversaciones y valoraciones y registra la bitácora y los `commit()`) y de la identidad, para que valgan igual antes y después de cambiar la firma de las rutas. Fijan el comportamiento de hoy, así que tienen que pasar contra el router actual: si alguna falla, parar, porque el spec describe mal lo que hay. Escribir `frontend/e2e/valoracion-de-sesion.spec.ts` (valorar en el chat, recargar y cambiar desde el detalle). Las e2e las corre el orquestador al integrar (2026-11-03).
 - [ ] 4.2 Implementar:
-  - `repositories/session_rating_repository.py` y `services/session_rating_service.py`, siguiendo la decisión 7 del diseño, con `include_hidden=True`. Si ⑪ llegó antes, los dos métodos van en su `SessionService` en vez de un servicio nuevo;
+  - `repositories/session_rating_repository.py` y `services/session_rating_service.py`, siguiendo la decisión 7 del diseño, con `include_hidden=True`. ⑪ no ha entrado (2026-11-03), así que va un servicio nuevo;
   - el router, que solo traduce `SESSION_NOT_FOUND` y `ACCESS_DENIED` por igualdad, con los mismos textos;
   - en `test_capas.py`, `session_router.py` baja a 0 consultas, 0 escrituras y 0 `commit()`.
 - [ ] 4.3 Suites completas: pytest, ruff, vitest, tsc, ESLint con techo y build. E2E de chat, detalle de la conversación y la nueva de valoración. Mutaciones M10 a M14; restaurar y comprobar con `cmp`.
@@ -105,10 +107,10 @@
   - en `test_capas.py`, `test_ningun_router_construye_sql_ni_escribe_con_el_orm` pasa a estricta y cae con las 3 consultas de `users` de los routers.
 
   Anotar cuál cae y con qué mensaje.
-- [ ] 6.3 Crear `repositories/research_eligibility_repository.py` como dice la decisión 3 del diseño. Inyectarlo en `AdminMetricsService` y `AdminStudyImportService`, y cambiar las 16 llamadas. Borrar `services/consent_eligibility.py`, corregir sus importadores y quitar su techo de `test_capas.py`. En `test_research_eligibility.py` solo cambian la importación y la forma de llamar; el diff no puede tocar ninguna aserción. Volcar **después** y comparar con `cmp`.
-- [ ] 6.4 Pasar a `UserRepository` las 3 consultas de routers y las 10 de `users_service.py`, con la misma sentencia y los métodos de la decisión 6. En `test_capas.py`, `users_service.py` baja a 11 consultas y salen los techos de los routers. Volcar **después** y comparar con `cmp`.
-- [ ] 6.5 Suites completas, con y sin `PRUEBAS_POSTGRES_URL`, y las e2e del panel: Métricas, Usuarios, Bitácora e Importación.
-- [ ] 6.6 Mutaciones M22 a M28; las M9a y M9c de ⑧ contra su detector; y las de `test_research_eligibility.py` sobre el repositorio nuevo. Restaurar y comprobar con `cmp`. Citar en esta tarea los `sha256` de los volcados de antes y de después.
+- [ ] 6.3 Crear `repositories/research_eligibility_repository.py` como dice la decisión 3 del diseño. Inyectarlo en `AdminMetricsService`, cambiar sus 7 llamadas y que los dos guiones de la tesis lo construyan sobre su sesión (`AdminStudyImportService` ya no existe). Borrar `services/consent_eligibility.py`, corregir sus importadores y quitar su techo de `test_capas.py`. En `test_research_eligibility.py` solo cambian la importación y la forma de llamar; el diff no puede tocar ninguna aserción. Las 12 pruebas que sustituían `get_research_eligible_user_ids` por su nombre pasan a sustituir `ResearchEligibilityRepository.eligible_user_ids`, con los mismos dobles. Volcar **después** y comparar con `cmp`.
+- [ ] 6.4 Pasar a `UserRepository` las 3 consultas de routers y las 11 de `users_service.py`, con la misma sentencia y los métodos de la decisión 6 (con la adaptación de `design.md`, «Actualización del 2026-11-03»). En `test_capas.py`, `users_service.py` baja a 13 consultas y salen los techos de los routers. Volcar **después** y comparar con `cmp`.
+- [ ] 6.5 Suites completas, con y sin `PRUEBAS_POSTGRES_URL`. Las e2e del panel (Métricas, Usuarios y Bitácora; Importación ya no existe) las corre el orquestador.
+- [ ] 6.6 Mutaciones M22 a M28 y las de `test_research_eligibility.py` sobre el repositorio nuevo (las M9a y M9c de ⑧ ya no aplican: su detector se retiró con el estudio). Restaurar y comprobar con `cmp`. Citar en esta tarea los `sha256` de los volcados de antes y de después.
 - [ ] 6.7 En el mismo commit, la documentación:
   - `docs/BACKEND_SERVICES.md`: §1, los recuentos finales; §3, métricas e importación; §5, el repositorio nuevo y los métodos de `UserRepository`;
   - `docs/ADMIN_PANEL.md` y `docs/DB_SCHEMA.md`, donde citan `consent_eligibility`;
@@ -118,6 +120,8 @@
   `python scripts/verify_docs.py` no puede dar más avisos que antes del cambio.
 
 ## 7. Cierre
+
+> **2026-11-03** (decisión 88): producción queda congelada en la 1.0.0. Este cambio se commitea en su rama, el orquestador lo integra en `release/testing` y corre las e2e, y sale con la 1.1.0 después del piloto; hasta entonces no hay paso a `master` ni comprobación en producción (7.3 a 7.6).
 
 - [ ] 7.1 Suites completas en el checkout del cambio:
   - pytest sin y con `PRUEBAS_POSTGRES_URL` y `ruff check app tests scripts`;

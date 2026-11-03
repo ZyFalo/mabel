@@ -1,5 +1,19 @@
 ## Context
 
+### Actualización del 2026-11-03, sobre `ca89dc8` (decisión 88)
+
+El cambio se implementa ahora, con producción congelada en la 1.0.0. Lo que cambió en el código desde el 2026-09-27, y cómo se adapta cada decisión (el resto de la sección conserva la verificación del 27 como historia):
+
+- **El retiro del estudio** (decisión 63, 2026-10-18) quitó `survey_responses`, `empathy_ratings`, `AdminStudyImportService`, la pestaña Estudio, el SUS del Resumen y el detector de ⑧ (`test_datos_de_investigacion.py`). `alcances-del-admin` (decisión 35) quitó el check-in del panel: Bienestar es solo la Satisfacción, y no hay CSV de Bienestar. Las superficies de investigación que quedan son **Uso, Bienestar, Técnicas, las tres series del Resumen (la valoración media de 30 días, las sesiones por día y la latencia por día) y los CSV de Uso y Rendimiento**, sobre `sessions`, `messages` y `session_ratings`. El filtro se escribe a mano en 7 sitios, sin lecturas directas de la lista.
+- **Seguridad es operativa** desde `eventos-sueltos` (decisión 33, 2026-10-13): la tasa de infracciones, las palabras clave, los eventos por día y por tipo y su CSV cuentan todos los eventos. La «diferencia entre la tasa y su CSV» que se observó el 27 ya no existe, y la pregunta abierta al PO se cae. Seguridad pasa a las cifras que cuentan a todos (decisión 4, pieza de PostgreSQL).
+- **La regla de elegibilidad la usan también dos guiones de la tesis** (`scripts/checkins_de_la_tesis.py` y `scripts/cifras_de_seguridad_de_la_tesis.py`), y 12 pruebas la sustituyen con `monkeypatch` por su nombre en el módulo. Decisión 3: los guiones construyen el repositorio sobre su sesión, y las pruebas sustituyen el método `ResearchEligibilityRepository.eligible_user_ids` (sus dobles ya ignoran el argumento, así que sirven tal cual).
+- **Los recuentos** (el detector de la decisión 1): consultas fuera de las capas de datos en 11 archivos (31 en `metrics_service`, 24 en `users_service`, 7 en `history_service`, 5 en `account_service`, 4 en `config_service`, 4 en `session_router`, 2 en `audit_logs_router`, 2 en `consent_eligibility`, 2 en `notas_de_revision`, 1 en `audit_service` y 1 en el `users_router` del panel); escrituras en 5 (4 en `users_service`, 4 en `history_service`, 3 en `config_service`, 1 en `chat_service` y 1 en `session_router`); 22 `commit()` en routers y 4 en repositorios; 1 import HTTP en `core/`. Decisión 2: los routers bajan de 22 a **16** `commit()`, no a 15, porque la exportación de la bitácora confirma en cada lote desde E-4 (suelta la conexión mientras el navegador descarga, como R2-5).
+- **Las búsquedas de `users` en `users_service` son 11**: la del alta de revisión clínica (`create_clinical_reviewer`, 2026-10-17) busca el correo sin excluir a nadie. Decisión 6: `UserRepository` gana `get_by_ids`, `get_by_email_lower(email, excluding=None)` (una sola regla para las dos comprobaciones de correo ocupado, con la misma sentencia que hoy en cada caso), `find_ids_by_email_fragment`, `get_emails_by_ids` y `list_distinct_cohorts`; las búsquedas por un id usan el `get_by_id` que ya existe, que construye la misma sentencia. `list_users` ya lo reescribió E-4 (⑮), y se queda en el servicio con su techo: decisión 6 no lo movía.
+- **Los textos ya llevan tilde** («Sesión no encontrada», C-2): el spec de las valoraciones se corrige.
+- **El limitador**: `RECORDATORIO_DEL_SOS` se queda en `core/limites.py`, porque `chat_service.py` también lo usa para cerrar un turno sin respuesta, y un servicio no importa de `middleware/`. Es un texto, no HTTP. `limites_http.py` lo importa de ahí.
+- **⑪ no ha entrado**: las valoraciones van en un `SessionRatingService` nuevo (decisión 7), que ⑪ podrá absorber.
+- **La red de oro** (`backend/tests/postgres/oro/`, la foto de OpenAPI y las respuestas de referencia) la construye otro agente; hasta que llegue a `release/testing`, el antes y el después de cada grupo se comparan con la suite, el volcado de la decisión 5 y pruebas por HTTP que pasan antes y después.
+
 Todo lo de esta sección se comprobó el 2026-09-27 sobre `ef68825`, con las versiones de `requirements.lock` (FastAPI 0.141.1, Starlette 1.7.0, SQLAlchemy 2.1.1, pydantic 2.13.5) y pytest-asyncio 1.4.0 (del lock de desarrollo). `pytest --collect-only` recoge 2 295 pruebas. Los recuentos son del AST de `backend/app/`: cuentan llamadas, no texto. El `grep` de esta máquina es ugrep, así que las búsquedas de texto se hicieron con `git grep`.
 
 **La regla y cuánto se aparta el código de ella.** `docs/BACKEND_SERVICES.md` §1 (`:12-19`, reescrito por ⑧ en `6e89305`) dice: repositorio obligatorio para escribir y para toda lectura con una regla de privacidad; los agregados analíticos pueden vivir en el servicio. Fuera de `repositories/` y `models/` hay hoy:
@@ -251,8 +265,8 @@ En `repositories/` hay 4 `commit()`. `core/` y `middleware/` no construyen SQL, 
 | M27 | En el repositorio nuevo, `role != 'admin'` en vez de `role == 'student'` | `test_research_eligibility.py::TestEstructuraDeLaConsulta::test_exige_el_rol_estudiante_y_no_una_exclusion_de_administradores` (existente) |
 | M28 | Que `UserRepository.get_by_ids` ignore los ids | `test_staff_account_protection.py::…::test_un_id_inexistente_no_se_confunde_con_personal` o `::test_los_estudiantes_del_mismo_lote_si_se_aplican` (existentes) |
 
-**Se repiten sobre el código movido**:
-- las mutaciones M9a y M9c de ⑧ (el filtro fuera de `_sus_scores` y de la pestaña Estudio del CSV), contra su detector;
+**Se repiten sobre el código movido** (2026-11-03: las M9a y M9c de ⑧ ya no aplican, porque su detector y las superficies que vigilaba se retiraron el 2026-10-18; la M25 se comprueba también sin base, en el caso `resumen` de `test_superficies_de_investigacion.py`, que exige que las cifras del Resumen sin serie diaria no lleven el filtro):
+- ~~las mutaciones M9a y M9c de ⑧ (el filtro fuera de `_sus_scores` y de la pestaña Estudio del CSV), contra su detector~~;
 - M14 y M15 de ① (el cableado de `_scope_allows_retention`);
 - las de R-4 que tocan el código movido: anotar al volver del servicio en el inicio de sesión, no olvidar al acertar, la clave sin normalizar y el mensaje sin el SOS.
 
@@ -283,4 +297,6 @@ Ninguna escritura en producción la hace el agente, y este cambio no necesita SQ
 Ninguna bloquea la implementación. Una bloquea el merge:
 - **¿Se descargan las exportaciones definitivas del estudio antes de desplegar este cambio?** Recomendado: sí (Migration Plan). Si no, los números de la tesis salen del código nuevo, con el volcado antes/después como garantía.
 
-Para el PO, sin bloquear: la tasa de Seguridad cuenta los eventos anónimos (cuentas borradas o eventos del sistema) y el CSV de Seguridad no. Este cambio conserva las dos formas. Si la tesis va a calcular la tasa desde el CSV, conviene decidir antes cuál vale.
+~~Para el PO, sin bloquear: la tasa de Seguridad cuenta los eventos anónimos (cuentas borradas o eventos del sistema) y el CSV de Seguridad no.~~ Resuelta el 2026-10-13 por `eventos-sueltos` (decisión 33): la tasa y el CSV cuentan todos los eventos, y las cifras de la tesis salen de `scripts/cifras_de_seguridad_de_la_tesis.py`.
+
+Con producción congelada (decisión 88), la pregunta que bloqueaba el merge se aplaza a la salida de la 1.1.0, después del piloto.
