@@ -36,8 +36,8 @@ from sqlalchemy.dialects import postgresql
 from app.core.config import settings
 from app.core.database import get_db
 from app.middleware.auth import require_admin
+from app.repositories.research_eligibility_repository import ResearchEligibilityRepository
 from app.routers.admin import metrics_router
-from app.services.admin import metrics_service
 from app.services.admin.metrics_service import AdminMetricsService
 from tests.support import FakeAsyncSession, make_user
 from tests.test_eventos_sin_llaves import _ResultadoVacio
@@ -89,7 +89,7 @@ async def _todo_lo_que_pregunta_el_panel(monkeypatch) -> list[str]:
     async def conjunto(db):
         return [uuid.uuid4()]
 
-    monkeypatch.setattr(metrics_service, "get_research_eligible_user_ids", conjunto)
+    monkeypatch.setattr(ResearchEligibilityRepository, "eligible_user_ids", conjunto)
     db = _SesionQueGuardaTodo()
     servicio = AdminMetricsService(db)
     await servicio.dashboard_kpis()
@@ -117,7 +117,7 @@ class TestNingunaConsultaLeeElCheckin:
         async def conjunto(db):
             return [uuid.uuid4()]
 
-        monkeypatch.setattr(metrics_service, "get_research_eligible_user_ids", conjunto)
+        monkeypatch.setattr(ResearchEligibilityRepository, "eligible_user_ids", conjunto)
         db = _SesionQueGuardaTodo()
         servicio = AdminMetricsService(db)
         await servicio.dashboard_kpis(cohort="una-persona")
@@ -159,7 +159,7 @@ class TestLoQueQueda:
         async def conjunto(db):
             return []
 
-        monkeypatch.setattr(metrics_service, "get_research_eligible_user_ids", conjunto)
+        monkeypatch.setattr(ResearchEligibilityRepository, "eligible_user_ids", conjunto)
         respuesta = await AdminMetricsService(_SesionQueGuardaTodo()).metrics_wellbeing(None, None)
 
         assert set(respuesta) == {"session_rating_summary"}
@@ -168,7 +168,7 @@ class TestLoQueQueda:
         async def conjunto(db):
             return []
 
-        monkeypatch.setattr(metrics_service, "get_research_eligible_user_ids", conjunto)
+        monkeypatch.setattr(ResearchEligibilityRepository, "eligible_user_ids", conjunto)
         respuesta = await AdminMetricsService(_SesionQueGuardaTodo()).dashboard_kpis()
 
         assert "mood_distribution_30d" not in respuesta

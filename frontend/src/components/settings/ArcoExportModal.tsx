@@ -1,6 +1,10 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { X, Download } from 'lucide-react'
-import apiClient from '../../api/client'
+import {
+  exportarMisDatos,
+  exportarMisDatosEnCsv,
+  type DatosExportados,
+} from '../../api/controlDeDatos'
 import { useToastStore } from '../../stores/toastStore'
 import { useDialogoModal } from '../../hooks/useDialogoModal'
 import Scrollable from '../ui/Scrollable'
@@ -11,13 +15,6 @@ import { nombreDelAlcance } from '../../constants/alcanceDelConsentimiento'
 interface ArcoExportModalProps {
   open: boolean
   onClose: () => void
-}
-
-interface ExportData {
-  account: Record<string, unknown>
-  consent: Record<string, unknown> | null
-  preferences: Record<string, unknown> | null
-  usage_stats: { total_sessions: number; total_messages: number; total_reports: number }
 }
 
 /**
@@ -143,15 +140,14 @@ export default function ArcoExportModal({ open, onClose }: ArcoExportModalProps)
   useDialogoModal(open, panelRef, onClose)
 
   const addToast = useToastStore((s) => s.addToast)
-  const [data, setData] = useState<ExportData | null>(null)
+  const [data, setData] = useState<DatosExportados | null>(null)
   const [loading, setLoading] = useState(false)
 
   useEffect(() => {
     if (!open) return
     setLoading(true)
-    apiClient
-      .get('/users/me/export', { params: { format: 'json' } })
-      .then((res) => setData(res.data))
+    exportarMisDatos()
+      .then(setData)
       .catch(() => addToast({ type: 'error', message: 'Error al cargar datos' }))
       .finally(() => setLoading(false))
   }, [open, addToast])
@@ -171,11 +167,8 @@ export default function ArcoExportModal({ open, onClose }: ArcoExportModalProps)
 
   async function downloadCsv() {
     try {
-      const res = await apiClient.get('/users/me/export', {
-        params: { format: 'csv' },
-        responseType: 'blob',
-      })
-      const blob = new Blob([res.data], { type: 'text/csv' })
+      const csv = await exportarMisDatosEnCsv()
+      const blob = new Blob([csv], { type: 'text/csv' })
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
       a.href = url

@@ -35,12 +35,7 @@ export default function PrimaryButton({
         alignItems: 'center',
         gap: 8,
         padding: '10px 18px',
-        background:
-          disabled
-            ? 'var(--ink-200)'
-            : hover
-              ? 'var(--mabel-700)'
-              : 'var(--mabel-600)',
+        background: disabled ? 'var(--ink-200)' : hover ? 'var(--mabel-700)' : 'var(--mabel-600)',
         color: '#fff',
         border: 'none',
         borderRadius: 10,

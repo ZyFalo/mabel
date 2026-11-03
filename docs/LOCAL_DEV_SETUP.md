@@ -126,6 +126,7 @@ uv pip compile requirements-dev.txt --constraint requirements.lock --universal -
 - `--generate-hashes`: los hashes de todas las ruedas publicadas de cada versión, no solo de las de esta máquina; por eso instala igual en el Linux del CI y de Railway.
 - `--no-strip-extras`: el bloqueo conserva `uvicorn[standard]` o `sqlalchemy[asyncio]` tal cual. Sin esto, uv los reduce a `uvicorn` y la prueba no podría ver un extra pedido sin regenerar el bloqueo, que pip dejaría sin instalar.
 - `--constraint requirements.lock`: el bloqueo de desarrollo fija lo compartido igual que el de producción, hashes incluidos. `tests/test_dependencias_fijadas.py` falla si no, y también si un bloqueo no corresponde a lo que pide su `requirements*.txt` en cualquiera de los dos sentidos.
+- **Qué va en cada archivo**: lo que corre en producción, en `requirements.txt` (de ahí sale el bloqueo que instala la imagen); `pytest`, `pytest-asyncio`, `packaging` y `ruff`, que solo hacen falta para desarrollar y en el CI, en `requirements-dev.txt`. `ruff` viajó dentro de la imagen hasta el 2026-11-03; `tests/test_dependencias_fijadas.py` falla si alguna herramienta de desarrollo vuelve a `requirements.txt` o a `requirements.lock`.
 - `uv` conserva las versiones del bloqueo que ya existe y solo cambia lo que el rango nuevo obliga a cambiar. Para subir un paquete concreto se añade `--upgrade-package <paquete>` al primer comando; `--upgrade` lo sube todo.
 
 Después: `pip install --require-hashes -r requirements-dev.lock`, la suite de backend y las e2e (`docs/TESTING_STRATEGY.md` §4.4), porque las pruebas de backend no abren una base de datos real. Los bloqueos regenerados van en el mismo commit que el cambio de `requirements*.txt`.
@@ -210,13 +211,21 @@ Para probarlo con datos no hace falta sembrar nada a mano: `backend/tests/postgr
 ## 8. Comandos de mantenimiento
 
 ```bash
-# Backend lint + format
-cd backend && ruff check app tests scripts          # como el CI; alembic/ queda fuera hasta C-5
-cd backend && ruff format <archivos que tocaste>     # nunca sobre carpetas: ~50 archivos siguen sin formato (C-5)
+# Backend lint + formato (el CI exige los dos desde 2026-11-03)
+cd backend && ruff check app tests scripts           # como el CI; alembic/ queda fuera: sus migraciones arrastran 39 avisos
+cd backend && ruff format --check app tests scripts  # como el CI; para formatear, `ruff format app tests scripts`
 
-# Frontend lint + format
-cd frontend && npx eslint . --max-warnings=20              # techo de 20 avisos, como el CI
-cd frontend && npx prettier --check <archivos que tocaste>  # nunca sobre todo: 24 archivos siguen sin formato y el CI no lo corre (C-5)
+# Frontend lint + formato (el CI exige los dos desde 2026-11-03)
+cd frontend && npx eslint . --max-warnings=17        # techo de 17 avisos, como el CI
+cd frontend && npx prettier --check src e2e vite scripts eslint.config.js vite.config.js vitest.config.ts playwright.config.ts svgo.config.mjs   # como el CI; para formatear, `--write` en lugar de `--check`
+
+# El contrato de la API: tras cambiar una ruta o un modelo de respuesta, se vuelve a exportar
+# y se revisa su diff en el commit (backend/tests/test_contrato_publicado.py falla si no)
+cd backend && python -m scripts.exportar_openapi              # escribe frontend/src/api/generado/openapi.json
+cd backend && python -m scripts.exportar_openapi --comprobar  # sale con 1 si está desfasado
+# … y los tipos del cliente que salen de él (solo tipos; el CI corre `api:comprobar`)
+cd frontend && npm run api:tipos       # escribe src/api/generado/esquema.d.ts
+cd frontend && npm run api:comprobar   # falla si esquema.d.ts no corresponde al contrato
 
 # TypeScript check (sin build)
 cd frontend && npx tsc --noEmit

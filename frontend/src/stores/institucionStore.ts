@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import apiClient from '../api/client'
+import { leerInstitucion } from '../api/institucion'
 import { INSTITUCION } from '../constants/institucion'
 
 /**
@@ -42,8 +42,8 @@ export const useInstitucionStore = create<InstitucionState>((set, get) => ({
     if (get().estado !== 'sin_cargar') return
     set({ estado: 'cargando' })
     try {
-      const res = await apiClient.get<{ email_domains?: unknown }>('/system-config/institution')
-      const dominios = dominiosDeLaRespuesta(res.data?.email_domains)
+      const institucion = await leerInstitucion()
+      const dominios = dominiosDeLaRespuesta(institucion?.email_domains)
       set(dominios ? { dominiosDeCorreo: dominios, estado: 'lista' } : { estado: 'sin_cargar' })
     } catch {
       set({ estado: 'sin_cargar' })

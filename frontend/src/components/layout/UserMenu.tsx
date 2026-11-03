@@ -1,16 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import {
-  Database,
-  LogOut,
-  Settings as SettingsIcon,
-  Shield,
-  User,
-  Volume2,
-} from 'lucide-react'
+import { Database, LogOut, Settings as SettingsIcon, Shield, User, Volume2 } from 'lucide-react'
 import { useAuthStore } from '../../stores/authStore'
 import ConfirmModal from '../ui/ConfirmModal'
-import type { TabId } from '../../pages/Settings'
+import type { TabId } from '../../types/studentOutlet'
 
 interface UserMenuProps {
   open: boolean
@@ -174,92 +167,125 @@ export default function UserMenu({ open, onClose, anchorRef, onOpenSettings }: U
   return (
     <>
       {open && (
-    <div
-      ref={menuRef}
-      role="menu"
-      aria-label="Menú de usuario"
-      className="absolute left-3 scale-in z-40"
-      style={{
-        bottom: 'calc(100% - 4px)',
-        // Ancho propio, no el del contenedor.
-        //
-        // Antes era `left-3 right-3`, o sea que el menú se estiraba a lo
-        // que midiera la barra lateral menos 24 px. Expandida (268) daba
-        // 244 y se veía bien; COLAPSADA (60) daba 36, y el menú aparecía
-        // como una columna de iniciales sueltas —«C», «P», «P»— con el
-        // texto partido. Un menú emergente se dimensiona por su contenido
-        // y desborda a su anclaje; para eso el `<aside>` ya evita
-        // `overflow: hidden`, como avisa su propio comentario.
-        //
-        // `max-content` con mínimo de 244 mantiene el ancho de siempre
-        // cuando la barra está abierta, y el tope evita que «Mis datos
-        // (ARCO)» lo estire más de la cuenta en pantallas estrechas.
-        width: 'max-content',
-        minWidth: 244,
-        maxWidth: 'min(320px, calc(100vw - 24px))',
-        background: '#fff',
-        borderRadius: 12,
-        border: '1px solid var(--ink-200)',
-        boxShadow: 'var(--shadow-lg)',
-        padding: 6,
-        fontFamily: 'var(--font-sans)',
-        overflow: 'hidden',
-      }}
-    >
-      {/* Header card */}
-      <div
-        style={{
-          padding: '8px 12px 10px',
-          borderBottom: '1px solid var(--ink-100)',
-          marginBottom: 4,
-        }}
-      >
         <div
+          ref={menuRef}
+          role="menu"
+          aria-label="Menú de usuario"
+          className="absolute left-3 scale-in z-40"
           style={{
-            fontSize: 12.5,
-            fontWeight: 600,
-            color: 'var(--ink-900)',
-            whiteSpace: 'nowrap',
+            bottom: 'calc(100% - 4px)',
+            // Ancho propio, no el del contenedor.
+            //
+            // Antes era `left-3 right-3`, o sea que el menú se estiraba a lo
+            // que midiera la barra lateral menos 24 px. Expandida (268) daba
+            // 244 y se veía bien; COLAPSADA (60) daba 36, y el menú aparecía
+            // como una columna de iniciales sueltas —«C», «P», «P»— con el
+            // texto partido. Un menú emergente se dimensiona por su contenido
+            // y desborda a su anclaje; para eso el `<aside>` ya evita
+            // `overflow: hidden`, como avisa su propio comentario.
+            //
+            // `max-content` con mínimo de 244 mantiene el ancho de siempre
+            // cuando la barra está abierta, y el tope evita que «Mis datos
+            // (ARCO)» lo estire más de la cuenta en pantallas estrechas.
+            width: 'max-content',
+            minWidth: 244,
+            maxWidth: 'min(320px, calc(100vw - 24px))',
+            background: '#fff',
+            borderRadius: 12,
+            border: '1px solid var(--ink-200)',
+            boxShadow: 'var(--shadow-lg)',
+            padding: 6,
+            fontFamily: 'var(--font-sans)',
             overflow: 'hidden',
-            textOverflow: 'ellipsis',
           }}
         >
-          {user?.display_name || 'Usuario'}
-        </div>
-        <div
-          style={{
-            fontSize: 11,
-            color: 'var(--ink-500)',
-            whiteSpace: 'nowrap',
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-          }}
-        >
-          {user?.email}
-        </div>
-      </div>
-
-      {ENTRIES.map((entry) => {
-        if (entry.kind === 'divider') {
-          return (
+          {/* Header card */}
+          <div
+            style={{
+              padding: '8px 12px 10px',
+              borderBottom: '1px solid var(--ink-100)',
+              marginBottom: 4,
+            }}
+          >
             <div
-              key={entry.id}
               style={{
-                height: 1,
-                background: 'var(--ink-100)',
-                margin: '4px 8px',
+                fontSize: 12.5,
+                fontWeight: 600,
+                color: 'var(--ink-900)',
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
               }}
-            />
-          )
-        }
-        const Icon = entry.icon
-        return (
+            >
+              {user?.display_name || 'Usuario'}
+            </div>
+            <div
+              style={{
+                fontSize: 11,
+                color: 'var(--ink-500)',
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+              }}
+            >
+              {user?.email}
+            </div>
+          </div>
+
+          {ENTRIES.map((entry) => {
+            if (entry.kind === 'divider') {
+              return (
+                <div
+                  key={entry.id}
+                  style={{
+                    height: 1,
+                    background: 'var(--ink-100)',
+                    margin: '4px 8px',
+                  }}
+                />
+              )
+            }
+            const Icon = entry.icon
+            return (
+              <button
+                key={entry.id}
+                type="button"
+                role="menuitem"
+                onClick={() => !entry.disabled && handleSelectSettings(entry.settingsTab)}
+                disabled={entry.disabled}
+                style={{
+                  width: '100%',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 10,
+                  padding: '8px 12px',
+                  borderRadius: 8,
+                  background: 'transparent',
+                  border: 'none',
+                  cursor: entry.disabled ? 'not-allowed' : 'pointer',
+                  fontSize: 13,
+                  color: entry.disabled ? 'var(--ink-400)' : 'var(--ink-800)',
+                  fontFamily: 'var(--font-sans)',
+                  textAlign: 'left',
+                  fontWeight: 500,
+                  transition: 'background var(--dur-fast) var(--ease-out)',
+                }}
+                onMouseEnter={(e) => {
+                  if (!entry.disabled) e.currentTarget.style.background = 'var(--ink-100)'
+                }}
+                onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
+              >
+                <Icon size={16} style={{ color: 'var(--ink-500)' }} />
+                <span style={{ flex: 1 }}>{entry.label}</span>
+              </button>
+            )
+          })}
+
+          {/* Logout — red */}
           <button
-            key={entry.id}
             type="button"
             role="menuitem"
-            onClick={() => !entry.disabled && handleSelectSettings(entry.settingsTab)}
-            disabled={entry.disabled}
+            onClick={handleLogout}
             style={{
               width: '100%',
               display: 'flex',
@@ -269,54 +295,21 @@ export default function UserMenu({ open, onClose, anchorRef, onOpenSettings }: U
               borderRadius: 8,
               background: 'transparent',
               border: 'none',
-              cursor: entry.disabled ? 'not-allowed' : 'pointer',
+              cursor: 'pointer',
               fontSize: 13,
-              color: entry.disabled ? 'var(--ink-400)' : 'var(--ink-800)',
+              color: 'var(--mabel-700)',
               fontFamily: 'var(--font-sans)',
               textAlign: 'left',
               fontWeight: 500,
               transition: 'background var(--dur-fast) var(--ease-out)',
             }}
-            onMouseEnter={(e) => {
-              if (!entry.disabled) e.currentTarget.style.background = 'var(--ink-100)'
-            }}
+            onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--mabel-50)')}
             onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
           >
-            <Icon size={16} style={{ color: 'var(--ink-500)' }} />
-            <span style={{ flex: 1 }}>{entry.label}</span>
+            <LogOut size={16} />
+            <span>Cerrar sesión</span>
           </button>
-        )
-      })}
-
-      {/* Logout — red */}
-      <button
-        type="button"
-        role="menuitem"
-        onClick={handleLogout}
-        style={{
-          width: '100%',
-          display: 'flex',
-          alignItems: 'center',
-          gap: 10,
-          padding: '8px 12px',
-          borderRadius: 8,
-          background: 'transparent',
-          border: 'none',
-          cursor: 'pointer',
-          fontSize: 13,
-          color: 'var(--mabel-700)',
-          fontFamily: 'var(--font-sans)',
-          textAlign: 'left',
-          fontWeight: 500,
-          transition: 'background var(--dur-fast) var(--ease-out)',
-        }}
-        onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--mabel-50)')}
-        onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
-      >
-        <LogOut size={16} />
-        <span>Cerrar sesión</span>
-      </button>
-    </div>
+        </div>
       )}
 
       <ConfirmModal

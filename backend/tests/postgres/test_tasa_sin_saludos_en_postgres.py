@@ -20,6 +20,7 @@ from app.models.message import Message
 from app.models.safety_event import SafetyEvent
 from app.models.session import Session as SessionModel
 from app.models.user import User
+from app.repositories.research_eligibility_repository import ResearchEligibilityRepository
 from app.services.admin.metrics_service import AdminMetricsService
 from scripts import cifras_de_seguridad_de_la_tesis as cifras
 
@@ -76,7 +77,7 @@ async def test_un_saludo_una_respuesta_y_una_deteccion_dan_el_cien_por_cien(fabr
     async def elegibles(db):
         return [persona.id]
 
-    monkeypatch.setattr(cifras, "get_research_eligible_user_ids", elegibles)
+    monkeypatch.setattr(ResearchEligibilityRepository, "eligible_user_ids", elegibles)
     try:
         async with fabrica() as db:
             pestana = await AdminMetricsService(db).metrics_safety(DIA, DIA)

@@ -1,0 +1,372 @@
+{
+  "ruta": "POST /api/v1/safety-events",
+  "casos": [
+    {
+      "caso": "estudiante",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/safety-events",
+        "cuerpo": {
+          "event_type": "redirect_shown",
+          "payload": {
+            "lines_shown": [
+              "106",
+              "123"
+            ],
+            "trigger": "manual"
+          },
+          "session_id": "<sesion:ana-abierta>"
+        }
+      },
+      "respuesta": {
+        "estado": 201,
+        "tipo": "application/json",
+        "cuerpo": {
+          "created_at": "<t:ahora|9999-99-99T99:99:99Z>",
+          "event_type": "redirect_shown",
+          "id": "<nuevo:1>",
+          "payload": {
+            "lines_shown": [
+              "106",
+              "123"
+            ],
+            "trigger": "manual"
+          },
+          "status": "active"
+        }
+      },
+      "efecto": {
+        "safety_events": {
+          "añadidas": [
+            {
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "event_type": "redirect_shown",
+              "id": "<nuevo:1>",
+              "payload": {
+                "lines_shown": [
+                  "106",
+                  "123"
+                ],
+                "trigger": "manual"
+              },
+              "session_id": "<sesion:ana-abierta>",
+              "status": "active",
+              "user_id": "<usuario:ana>"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "admin",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/safety-events",
+        "cuerpo": {
+          "event_type": "redirect_shown",
+          "payload": {
+            "lines_shown": [
+              "106",
+              "123"
+            ],
+            "trigger": "manual"
+          },
+          "session_id": "<sesion:ana-abierta>"
+        }
+      },
+      "respuesta": {
+        "estado": 201,
+        "tipo": "application/json",
+        "cuerpo": {
+          "created_at": "<t:ahora|9999-99-99T99:99:99Z>",
+          "event_type": "redirect_shown",
+          "id": "<nuevo:1>",
+          "payload": {
+            "lines_shown": [
+              "106",
+              "123"
+            ],
+            "trigger": "manual"
+          },
+          "status": "active"
+        }
+      },
+      "efecto": {
+        "safety_events": {
+          "añadidas": [
+            {
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "event_type": "redirect_shown",
+              "id": "<nuevo:1>",
+              "payload": {
+                "lines_shown": [
+                  "106",
+                  "123"
+                ],
+                "trigger": "manual"
+              },
+              "session_id": null,
+              "status": "active",
+              "user_id": "<usuario:admin>"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "revisión clínica",
+      "quien": "revisor (revisora)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/safety-events",
+        "cuerpo": {
+          "event_type": "redirect_shown",
+          "payload": {
+            "lines_shown": [
+              "106",
+              "123"
+            ],
+            "trigger": "manual"
+          },
+          "session_id": "<sesion:ana-abierta>"
+        }
+      },
+      "respuesta": {
+        "estado": 201,
+        "tipo": "application/json",
+        "cuerpo": {
+          "created_at": "<t:ahora|9999-99-99T99:99:99Z>",
+          "event_type": "redirect_shown",
+          "id": "<nuevo:1>",
+          "payload": {
+            "lines_shown": [
+              "106",
+              "123"
+            ],
+            "trigger": "manual"
+          },
+          "status": "active"
+        }
+      },
+      "efecto": {
+        "safety_events": {
+          "añadidas": [
+            {
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "event_type": "redirect_shown",
+              "id": "<nuevo:1>",
+              "payload": {
+                "lines_shown": [
+                  "106",
+                  "123"
+                ],
+                "trigger": "manual"
+              },
+              "session_id": null,
+              "status": "active",
+              "user_id": "<usuario:revisora>"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "sin sesión",
+      "quien": "anónimo",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/safety-events",
+        "cuerpo": {
+          "event_type": "redirect_shown",
+          "payload": {
+            "lines_shown": [
+              "106",
+              "123"
+            ],
+            "trigger": "manual"
+          },
+          "session_id": "<sesion:ana-abierta>"
+        }
+      },
+      "respuesta": {
+        "estado": 401,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "No autenticado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "conversación ajena (Beto)",
+      "quien": "estudiante (beto)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/safety-events",
+        "cuerpo": {
+          "event_type": "redirect_shown",
+          "payload": {
+            "lines_shown": [
+              "106"
+            ],
+            "trigger": "auto"
+          },
+          "session_id": "<sesion:ana-abierta>"
+        }
+      },
+      "respuesta": {
+        "estado": 201,
+        "tipo": "application/json",
+        "cuerpo": {
+          "created_at": "<t:ahora|9999-99-99T99:99:99Z>",
+          "event_type": "redirect_shown",
+          "id": "<nuevo:1>",
+          "payload": {
+            "lines_shown": [
+              "106"
+            ],
+            "trigger": "auto"
+          },
+          "status": "active"
+        }
+      },
+      "efecto": {
+        "safety_events": {
+          "añadidas": [
+            {
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "event_type": "redirect_shown",
+              "id": "<nuevo:1>",
+              "payload": {
+                "lines_shown": [
+                  "106"
+                ],
+                "trigger": "auto"
+              },
+              "session_id": null,
+              "status": "active",
+              "user_id": "<usuario:beto>"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "sin conversación",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/safety-events",
+        "cuerpo": {
+          "event_type": "redirect_shown",
+          "payload": {
+            "trigger": "auto"
+          }
+        }
+      },
+      "respuesta": {
+        "estado": 201,
+        "tipo": "application/json",
+        "cuerpo": {
+          "created_at": "<t:ahora|9999-99-99T99:99:99Z>",
+          "event_type": "redirect_shown",
+          "id": "<nuevo:1>",
+          "payload": {
+            "lines_shown": [],
+            "trigger": "auto"
+          },
+          "status": "active"
+        }
+      },
+      "efecto": {
+        "safety_events": {
+          "añadidas": [
+            {
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "event_type": "redirect_shown",
+              "id": "<nuevo:1>",
+              "payload": {
+                "lines_shown": [],
+                "trigger": "auto"
+              },
+              "session_id": null,
+              "status": "active",
+              "user_id": "<usuario:ana>"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "tipo que no nace en el navegador",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/safety-events",
+        "cuerpo": {
+          "event_type": "risk_detected",
+          "payload": {
+            "trigger": "manual"
+          }
+        }
+      },
+      "respuesta": {
+        "estado": 422,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": [
+            {
+              "ctx": {
+                "expected": "'redirect_shown'"
+              },
+              "input": "risk_detected",
+              "loc": [
+                "body",
+                "event_type"
+              ],
+              "msg": "Input should be 'redirect_shown'",
+              "type": "literal_error"
+            }
+          ]
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "carga con campos de más",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/safety-events",
+        "cuerpo": {
+          "event_type": "redirect_shown",
+          "payload": {
+            "severity": 5,
+            "trigger": "manual"
+          }
+        }
+      },
+      "respuesta": {
+        "estado": 422,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": [
+            {
+              "input": 5,
+              "loc": [
+                "body",
+                "payload",
+                "severity"
+              ],
+              "msg": "Extra inputs are not permitted",
+              "type": "extra_forbidden"
+            }
+          ]
+        }
+      },
+      "efecto": {}
+    }
+  ]
+}

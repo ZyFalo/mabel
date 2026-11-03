@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import type { Rol } from '../api/tipos'
 import {
   borrarBorradorAjeno,
   purgarCachesDeLaApi,
@@ -6,10 +7,11 @@ import {
 } from '../utils/sesionEnElDispositivo'
 
 /**
- * Los roles del sistema. Esta unión y el CHECK `chk_users_role` de la
- * tabla `users` (backend, migración 014) son EL MISMO contrato escrito
- * dos veces: el backend decide qué roles existen, este archivo decide
- * cuáles reconoce el navegador.
+ * Los roles del sistema. Desde el 2026-11-03 la unión sale del contrato de la
+ * API (`api/tipos.ts`), que el servidor declara con el CHECK `chk_users_role`
+ * de la tabla `users` (backend, migración 014): ya no se escribe dos veces. El
+ * backend decide qué roles existen; este archivo, cuáles reconoce el
+ * navegador, y `ROLES_RECONOCIDOS` obliga a nombrarlos todos.
  *
  * Si alguien añade un rol en el backend y no lo añade aquí, el usuario
  * con ese rol NO ve un error: `isValidUser()` da su sesión por corrupta,
@@ -23,9 +25,17 @@ import {
  * orientadores). Ve el módulo de crisis y la ficha del estudiante, nada
  * más: no es un administrador con menos botones, es otro oficio.
  */
-export type UserRole = 'student' | 'admin' | 'clinical_reviewer'
+export type UserRole = Rol
 
-const VALID_ROLES: readonly UserRole[] = ['student', 'admin', 'clinical_reviewer']
+// Un rol nuevo en el contrato que no esté aquí rompe `tsc` (`satisfies`): sin eso,
+// quien lo tuviera quedaría expulsado al landing en cada recarga (`isValidUser`).
+const ROLES_RECONOCIDOS = {
+  student: true,
+  admin: true,
+  clinical_reviewer: true,
+} satisfies Record<UserRole, true>
+
+const VALID_ROLES = Object.keys(ROLES_RECONOCIDOS) as readonly UserRole[]
 
 export interface User {
   id: string

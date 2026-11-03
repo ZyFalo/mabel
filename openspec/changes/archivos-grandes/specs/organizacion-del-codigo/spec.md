@@ -7,6 +7,7 @@ El código de la aplicación SHALL respetar un trinquete de tamaño, medido en l
 - Un archivo que no esté en la tabla NO SHALL pasar de 600 líneas.
 - La entrada de un archivo que ya no exista, o que haya bajado de 600 líneas, SHALL retirarse de la tabla.
 - Subir un techo SHALL hacerse en el mismo commit que hace crecer el archivo, con su motivo.
+- Mientras `contratos-en-las-fronteras` (⑨) no termine, la tabla del cliente SHALL dejar fuera `frontend/src/stores/` y `frontend/src/api/`, que ese cambio reescribe.
 
 #### Scenario: Un archivo supera su techo
 - **GIVEN** un archivo de la tabla con un techo de N líneas
@@ -29,7 +30,7 @@ El código de la aplicación SHALL respetar un trinquete de tamaño, medido en l
 #### Scenario: Cada techo dice por qué
 - **WHEN** una entrada de la tabla llega sin motivo
 - **THEN** la prueba falla
-- **Verificado por**: `backend/tests/test_tamano_de_los_archivos.py::test_cada_techo_dice_por_que` y `frontend/src/test/tamano-de-los-archivos.test.ts`, caso «cada techo dice por qué»
+- **Verificado por**: `backend/tests/test_tamano_de_los_archivos.py::test_cada_techo_dice_por_que` y `frontend/src/test/tamano-de-los-archivos.test.ts`, caso «cada techo dice por qué y no está por encima de lo que el archivo mide»
 
 #### Scenario: Guarda invertida
 - **WHEN** se añade una línea a un archivo con techo, se crea un archivo de 601 líneas sin entrada o se deja la entrada de un archivo que bajó del umbral
@@ -60,3 +61,28 @@ Todo archivo `.tsx` bajo `frontend/src/pages/`, sin contar `__pruebas__`, SHALL 
 - **WHEN** un componente vuelve a importar un tipo de `pages/`, o queda en `pages/` un `.tsx` que no es ruta
 - **THEN** falla el caso correspondiente nombrando el archivo
 - **Verificado por**: mutaciones M4 y M5 del diseño. Antes de mover `Settings`, la prueba ya falla con `pages/Settings.tsx` y sus cuatro importadores (tarea 3.1).
+
+### Requirement: El servidor declara una sola vez qué cuentas son de personal
+Las cuentas de personal (`admin` y `clinical_reviewer`) SHALL declararse una sola vez en el servidor, como `RolDelPersonal` y `ROLES_DEL_PERSONAL` en `app/schemas/vocabularios.py`, junto a `Rol`.
+- El middleware (`require_admin_or_reviewer` y la puerta del consentimiento), las acciones del servicio de usuarios y `scripts/token_de_prueba.py` SHALL importarlo, sin escribir su propia lista.
+- El cliente lo repite en `STAFF_ROLES` (`frontend/src/constants/roles.ts`), y su prueba SHALL leerlo de su sitio en el servidor.
+
+#### Scenario: Ninguna copia de la lista
+- **WHEN** se recorre el código de `backend/app` y de `backend/scripts`
+- **THEN** ninguna tupla, lista, conjunto o llamada, ninguna unión de conjuntos (`{"admin"} | {"clinical_reviewer"}`) y ningún `or`/`and` que los compare uno por uno (`role == "admin" or role == "clinical_reviewer"`) escribe a la vez `"admin"` y `"clinical_reviewer"` fuera de `vocabularios.py`; los CHECK de los modelos, que son la copia de la base, quedan fuera
+- **Verificado por**: `backend/tests/test_vocabulario_de_roles.py::test_nadie_escribe_su_propia_lista_de_personal`
+
+#### Scenario: La guarda de las rutas compartidas admite a todo el personal y a nadie más
+- **WHEN** se le añade un rol a `require_admin_or_reviewer` (uno de `Rol` o uno que aún no existe), o se le quita uno, o `RolDelPersonal` gana un rol sin que se decida su acceso a la cola de crisis
+- **THEN** falla la prueba, que mira los roles que la guarda lleva dentro y a quién deja pasar cuando se la llama, no dos constantes
+- **Verificado por**: `backend/tests/test_vocabulario_de_roles.py::test_las_rutas_compartidas_nombran_a_todo_el_personal` (revisión de código, 2026-11-03); mutaciones H2a-H2d
+
+#### Scenario: El cliente y el servidor dicen lo mismo
+- **WHEN** corre la prueba de roles del cliente
+- **THEN** compara `STAFF_ROLES` con `RolDelPersonal`, leído de `vocabularios.py`
+- **Verificado por**: `frontend/src/constants/__pruebas__/roles.test.ts`, caso «coincide con el vocabulario del backend»
+
+#### Scenario: Guarda invertida
+- **WHEN** se quita `clinical_reviewer` de `RolDelPersonal`, o el middleware vuelve a escribir su lista
+- **THEN** fallan la batería de protección de cuentas de personal y la prueba del cliente, o la prueba de las copias
+- **Verificado por**: mutaciones M40 y M41 del diseño

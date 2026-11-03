@@ -5,10 +5,10 @@ from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, Integer, St
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.models.base import Base
+from app.models.base import Base, UUIDMixin
 
 
-class Message(Base):
+class Message(UUIDMixin, Base):
     __tablename__ = "messages"
     __table_args__ = (
         CheckConstraint("role IN ('system', 'user', 'assistant')", name="chk_messages_role"),
@@ -31,15 +31,10 @@ class Message(Base):
             "uq_messages_session_greeting",
             "session_id",
             unique=True,
-            postgresql_where=text(
-                "role = 'assistant' AND meta->>'greeting' = 'true'"
-            ),
+            postgresql_where=text("role = 'assistant' AND meta->>'greeting' = 'true'"),
         ),
     )
 
-    id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
-    )
     session_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("sessions.id", ondelete="CASCADE"), nullable=False
     )

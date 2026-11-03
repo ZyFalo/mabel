@@ -1,36 +1,42 @@
 import { create } from 'zustand'
-import type { AxiosResponseHeaders } from 'axios'
-import apiClient, { atenderErrorDeSesion } from '../api/client'
+import { atenderErrorDeSesion } from '../api/client'
+import { leerEvento } from '../api/eventosDelChat'
+import { leerPreferencias } from '../api/preferencias'
 import {
-  GREETING_REQUEST_TIMEOUT_SECONDS,
-  READ_REQUEST_TIMEOUT_SECONDS,
-} from '../constants/llmWait'
+  crearSesion,
+  leerMensajes,
+  leerSesion,
+  listarSesiones,
+  renombrarSesion,
+  terminarSesion,
+} from '../api/sesiones'
+import type {
+  CheckinDeSesion,
+  DatosDeSesionNueva,
+  MensajeGuardado,
+  SesionConDetalle,
+  SesionCreada,
+  SesionEnLista,
+} from '../api/tipos'
+import { READ_REQUEST_TIMEOUT_SECONDS } from '../constants/llmWait'
 import { RECORDATORIO_DEL_SOS } from '../constants/recordatorioDelSos'
-import { estadoDeError, formatApiError } from '../utils/apiError'
 import { useToastStore } from './toastStore'
 
-interface Session {
-  id: string
-  started_at: string
-  ended_at: string | null
-  topic_hint: string | null
-  checkin_opt_in: boolean
-  checkin_completed_at: string | null
-  avatar_used: boolean
-  checkin_payload?: Record<string, unknown> | null
-  meta?: Record<string, unknown> | null
-}
+/**
+ * Una conversación como la guarda el almacén: la del listado del servidor (`SesionEnLista`)
+ * y, cuando se abre, lo que solo trae su detalle.
+ */
+type Session = SesionEnLista & Partial<Pick<SesionConDetalle, 'checkin_payload' | 'meta'>>
 
-interface CreateSessionResponse extends Session {
-  previous_session_closed: boolean
-}
-
-interface Message {
-  id: string
+/**
+ * Un mensaje del hilo: el que guardó el servidor (`MensajeGuardado`) o uno que solo existe
+ * en esta pantalla (sin historial), que no trae `safety_flags` y sí su `firma`. El rol es un
+ * texto y no los tres del contrato: el hilo también lo llenan los saludos y las respuestas
+ * que el servidor no guardó, y el almacén no los distingue por él.
+ */
+type Message = Omit<MensajeGuardado, 'role' | 'safety_flags'> & {
   role: string
-  content: string
-  created_at: string
-  safety_flags?: Record<string, unknown> | null
+  safety_flags?: MensajeGuardado['safety_flags']
   /**
    * Sin historial, la firma que el servidor le puso a este turno. Con ella el
    * turno vuelve como `contexto` en el siguiente mensaje, y así Mabel recuerda
@@ -97,116 +103,6 @@ export function esSaludoSinGuardar(saludo: unknown): saludo is SaludoSinGuardar 
   return s.id === null && typeof s.content === 'string' && s.content.length > 0
 }
 
-/**
- * El saludo no llegó: su stream terminó sin el evento del saludo, o con uno de
- * error. Las pantallas lo tratan como cualquier fallo del saludo: terminan la
- * espera y avisan (cambio `saludo-con-latido`).
- */
-export class SaludoSinRespuesta extends Error {
-  /**
-   * El aviso que mandó el servidor con el fallo (`{"error": "…"}`), o `null`:
-   * entonces cada pantalla da el suyo. Desde la tercera revisión de código
-   * (2026-10-18), el servidor lo manda cuando el motor activo no está
-   * configurado, porque ahí «escríbele un mensaje» sería falso: el mensaje
-   * fallaría igual.
-   */
-  readonly aviso: string | null
-
-  constructor(aviso: string | null = null) {
-    super('El saludo no llegó: su stream terminó sin el saludo.')
-    this.name = 'SaludoSinRespuesta'
-    this.aviso = aviso
-  }
-}
-
-/**
- * Lo que dice una pantalla cuando el saludo falla: con un 429 (R-4), cuánto
- * esperar; si el servidor mandó su aviso con el fallo, ese; si no, `porDefecto`,
- * el de la pantalla («Mabel no pudo iniciar el saludo…»).
- */
-export function avisoDelSaludoFallido(error: unknown, porDefecto: string): string {
-  if (estadoDeError(error) === 429) return formatApiError(error, porDefecto)
-  if (error instanceof SaludoSinRespuesta && error.aviso) return error.aviso
-  return porDefecto
-}
-
-/**
- * El saludo del cuerpo de `POST /sessions/{id}/greeting`.
- *
- * Desde el cambio `saludo-con-latido`, la respuesta es un stream de eventos: un
- * latido (`: keepalive`) cada 15 s mientras el modelo no responde, para que el
- * proxy no corte la espera de un arranque en frío, y un solo evento `data:` con
- * `{"greeting": …}`. Devuelve `greeting`: el saludo, o `null` si no hay saludo
- * que dar. Sin ese evento, o con uno de error, lanza `SaludoSinRespuesta`; si el
- * proveedor falló, el evento es `{"error": …}`, y su aviso viaja en el error.
- */
-export function leerSaludoDelFlujo(cuerpo: unknown): unknown {
-  let evento: unknown = null
-  if (typeof cuerpo === 'string') {
-    for (const linea of cuerpo.split('\n')) {
-      if (!linea.startsWith('data: ')) continue
-      try {
-        evento = JSON.parse(linea.slice(6))
-      } catch {
-        // Una línea que no es JSON no es el evento del saludo.
-      }
-    }
-  }
-  if (typeof evento !== 'object' || evento === null || !('greeting' in evento)) {
-    const aviso = (evento as { error?: unknown } | null)?.error
-    throw new SaludoSinRespuesta(typeof aviso === 'string' && aviso.trim() ? aviso : null)
-  }
-  return (evento as { greeting: unknown }).greeting
-}
-
-/**
- * El cuerpo de la respuesta del saludo, antes de que lo vea nadie.
- *
- * El 200 es un stream de eventos y se queda como texto (`leerSaludoDelFlujo`).
- * Cualquier otra respuesta —el 404, el 403 o el 429— llega en JSON y se
- * descodifica: así el interceptor ve el `consent_status` de un 403 y
- * `formatApiError` lee el `detail` de un 429, como en el resto de la aplicación.
- */
-function cuerpoDelSaludo(datos: unknown, cabeceras?: AxiosResponseHeaders): unknown {
-  if (typeof datos !== 'string') return datos
-  const tipo = String(cabeceras?.get('content-type') ?? '')
-  if (!tipo.includes('json')) return datos
-  try {
-    return JSON.parse(datos)
-  } catch {
-    return datos
-  }
-}
-
-/**
- * Pide el saludo de una conversación y devuelve `greeting`: el saludo, o `null`.
- *
- * Con axios, como el resto de la aplicación, y no con `fetch` como los
- * mensajes: no hace falta leer a trozos un solo evento, y así los errores pasan
- * por el interceptor (el 401 y el 403 de consentimiento). El cuerpo llega
- * entero al terminar el stream; los latidos ya hicieron su trabajo por el
- * camino, que es mantener viva la conexión.
- *
- * Con tope propio (`GREETING_REQUEST_TIMEOUT_SECONDS`): colgada, dejaba el cuadro
- * deshabilitado sin salida. Al vencer rechaza como cualquier fallo del saludo, y
- * la pantalla termina la espera y avisa.
- */
-export async function pedirSaludo(
-  sessionId: string,
-  opts?: { voiceMode?: boolean },
-): Promise<unknown> {
-  const res = await apiClient.post(
-    `/sessions/${sessionId}/greeting${opts?.voiceMode ? '?voice_mode=true' : ''}`,
-    undefined,
-    {
-      responseType: 'text',
-      transformResponse: [cuerpoDelSaludo],
-      timeout: GREETING_REQUEST_TIMEOUT_SECONDS * 1000,
-    },
-  )
-  return leerSaludoDelFlujo(res.data)
-}
-
 interface ChatState {
   sessions: Session[]
   currentSession: Session | null
@@ -239,8 +135,8 @@ interface ChatState {
   loadSessions: () => Promise<void>
   createSession: (opts?: {
     topicHint?: string
-    checkinPayload?: Record<string, unknown>
-  }) => Promise<CreateSessionResponse>
+    checkinPayload?: CheckinDeSesion
+  }) => Promise<SesionCreada>
   loadSession: (sessionId: string) => Promise<Session>
   loadMessages: (sessionId: string) => Promise<void>
   /**
@@ -340,30 +236,25 @@ export const useChatStore = create<ChatState>((set) => ({
   loadSessions: async () => {
     set({ isLoadingSessions: true })
     try {
-      const res = await apiClient.get('/sessions')
-      set({ sessions: res.data })
+      set({ sessions: await listarSesiones() })
     } finally {
       set({ isLoadingSessions: false })
     }
   },
 
-  createSession: async (opts?: {
-    topicHint?: string
-    checkinPayload?: Record<string, unknown>
-  }) => {
+  createSession: async (opts?: { topicHint?: string; checkinPayload?: CheckinDeSesion }) => {
     // Lazy session creation (2026-05-23): los callers pasan
     // `checkinPayload` cuando ya tienen el formulario completado,
     // de modo que la sesión nace con el check-in marcado en una
     // sola transacción (backend atómico). Si solo viene el primer
     // mensaje, se llama sin checkinPayload y la sesión nace
     // limpia para que el primer POST /messages la pueble.
-    const body: Record<string, unknown> = {}
+    const body: DatosDeSesionNueva = {}
     if (opts?.topicHint) body.topic_hint = opts.topicHint
     if (opts?.checkinPayload && Object.keys(opts.checkinPayload).length > 0) {
       body.checkin_payload = opts.checkinPayload
     }
-    const res = await apiClient.post('/sessions', body)
-    const session: CreateSessionResponse = res.data
+    const session = await crearSesion(body)
     // El hilo se vacía aquí, no al cargarlo: entre crear la sesión y
     // pedir sus mensajes hay un render, y sin esto ese render enseña la
     // conversación anterior dentro de la nueva.
@@ -407,10 +298,7 @@ export const useChatStore = create<ChatState>((set) => ({
 
   loadSession: async (sessionId: string) => {
     // Con tope, y lo mismo el hilo: de las dos depende que el cuadro se libere.
-    const res = await apiClient.get(`/sessions/${sessionId}`, {
-      timeout: READ_REQUEST_TIMEOUT_SECONDS * 1000,
-    })
-    const session: Session = res.data
+    const session: Session = await leerSesion(sessionId, READ_REQUEST_TIMEOUT_SECONDS * 1000)
     set({ currentSession: session })
     return session
   },
@@ -418,10 +306,8 @@ export const useChatStore = create<ChatState>((set) => ({
   loadMessages: async (sessionId: string) => {
     set({ isLoadingMessages: true })
     try {
-      const res = await apiClient.get(`/sessions/${sessionId}/messages`, {
-        timeout: READ_REQUEST_TIMEOUT_SECONDS * 1000,
-      })
-      const remotos: Message[] = res.data ?? []
+      const remotos: Message[] =
+        (await leerMensajes(sessionId, READ_REQUEST_TIMEOUT_SECONDS * 1000)) ?? []
 
       // Con el historial desactivado, el servidor NO guarda los mensajes
       // (`chat_service.send_message` solo persiste si `save_history`), así
@@ -643,7 +529,9 @@ export const useChatStore = create<ChatState>((set) => ({
           if (!jsonStr) continue
 
           try {
-            const data = JSON.parse(jsonStr)
+            // Cada evento, con su forma y su tipo del contrato (`api/eventosDelChat.ts`):
+            // las mismas reglas con que este despacho lo leía antes de tener tipos.
+            const leido = leerEvento(JSON.parse(jsonStr))
 
             // ¿Sigue el estudiante mirando ESTA conversación?
             //
@@ -657,16 +545,17 @@ export const useChatStore = create<ChatState>((set) => ({
             // cabecera. Visto en producción el 2026-09-15.
             const enPantalla = () => useChatStore.getState().messagesSessionId === sessionId
 
-            if (data.risk_detected && !data.done) {
+            if (leido?.tipo === 'riesgo') {
               // Riesgo detectado en el pre-filtro: abre el panel de crisis.
               // Se comprueba la conversación porque abrirlo por algo que se
               // escribió en otra, ya cerrada, es desconcertante justo en el
               // momento en que menos hay que desconcertar a nadie.
               if (enPantalla()) set({ riskDetected: true })
-            } else if (data.token) {
-              accumulated += data.token
+            } else if (leido?.tipo === 'texto') {
+              accumulated += leido.evento.token
               if (enPantalla()) set({ streamingText: accumulated })
-            } else if (data.done) {
+            } else if (leido?.tipo === 'cierre') {
+              const data = leido.evento
               llegoElCierre = true
               // Sin historial, el cierre trae las firmas del turno: el mensaje
               // del estudiante y la respuesta vuelven con ellas como contexto
@@ -751,7 +640,8 @@ export const useChatStore = create<ChatState>((set) => ({
                     }
                   : {}),
               }))
-            } else if (data.error) {
+            } else if (leido?.tipo === 'error') {
+              const data = leido.evento
               // Sin historial, el error de un turno sin respuesta trae la firma
               // del mensaje: el servidor lo recibió y lo filtró, y así vuelve
               // como contexto en el siguiente, como con historial, donde ya
@@ -769,12 +659,12 @@ export const useChatStore = create<ChatState>((set) => ({
               // El aviso del servidor ya es una frase entera, con el
               // recordatorio del SOS: se muestra tal cual.
               throw new TurnoSinRespuesta(data.error)
-            } else if (typeof data.firma_usuario === 'string') {
+            } else if (leido?.tipo === 'firma') {
               // Sin historial, lo primero del stream es la firma del mensaje: si
               // la conexión se corta, el turno queda firmado igual que con el
               // `error` de arriba, y «Reintentar» no cuenta como mensaje nuevo ni
               // deja un segundo evento en la bandeja clínica.
-              const firmaUsuario: string = data.firma_usuario
+              const firmaUsuario: string = leido.evento.firma_usuario
               set((state) => ({
                 messages: state.messages.map((m) =>
                   m.id === userMsg.id ? { ...m, firma: firmaUsuario } : m,
@@ -804,7 +694,7 @@ export const useChatStore = create<ChatState>((set) => ({
 
   renameSession: async (sessionId: string, titulo: string) => {
     const limpio = titulo.trim()
-    await apiClient.patch(`/sessions/${sessionId}`, { topic_hint: limpio })
+    await renombrarSesion(sessionId, limpio)
     // Mismo reparto que el título que Mabel genera sola al cerrar el
     // primer turno: el listado se actualiza siempre porque va por id y el
     // nombre es de esa conversación la mire quien la mire; la cabecera,
@@ -821,7 +711,7 @@ export const useChatStore = create<ChatState>((set) => ({
   },
 
   endSession: async (sessionId: string) => {
-    await apiClient.patch(`/sessions/${sessionId}`, { action: 'end' })
+    await terminarSesion(sessionId)
     set((state) => ({
       currentSession: state.currentSession
         ? { ...state.currentSession, ended_at: new Date().toISOString() }
@@ -834,8 +724,8 @@ export const useChatStore = create<ChatState>((set) => ({
 
   loadPreferences: async () => {
     try {
-      const res = await apiClient.get('/preferences/me')
-      set({ saveHistoryEnabled: res.data.save_history ?? false })
+      const preferencias = await leerPreferencias()
+      set({ saveHistoryEnabled: preferencias.save_history ?? false })
     } catch {
       set({ saveHistoryEnabled: false })
     }

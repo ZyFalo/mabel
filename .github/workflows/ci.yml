@@ -76,10 +76,19 @@ jobs:
 
       - name: Ruff (linter)
         # `scripts/` ya pasa limpio y entra (2026-09-25). `alembic/` sigue
-        # fuera: sus migraciones generadas arrastran avisos y no se
-        # reescriben; su sitio es un `per-file-ignores` (cambio
+        # fuera: sus migraciones generadas arrastran 39 avisos (20 líneas
+        # largas en textos de una migración de datos, imports sin ordenar) y
+        # no se reescriben; su sitio es un `per-file-ignores` (cambio
         # `convenciones-y-herramientas`), no esta lista.
         run: ruff check app tests scripts
+
+      - name: Ruff (formato)
+        # Desde el 2026-11-03 el formato se EXIGE (cambio
+        # `convenciones-y-herramientas`, decisión 88): las mismas tres carpetas
+        # que el linter, ya formateadas por entero. Un archivo que no pase se
+        # arregla con `ruff format <ese archivo>`; la versión de ruff es la
+        # del bloqueo, la misma que se usa en local.
+        run: ruff format --check app tests scripts
 
       - name: Pruebas
         run: python -m pytest tests/ -v --tb=short
@@ -193,14 +202,31 @@ jobs:
         # la imagen. Mejor enterarse aquí.
         run: npm ci
 
+      - name: Contrato de la API al día
+        # Los tipos del cliente (`src/api/generado/esquema.d.ts`) salen del contrato
+        # que publica el servidor (`src/api/generado/openapi.json`, que vigila
+        # `backend/tests/test_contrato_publicado.py`). Si alguien cambia el contrato y
+        # no regenera los tipos, falla aquí: `npm run api:tipos` lo arregla (cambio
+        # `contratos-en-las-fronteras`, D9). Antes de `tsc`, que compila con ellos.
+        run: npm run api:comprobar
+
       - name: ESLint
-        # Techo de 20 avisos, la línea base del 2026-09-25. Es un techo, no
-        # un trinquete: falla cuando los avisos pasan de 20, pero si alguien
-        # arregla tres, caben tres nuevos sin que nada falle. Por eso quien
-        # arregle avisos baja este número en el mismo commit, y quien lo
-        # suba dice por qué. El trinquete automático es del cambio
-        # `convenciones-y-herramientas`.
-        run: npx eslint . --max-warnings=20
+        # Techo de 17 avisos, la línea base del 2026-11-03 (eran 20 el
+        # 2026-09-25 y 18 antes del formato). Es un techo, no un trinquete:
+        # falla cuando los avisos pasan de 17, pero si alguien arregla tres,
+        # caben tres nuevos sin que nada falle. Por eso quien arregle avisos
+        # baja este número en el mismo commit, y quien lo suba dice por qué.
+        # El trinquete automático es del cambio `convenciones-y-herramientas`.
+        run: npx eslint . --max-warnings=17
+
+      - name: Prettier (formato)
+        # Desde el 2026-11-03 el formato se EXIGE (decisión 88), con el
+        # `.prettierrc` del repositorio y sobre todo el código del cliente: la
+        # SPA, las pruebas de extremo a extremo, el plugin de Vite, los guiones
+        # y los archivos de configuración. `public/` queda fuera (SVG y PNG) y
+        # `dist/` no es código. Un archivo que no pase se arregla con
+        # `npx prettier --write <ese archivo>`.
+        run: npx prettier --check src e2e vite scripts eslint.config.js vite.config.js vitest.config.ts playwright.config.ts svgo.config.mjs
 
       - name: TypeScript
         run: npx tsc --noEmit

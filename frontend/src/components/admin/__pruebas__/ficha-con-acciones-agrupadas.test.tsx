@@ -3,7 +3,7 @@ import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import UserDetailDrawer from '../UserDetailDrawer'
-import type { RawUserDetail } from '../UserDetailDrawer'
+import type { FichaDeUsuario } from '../../../api/tipos'
 import apiClient from '../../../api/client'
 
 /**
@@ -29,9 +29,10 @@ vi.mock('../../../api/client', () => ({
 
 const pedir = vi.mocked(apiClient.get)
 
-const FICHA: RawUserDetail = {
+const FICHA: FichaDeUsuario = {
   id: '11111111-1111-4111-8111-111111111111',
   email_masked: 'w***@academia.umb.edu.co',
+  email: null,
   display_name: 'William Peña',
   role: 'student',
   cohort: null,
@@ -51,9 +52,10 @@ const FICHA: RawUserDetail = {
   save_history: true,
   tts_enabled: true,
   asr_enabled: false,
+  notifications_email: null,
 }
 
-async function abrir(cambios: Partial<RawUserDetail> = {}) {
+async function abrir(cambios: Partial<FichaDeUsuario> = {}) {
   pedir.mockResolvedValue({ data: { ...FICHA, ...cambios } } as never)
   const usuario = userEvent.setup()
   render(<UserDetailDrawer userId={FICHA.id} onClose={vi.fn()} />)

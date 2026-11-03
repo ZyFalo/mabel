@@ -1,0 +1,97 @@
+{
+  "ruta": "GET /api/v1/users/me",
+  "casos": [
+    {
+      "caso": "estudiante",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/users/me"
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "created_at": "<t:-30d 12:00:00|9999-99-99T99:99:99Z>",
+          "display_name": "Ana Ruiz",
+          "email": "ana.ruiz@academia.umb.edu.co",
+          "id": "<usuario:ana>",
+          "role": "student"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "admin",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/users/me"
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "created_at": "<t:-90d 12:00:00|9999-99-99T99:99:99Z>",
+          "display_name": "Administración Mabel",
+          "email": "administracion@academia.umb.edu.co",
+          "id": "<usuario:admin>",
+          "role": "admin"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "revisión clínica",
+      "quien": "revisor (revisora)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/users/me"
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "created_at": "<t:-60d 12:00:00|9999-99-99T99:99:99Z>",
+          "display_name": "Revisión Bienestar",
+          "email": "revision.bienestar@academia.umb.edu.co",
+          "id": "<usuario:revisora>",
+          "role": "clinical_reviewer"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "sin sesión",
+      "quien": "anónimo",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/users/me"
+      },
+      "respuesta": {
+        "estado": 401,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "No autenticado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "cuenta deshabilitada (Darío)",
+      "quien": "estudiante (dario)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/users/me"
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Cuenta deshabilitada"
+        }
+      },
+      "efecto": {}
+    }
+  ]
+}

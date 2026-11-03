@@ -1,0 +1,111 @@
+{
+  "ruta": "GET /api/v1/system-config/sos",
+  "casos": [
+    {
+      "caso": "estudiante",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/system-config/sos"
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "guardrails_enabled": true,
+          "hotline_numbers": [
+            {
+              "name": "Línea 106 — Apoyo psicológico",
+              "number": "106"
+            },
+            {
+              "name": "Línea 123 — Emergencias",
+              "number": "123"
+            },
+            {
+              "name": "Línea 155 — Mujeres víctimas de violencia",
+              "number": "155"
+            }
+          ]
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "admin",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/system-config/sos"
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "guardrails_enabled": true,
+          "hotline_numbers": [
+            {
+              "name": "Línea 106 — Apoyo psicológico",
+              "number": "106"
+            },
+            {
+              "name": "Línea 123 — Emergencias",
+              "number": "123"
+            },
+            {
+              "name": "Línea 155 — Mujeres víctimas de violencia",
+              "number": "155"
+            }
+          ]
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "revisión clínica",
+      "quien": "revisor (revisora)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/system-config/sos"
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "guardrails_enabled": true,
+          "hotline_numbers": [
+            {
+              "name": "Línea 106 — Apoyo psicológico",
+              "number": "106"
+            },
+            {
+              "name": "Línea 123 — Emergencias",
+              "number": "123"
+            },
+            {
+              "name": "Línea 155 — Mujeres víctimas de violencia",
+              "number": "155"
+            }
+          ]
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "sin sesión",
+      "quien": "anónimo",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/system-config/sos"
+      },
+      "respuesta": {
+        "estado": 401,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "No autenticado"
+        }
+      },
+      "efecto": {}
+    }
+  ]
+}

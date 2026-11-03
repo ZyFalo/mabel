@@ -1,5 +1,5 @@
 /**
- * La versión de la app, como la enseña el panel: «1.0.0 · d0beb8f».
+ * La versión de la app, como la enseña el panel: «1.1.0 · d0beb8f».
  *
  * Dos partes (decisión 26 del PO, cambio `repaso-del-panel`):
  *
@@ -26,7 +26,7 @@ export function hashDeLaCompilacion(valor: string | undefined): string {
   return /^[0-9a-f]{7,40}$/i.test(limpio) ? limpio.slice(0, 7).toLowerCase() : limpio
 }
 
-/** «1.0.0 · d0beb8f», o «1.0.0 · compilación local». */
+/** «1.1.0 · d0beb8f», o «1.1.0 · compilación local». */
 export function versionDeLaApp(
   valor: string | undefined,
   version: string = __APP_VERSION__,

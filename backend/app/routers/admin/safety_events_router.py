@@ -15,34 +15,27 @@ NEVER returns message content (D-03). La identidad del estudiante viaja
 
 from __future__ import annotations
 
-import csv
-import io
 import uuid
 from datetime import date
-from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.anonimizacion import exigir_clave
 from app.core.database import get_db
 from app.middleware.auth import require_admin, require_admin_or_reviewer
 from app.models.user import User
+from app.routers.client_ip import client_ip
+from app.routers.exportacion_csv import ExportacionCsv
 from app.schemas.admin import (
     PaginatedResponse,
+    PendingCountResponse,
     SafetyEventAdminItem,
     SafetyEventStatusUpdate,
 )
+from app.schemas.vocabularios import EstadoDeEvento
 from app.services.admin.safety_events_service import AdminSafetyEventsService
 
 router = APIRouter(prefix="/admin/safety-events", tags=["admin"])
-
-
-def _client_ip(request: Request) -> str | None:
-    if request.client is None:
-        return None
-    return request.client.host
 
 
 def _reveals_identity(current_user: User) -> bool:
@@ -61,7 +54,7 @@ async def list_admin_safety_events(
     request: Request,
     event_type: str | None = Query(default=None),
     severity: int | None = Query(default=None, ge=1, le=5),
-    status_filter: Literal["active", "reviewed", "resolved"] | None = Query(default=None, alias="status"),
+    status_filter: EstadoDeEvento | None = Query(default=None, alias="status"),
     from_: date | None = Query(default=None, alias="from"),
     to: date | None = Query(default=None),
     page: int = Query(default=1, ge=1),
@@ -81,7 +74,7 @@ async def list_admin_safety_events(
         reveal_identity=_reveals_identity(current_user),
         actor_id=current_user.id,
         actor_role=current_user.role,
-        ip=_client_ip(request),
+        ip=client_ip(request),
     )
     return PaginatedResponse[SafetyEventAdminItem](
         items=items,
@@ -91,7 +84,7 @@ async def list_admin_safety_events(
     )
 
 
-@router.get("/pending-count")
+@router.get("/pending-count", response_model=PendingCountResponse)
 async def safety_events_pending_count(
     current_user: User = Depends(require_admin_or_reviewer),
     db: AsyncSession = Depends(get_db),
@@ -114,7 +107,7 @@ async def export_safety_events_csv(
     request: Request,
     event_type: str | None = Query(default=None),
     severity: int | None = Query(default=None, ge=1, le=5),
-    status_filter: Literal["active", "reviewed", "resolved"] | None = Query(default=None, alias="status"),
+    status_filter: EstadoDeEvento | None = Query(default=None, alias="status"),
     from_: date | None = Query(default=None, alias="from"),
     to: date | None = Query(default=None),
     current_user: User = Depends(require_admin),
@@ -134,27 +127,19 @@ async def export_safety_events_csv(
     service = AdminSafetyEventsService(db)
 
     # Antes de abrir el flujo: sin clave, un 500 limpio en vez de un CSV que
-    # se corta a media descarga bajo un HTTP 200. Ver `exigir_clave`.
-    exigir_clave()
+    # se corta a media descarga bajo un HTTP 200 (`ExportacionCsv.abrir`).
+    exportacion = ExportacionCsv.abrir("safety_events.csv")
 
-    async def row_generator():
-        async for row in service.export_csv_rows(
+    return exportacion.responder(
+        service.export_csv_rows(
             event_type=event_type,
             severity=severity,
             status=status_filter,
             from_date=from_,
             to_date=to,
             admin_id=current_user.id,
-            ip=_client_ip(request),
-        ):
-            buf = io.StringIO()
-            csv.writer(buf).writerow(row)
-            yield buf.getvalue()
-
-    return StreamingResponse(
-        row_generator(),
-        media_type="text/csv",
-        headers={"Content-Disposition": 'attachment; filename="safety_events.csv"'},
+            ip=client_ip(request),
+        )
     )
 
 
@@ -177,7 +162,7 @@ async def patch_admin_safety_event(
             # del administrador técnico no se leen igual.
             actor_role=current_user.role,
             reveal_identity=_reveals_identity(current_user),
-            ip=_client_ip(request),
+            ip=client_ip(request),
         )
     except ValueError as e:
         msg = str(e)

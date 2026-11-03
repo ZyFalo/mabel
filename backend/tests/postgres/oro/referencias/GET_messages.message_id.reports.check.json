@@ -1,0 +1,117 @@
+{
+  "ruta": "GET /api/v1/messages/{message_id}/reports/check",
+  "casos": [
+    {
+      "caso": "estudiante",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/messages/<mensaje:ana-2-a1>/reports/check"
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "already_reported": true
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "admin",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/messages/<mensaje:ana-2-a1>/reports/check"
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "already_reported": false
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "revisión clínica",
+      "quien": "revisor (revisora)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/messages/<mensaje:ana-2-a1>/reports/check"
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "already_reported": false
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "sin sesión",
+      "quien": "anónimo",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/messages/<mensaje:ana-2-a1>/reports/check"
+      },
+      "respuesta": {
+        "estado": 401,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "No autenticado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "sin reportar",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/messages/<mensaje:ana-1-a1>/reports/check"
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "already_reported": false
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "ajeno (Beto en uno de Ana)",
+      "quien": "estudiante (beto)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/messages/<mensaje:ana-2-a1>/reports/check"
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "already_reported": false
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "inexistente",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/messages/<inexistente>/reports/check"
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "already_reported": false
+        }
+      },
+      "efecto": {}
+    }
+  ]
+}

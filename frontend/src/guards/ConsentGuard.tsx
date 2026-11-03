@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Navigate, Outlet, useOutletContext } from 'react-router-dom'
-import apiClient from '../api/client'
+import { leerSituacionDelConsentimiento } from '../api/consentimiento'
 
 export default function ConsentGuard() {
   // Forward whatever context the parent layout passes (e.g. StudentLayout's
@@ -11,9 +11,8 @@ export default function ConsentGuard() {
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    apiClient
-      .get('/users/me/consent-status')
-      .then((res) => setStatus(res.data.status))
+    leerSituacionDelConsentimiento()
+      .then((situacion) => setStatus(situacion.status))
       .catch(() => setStatus('error'))
       .finally(() => setLoading(false))
   }, [])

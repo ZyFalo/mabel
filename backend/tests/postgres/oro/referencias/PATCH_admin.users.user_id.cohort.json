@@ -1,0 +1,152 @@
+{
+  "ruta": "PATCH /api/v1/admin/users/{user_id}/cohort",
+  "casos": [
+    {
+      "caso": "estudiante",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "PATCH",
+        "ruta": "/api/v1/admin/users/<usuario:elena>/cohort",
+        "cuerpo": {
+          "cohort": "grupo-a"
+        }
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "admin",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "PATCH",
+        "ruta": "/api/v1/admin/users/<usuario:elena>/cohort",
+        "cuerpo": {
+          "cohort": "grupo-a"
+        }
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "cohort": "grupo-a",
+          "id": "<usuario:elena>"
+        }
+      },
+      "efecto": {
+        "users": {
+          "cambiadas": [
+            {
+              "fila": "<usuario:elena>",
+              "columnas": {
+                "cohort": [
+                  "grupo-b",
+                  "grupo-a"
+                ]
+              }
+            }
+          ]
+        },
+        "audit_logs": {
+          "añadidas": [
+            {
+              "action": "change_config",
+              "actor_id": "<usuario:admin>",
+              "actor_role": "admin",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "detail": {
+                "new": "grupo-a",
+                "old": "grupo-b"
+              },
+              "id": "<nuevo:1>",
+              "ip_address": "127.0.0.1",
+              "target_id": "<usuario:elena>",
+              "target_type": "user_cohort"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "revisión clínica",
+      "quien": "revisor (revisora)",
+      "peticion": {
+        "metodo": "PATCH",
+        "ruta": "/api/v1/admin/users/<usuario:elena>/cohort",
+        "cuerpo": {
+          "cohort": "grupo-a"
+        }
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "sin sesión",
+      "quien": "anónimo",
+      "peticion": {
+        "metodo": "PATCH",
+        "ruta": "/api/v1/admin/users/<usuario:elena>/cohort",
+        "cuerpo": {
+          "cohort": "grupo-a"
+        }
+      },
+      "respuesta": {
+        "estado": 401,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "No autenticado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "cuenta de personal",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "PATCH",
+        "ruta": "/api/v1/admin/users/<usuario:revisora>/cohort",
+        "cuerpo": {
+          "cohort": "x"
+        }
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "No se puede asignar un grupo a una cuenta de personal"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "inexistente",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "PATCH",
+        "ruta": "/api/v1/admin/users/<inexistente>/cohort",
+        "cuerpo": {
+          "cohort": "x"
+        }
+      },
+      "respuesta": {
+        "estado": 404,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Usuario no encontrado"
+        }
+      },
+      "efecto": {}
+    }
+  ]
+}

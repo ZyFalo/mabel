@@ -13,11 +13,7 @@ import axe from 'axe-core'
  */
 export function renderEnRuta(
   ui: ReactElement,
-  {
-    ruta = '/',
-    patron,
-    ...opciones
-  }: { ruta?: string; patron?: string } & RenderOptions = {},
+  { ruta = '/', patron, ...opciones }: { ruta?: string; patron?: string } & RenderOptions = {},
 ) {
   // `patron` monta una `<Route>` de verdad, y hace falta siempre que el
   // componente lea `useParams`. Sin ella, `useParams()` devuelve un

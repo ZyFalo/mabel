@@ -26,7 +26,6 @@ las que se prueba el filtro de identidad viven en `tests/corpus_identidad.py`.
 
 from __future__ import annotations
 
-import json
 import logging
 import uuid
 from collections.abc import AsyncGenerator
@@ -36,17 +35,13 @@ import pytest
 from app.core.config import settings
 from app.core.firma_de_turnos import turno_es_valido
 from app.models.system_config import SystemConfig
-from app.services.chat_service import (
-    ERROR_DE_DEGENERACION_SIN_TEXTO,
-    ChatService,
-    SaludoFallido,
-    con_recordatorio_del_sos,
-)
+from app.services.chat.avisos_del_turno import ERROR_DE_DEGENERACION_SIN_TEXTO, SaludoFallido, con_recordatorio_del_sos
+from app.services.chat_service import ChatService
 from app.services.guardrails_service import fold
 from app.services.llm import get_llm_provider, vigilancia
 from app.services.llm.vigilancia import VENTANA_DE_RETENCION, ProveedorVigilado
 from tests.corpus_identidad import FILTRACIONES_REALES, NEGATIVOS, POSITIVOS
-from tests.support import FakeResult
+from tests.support import FakeResult, evento_del_chat, eventos_del_chat
 from tests.test_cierre_del_turno import (
     IDS_SIN_TEXTO,
     SIN_TEXTO,
@@ -187,7 +182,7 @@ def montar(sesion, llm, provider_name: str = "mabel_gemma4", save_history: bool 
 
 async def eventos_de(servicio: ChatService, sesion, contenido: str) -> list[dict]:
     """Los objetos JSON que emite el stream del chat, en orden."""
-    return [json.loads(trozo) async for trozo in servicio.send_message(sesion.id, sesion.user_id, contenido)]
+    return await eventos_del_chat(servicio.send_message(sesion.id, sesion.user_id, contenido))
 
 
 @pytest.fixture
@@ -666,7 +661,7 @@ class TestLaIdentidad:
         tokens: list[str] = []
         emitidos_al_primer_texto = None
         async for crudo in servicio.send_message(sesion.id, sesion.user_id, "¿Qué modelo eres?"):
-            evento = json.loads(crudo)
+            evento = evento_del_chat(crudo)
             if "token" in evento:
                 if emitidos_al_primer_texto is None:
                     emitidos_al_primer_texto = modelo.emitidos

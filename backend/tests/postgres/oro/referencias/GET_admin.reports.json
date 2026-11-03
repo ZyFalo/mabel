@@ -1,0 +1,208 @@
+{
+  "ruta": "GET /api/v1/admin/reports",
+  "casos": [
+    {
+      "caso": "estudiante",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/reports"
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "admin",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/reports"
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "items": [
+            {
+              "created_at": "<t:-3d 12:30:00|9999-99-99T99:99:99Z>",
+              "id": "<reporte:r1>",
+              "message_id": "<mensaje:ana-2-a1>",
+              "notes_history": [],
+              "reason": "low_empathy",
+              "reporter_context": "La respuesta me pareció fría.",
+              "reporter_id": "<usuario:ana>",
+              "reporter_id_truncated": "<usuario:ana|8>",
+              "severity": 3,
+              "status": "open",
+              "triaged_at": null
+            },
+            {
+              "created_at": "<t:-20d 12:30:00|9999-99-99T99:99:99Z>",
+              "id": "<reporte:r2>",
+              "message_id": "<mensaje:elena-1-a1>",
+              "notes_history": [],
+              "reason": "harmful",
+              "reporter_context": null,
+              "reporter_id": "<usuario:elena>",
+              "reporter_id_truncated": "<usuario:elena|8>",
+              "severity": 4,
+              "status": "resolved",
+              "triaged_at": "<t:-19d 12:00:00|9999-99-99T99:99:99Z>"
+            }
+          ],
+          "page": 1,
+          "page_size": 20,
+          "total": 2
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "revisión clínica",
+      "quien": "revisor (revisora)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/reports"
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "sin sesión",
+      "quien": "anónimo",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/reports"
+      },
+      "respuesta": {
+        "estado": 401,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "No autenticado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "abiertos",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/reports",
+        "consulta": {
+          "status": "open"
+        }
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "items": [
+            {
+              "created_at": "<t:-3d 12:30:00|9999-99-99T99:99:99Z>",
+              "id": "<reporte:r1>",
+              "message_id": "<mensaje:ana-2-a1>",
+              "notes_history": [],
+              "reason": "low_empathy",
+              "reporter_context": "La respuesta me pareció fría.",
+              "reporter_id": "<usuario:ana>",
+              "reporter_id_truncated": "<usuario:ana|8>",
+              "severity": 3,
+              "status": "open",
+              "triaged_at": null
+            }
+          ],
+          "page": 1,
+          "page_size": 20,
+          "total": 1
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "por motivo",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/reports",
+        "consulta": {
+          "reason": "harmful"
+        }
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "items": [
+            {
+              "created_at": "<t:-20d 12:30:00|9999-99-99T99:99:99Z>",
+              "id": "<reporte:r2>",
+              "message_id": "<mensaje:elena-1-a1>",
+              "notes_history": [],
+              "reason": "harmful",
+              "reporter_context": null,
+              "reporter_id": "<usuario:elena>",
+              "reporter_id_truncated": "<usuario:elena|8>",
+              "severity": 4,
+              "status": "resolved",
+              "triaged_at": "<t:-19d 12:00:00|9999-99-99T99:99:99Z>"
+            }
+          ],
+          "page": 1,
+          "page_size": 20,
+          "total": 1
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "por fecha",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/reports",
+        "consulta": {
+          "from": "<d:-5>",
+          "to": "<d:0>"
+        }
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "items": [
+            {
+              "created_at": "<t:-3d 12:30:00|9999-99-99T99:99:99Z>",
+              "id": "<reporte:r1>",
+              "message_id": "<mensaje:ana-2-a1>",
+              "notes_history": [],
+              "reason": "low_empathy",
+              "reporter_context": "La respuesta me pareció fría.",
+              "reporter_id": "<usuario:ana>",
+              "reporter_id_truncated": "<usuario:ana|8>",
+              "severity": 3,
+              "status": "open",
+              "triaged_at": null
+            }
+          ],
+          "page": 1,
+          "page_size": 20,
+          "total": 1
+        }
+      },
+      "efecto": {}
+    }
+  ]
+}

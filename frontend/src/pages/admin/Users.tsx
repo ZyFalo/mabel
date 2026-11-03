@@ -1,134 +1,28 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { UserPlus } from 'lucide-react'
-import apiClient from '../../api/client'
+import { RUTA_DE_USUARIOS, asignarGrupoEnLote, leerGrupos } from '../../api/admin/usuarios'
+import type { ListadoDeUsuarios } from '../../api/tipos'
 import DataTable, { DataTableColumn } from '../../components/admin/DataTable'
-import FilterBar from '../../components/admin/FilterBar'
 import Pagination from '../../components/admin/Pagination'
 import BannerDeError from '../../components/admin/BannerDeError'
-import RangoDeFechas from '../../components/admin/RangoDeFechas'
 import BulkActionModal, { type BulkActionUser } from '../../components/admin/BulkActionModal'
 import UserDetailDrawer from '../../components/admin/UserDetailDrawer'
 import CreateReviewerModal from '../../components/admin/CreateReviewerModal'
-import Chip, { type ColorDeChip } from '../../components/admin/Chip'
-import ChipDeRol from '../../components/admin/ChipDeRol'
-import MenuDeAcciones from '../../components/admin/MenuDeAcciones'
+import FiltrosDeUsuarios from '../../components/admin/usuarios/FiltrosDeUsuarios'
+import BarraDeAccionesEnLote from '../../components/admin/usuarios/BarraDeAccionesEnLote'
+import { columnasDeUsuarios } from '../../components/admin/usuarios/columnas'
 import PaginaDelPanel, { CabeceraDePagina } from '../../components/admin/PaginaDelPanel'
-import { formatRole, isStaffRole } from '../../constants/roles'
-import { CONSENT_STATUS_LABEL, formatConsentStatus } from '../../components/admin/consentLabels'
+import { isStaffRole } from '../../constants/roles'
 import { useToastStore } from '../../stores/toastStore'
 import { formatApiError } from '../../utils/apiError'
 import { plural } from '../../utils/plural'
 import { useListadoAdmin, useValorRetrasado } from '../../hooks/useListadoAdmin'
-import { fechaYHora, soloFecha } from '../../utils/formatoDeFechas'
-import type { ListadoDeUsuarios, UsuarioEnListado } from '../../types/admin'
-
-type StatusFilter = 'todos' | 'active' | 'disabled'
-type ConsentFilter = 'todos' | 'ok' | 'no_consent' | 'revoked' | 'new_version_required'
-
-// El tipo de la fila vive en `types/admin.ts`, copiado del backend una sola
-// vez. La versión que había aquí declaraba `display_name` anulable cuando el
-// backend lo emite NO anulable, y eso obligaba a comprobaciones que nunca se
-// cumplen.
-type UserAdminListItem = UsuarioEnListado
-
-interface FiltersState {
-  q: string
-  status: StatusFilter
-  consent_status: ConsentFilter
-  cohort: string
-  created_from: string
-  created_to: string
-}
-
-const DEFAULT_FILTERS: FiltersState = {
-  q: '',
-  status: 'todos',
-  consent_status: 'todos',
-  cohort: '',
-  created_from: '',
-  created_to: '',
-}
-
-/**
- * El color del consentimiento: vigente en verde, revocado en rojo, sin
- * consentimiento en gris y una versión nueva por aceptar en ámbar. Es una
- * categoría y no un estado del panel, así que va por `color` (ver `Chip`).
- * Hasta el 2026-10-17 tenía su propia base de píldora, como el rol (⑬).
- */
-const COLOR_DEL_CONSENTIMIENTO: Record<string, ColorDeChip> = {
-  ok: 'verde',
-  no_consent: 'gris',
-  revoked: 'rojo',
-  new_version_required: 'ambar',
-}
-
-// Los formateadores viven en `utils/formatoDeFechas`: había once copias de
-// esto repartidas por el panel, y ya habían empezado a divergir.
-const formatDate = soloFecha
-const formatDateTime = fechaYHora
-
-function truncateId(id: string): string {
-  return id ? id.slice(0, 8) : '—'
-}
-
-function ConsentChip({ status }: { status: string }) {
-  return (
-    <Chip color={COLOR_DEL_CONSENTIMIENTO[status] ?? 'gris'}>{formatConsentStatus(status)}</Chip>
-  )
-}
-
-function StatusBadge({ disabled }: { disabled: boolean }) {
-  if (disabled) {
-    return (
-      <span
-        className="inline-flex items-center"
-        style={{
-          gap: 6,
-          fontSize: 'var(--text-xs)',
-          color: 'var(--ink-500)',
-          whiteSpace: 'nowrap',
-        }}
-      >
-        <span
-          aria-hidden
-          style={{
-            width: 7,
-            height: 7,
-            borderRadius: '50%',
-            background: 'var(--ink-300)',
-            display: 'inline-block',
-          }}
-        />
-        Deshabilitada
-      </span>
-    )
-  }
-  return (
-    <span
-      className="inline-flex items-center"
-      style={{
-        gap: 6,
-        fontSize: 'var(--text-xs)',
-        color: 'var(--success-700)',
-        fontWeight: 600,
-        whiteSpace: 'nowrap',
-      }}
-    >
-      <span
-        aria-hidden
-        style={{
-          width: 7,
-          height: 7,
-          borderRadius: '50%',
-          background: 'var(--success-600)',
-          display: 'inline-block',
-        }}
-      />
-      Activa
-    </span>
-  )
-}
+import {
+  DEFAULT_FILTERS,
+  FiltersState,
+  UserAdminListItem,
+} from '../../components/admin/usuarios/tipos'
 
 export default function Users() {
   const [filters, setFilters] = useState<FiltersState>(DEFAULT_FILTERS)
@@ -186,8 +80,8 @@ export default function Users() {
   const [cohortsLoaded, setCohortsLoaded] = useState(false)
   const fetchCohorts = useCallback(async () => {
     try {
-      const res = await apiClient.get<string[]>('/admin/users/cohorts')
-      setCohorts(Array.isArray(res.data) ? res.data : [])
+      const grupos = await leerGrupos()
+      setCohorts(Array.isArray(grupos) ? grupos : [])
     } catch {
       setCohorts([])
     } finally {
@@ -242,7 +136,7 @@ export default function Users() {
     error: errorMsg,
     recargar: fetchUsers,
   } = useListadoAdmin<ListadoDeUsuarios>({
-    ruta: '/admin/users',
+    ruta: RUTA_DE_USUARIOS,
     construirParametros,
     mensajeDeError: 'No se pudo cargar la lista de usuarios.',
   })
@@ -300,16 +194,7 @@ export default function Users() {
     if (selectedIds.size === 0 || bulkSubmitting) return
     setBulkSubmitting(true)
     try {
-      const res = await apiClient.patch<{
-        updated: number
-        unchanged: number
-        not_found: string[]
-        skipped_admin: string[]
-      }>('/admin/users/cohort/bulk', {
-        user_ids: Array.from(selectedIds),
-        cohort,
-      })
-      const r = res.data
+      const r = await asignarGrupoEnLote(Array.from(selectedIds), cohort)
       const summary: string[] = []
       if (r.updated > 0)
         summary.push(plural(r.updated, 'cuenta actualizada', 'cuentas actualizadas'))
@@ -435,206 +320,15 @@ export default function Users() {
   }
 
   const columns: DataTableColumn<UserAdminListItem>[] = useMemo(
-    () => [
-      {
-        key: '_select',
-        header: (
-          // Header checkbox: "select all in current page". Three states:
-          // unchecked (none selected), indeterminate (some), checked (all).
-          // Las cuentas de personal quedan fuera de «todos» en silencio —
-          // nunca son seleccionables, así que la cuenta solo refleja a los
-          // estudiantes de la página.
-          <input
-            type="checkbox"
-            aria-label="Seleccionar todos los estudiantes en la página"
-            checked={allSelectedInPage}
-            ref={(el) => {
-              if (el) el.indeterminate = someSelectedInPage
-            }}
-            onChange={(e) => {
-              e.stopPropagation()
-              toggleAllInPage()
-            }}
-            onClick={(e) => e.stopPropagation()}
-            className="cursor-pointer"
-            style={{ accentColor: 'var(--mabel-600)', width: 16, height: 16 }}
-          />
-        ) as unknown as string,
-        enTarjeta: 'seleccion',
-        accessor: (row) => {
-          if (isStaffRole(row.role)) {
-            return (
-              <span
-                aria-hidden
-                className="inline-block w-3.5 h-3.5"
-                title={`Las cuentas de ${formatRole(row.role).toLowerCase()} no se pueden seleccionar`}
-              />
-            )
-          }
-          const checked = selectedIds.has(row.id)
-          return (
-            <input
-              type="checkbox"
-              aria-label={`Seleccionar ${row.email_masked}`}
-              checked={checked}
-              onChange={(e) => {
-                e.stopPropagation()
-                toggleRow(row.id)
-              }}
-              onClick={(e) => e.stopPropagation()}
-              className="cursor-pointer"
-              style={{ accentColor: 'var(--mabel-600)', width: 16, height: 16 }}
-            />
-          )
-        },
-        className: 'w-[36px]',
-      },
-      {
-        key: 'id',
-        header: 'ID',
-        sortable: true,
-        sortValue: (row) => row.id,
-        accessor: (row) => (
-          <span className="font-mono text-[11px] text-text-primary/70 tracking-tight">
-            {truncateId(row.id)}
-          </span>
-        ),
-        className: 'w-[110px]',
-        // En la tarjeta no: el código está en la ficha, y en el móvil cada
-        // línea cuenta.
-        enTarjeta: 'oculta',
-      },
-      {
-        key: 'email',
-        header: 'Email',
-        sortable: true,
-        sortValue: (row) => row.email_masked,
-        enTarjeta: 'titulo',
-        accessor: (row) => (
-          <div className="flex flex-col gap-0.5 min-w-0">
-            {row.role === 'admin' ? (
-              <span className="text-sm text-text-primary truncate">{row.email_masked}</span>
-            ) : (
-              // La fila entera abre la ficha con el ratón, pero una fila no
-              // recibe el foco: sin este botón, quien usa teclado no tenía
-              // NINGUNA forma de abrir la ficha de un estudiante (WCAG 2.1.1,
-              // nivel A). `stopPropagation` evita que el clic la abra dos veces.
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation()
-                  setDrawerUserId(row.id)
-                }}
-                className="text-sm text-text-primary truncate text-left hover:underline"
-              >
-                {row.email_masked}
-                <span className="sr-only"> — abrir la ficha</span>
-              </button>
-            )}
-            {row.display_name && (
-              <span className="text-[11px] text-ink-500 truncate">{row.display_name}</span>
-            )}
-            {/* El rol, del mismo color en todo el panel (`ChipDeRol`): aquí
-                administración era gris y en la Bitácora, rojo. Solo en el
-                personal: marcar cada fila con «Estudiante» sería ruido. */}
-            {row.role !== 'student' && (
-              <span className="self-start">
-                <ChipDeRol rol={row.role} />
-              </span>
-            )}
-          </div>
-        ),
-      },
-      {
-        key: 'cohort',
-        header: 'Grupo',
-        sortable: true,
-        sortValue: (row) => row.cohort ?? '',
-        accessor: (row) =>
-          row.cohort ? (
-            <span
-              className="inline-flex items-center"
-              style={{
-                padding: '2px 8px',
-                borderRadius: 6,
-                background: 'var(--ink-100)',
-                color: 'var(--ink-700)',
-                border: '1px solid var(--ink-200)',
-                fontSize: 11,
-                fontWeight: 600,
-                fontFamily: 'ui-monospace, SFMono-Regular, monospace',
-                letterSpacing: '-0.01em',
-              }}
-            >
-              {row.cohort}
-            </span>
-          ) : (
-            <span style={{ fontSize: 11, color: 'var(--ink-300)' }}>—</span>
-          ),
-        className: 'w-[140px]',
-      },
-      {
-        key: 'created_at',
-        header: 'Fecha registro',
-        sortable: true,
-        sortValue: (row) => row.created_at,
-        accessor: (row) => (
-          <span className="text-sm text-text-primary/80 tabular-nums whitespace-nowrap">
-            {formatDate(row.created_at)}
-          </span>
-        ),
-        className: 'w-[140px]',
-      },
-      {
-        key: 'last_session',
-        header: 'Último acceso',
-        sortable: true,
-        sortValue: (row) => row.last_session_at ?? '',
-        accessor: (row) => (
-          // Sin partir (DEF-15): «p. m.» se quedaba sola en otra línea.
-          <span className="text-sm text-text-primary/80 tabular-nums whitespace-nowrap">
-            {formatDateTime(row.last_session_at)}
-          </span>
-        ),
-        className: 'w-[170px]',
-      },
-      {
-        key: 'consent',
-        header: 'Consentimiento',
-        sortable: true,
-        sortValue: (row) => row.consent_status,
-        accessor: (row) => <ConsentChip status={row.consent_status} />,
-        className: 'w-[180px]',
-      },
-      {
-        key: 'sessions',
-        header: 'Sesiones',
-        sortable: true,
-        sortValue: (row) => row.total_sessions,
-        accessor: (row) => (
-          <span className="text-sm font-medium text-text-primary tabular-nums">
-            {row.total_sessions}
-          </span>
-        ),
-        className: 'w-[90px] text-right',
-      },
-      {
-        key: 'status',
-        header: 'Estado',
-        sortable: true,
-        sortValue: (row) => (row.disabled_at ? 1 : 0),
-        accessor: (row) => <StatusBadge disabled={!!row.disabled_at} />,
-        className: 'w-[110px]',
-      },
-      // NOTE: the per-row "Acciones" column (Activar / Deshabilitar
-      // pills) was removed as part of refactor A1. All lifecycle
-      // actions (enable, disable, delete) now flow through the
-      // sticky bulk-action bar that appears when one or more rows
-      // are selected via the checkbox column. That eliminates the
-      // duplicate path that confused admins (per-row pill vs bulk
-      // dropdown both doing the same thing) and frees ~120px of
-      // horizontal space for higher-value columns.
-    ],
+    () =>
+      columnasDeUsuarios({
+        selectedIds,
+        allSelectedInPage,
+        someSelectedInPage,
+        toggleRow,
+        toggleAllInPage,
+        setDrawerUserId,
+      }),
     // `enablingId` flips the spinner state on the "Activar" cell — re-bake
     // the columns when it changes so the disabled state stays in sync.
     // Re-bake the columns whenever the selection set changes. The checkbox
@@ -674,102 +368,14 @@ export default function Users() {
       />
 
       {/* Filters */}
-      <FilterBar aplicados={activeFilterCount} onReset={handleResetFilters}>
-        <div className="flex flex-col gap-1 min-w-[220px] flex-1">
-          <label
-            htmlFor="filter-q"
-            className="text-[10px] font-semibold uppercase tracking-wider text-text-primary/60"
-          >
-            Buscar
-          </label>
-          <input
-            id="filter-q"
-            type="text"
-            value={filters.q}
-            onChange={(e) => updateFilter('q', e.target.value)}
-            placeholder="Email o nombre"
-            className="border border-gray-300 rounded-md px-3 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary"
-          />
-        </div>
-
-        <div className="flex flex-col gap-1 min-w-[140px]">
-          <label
-            htmlFor="filter-status"
-            className="text-[10px] font-semibold uppercase tracking-wider text-text-primary/60"
-          >
-            Estado
-          </label>
-          <select
-            id="filter-status"
-            value={filters.status}
-            onChange={(e) => updateFilter('status', e.target.value as StatusFilter)}
-            className="border border-gray-300 rounded-md px-2.5 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary"
-          >
-            <option value="todos">Todos</option>
-            <option value="active">Activos</option>
-            <option value="disabled">Deshabilitados</option>
-          </select>
-        </div>
-
-        <div className="flex flex-col gap-1 min-w-[200px]">
-          <label
-            htmlFor="filter-consent"
-            className="text-[10px] font-semibold uppercase tracking-wider text-text-primary/60"
-          >
-            Consentimiento
-          </label>
-          <select
-            id="filter-consent"
-            value={filters.consent_status}
-            onChange={(e) => updateFilter('consent_status', e.target.value as ConsentFilter)}
-            className="border border-gray-300 rounded-md px-2.5 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary"
-          >
-            {/* Las etiquetas salen de `consentLabels.ts`, la misma fuente que
-                usa el distintivo de cada fila: escritas aquí a mano volvían a
-                ser cuatro cadenas sueltas que podían decir una cosa en el
-                filtro y otra en la tabla. */}
-            <option value="todos">Todos</option>
-            {(['ok', 'no_consent', 'revoked', 'new_version_required'] as const).map((value) => (
-              <option key={value} value={value}>
-                {CONSENT_STATUS_LABEL[value]}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="flex flex-col gap-1 min-w-[170px]">
-          <label
-            htmlFor="filter-cohort"
-            className="text-[10px] font-semibold uppercase tracking-wider text-text-primary/60"
-          >
-            Grupo
-          </label>
-          <select
-            id="filter-cohort"
-            value={filters.cohort}
-            onChange={(e) => updateFilter('cohort', e.target.value)}
-            disabled={!cohortsLoaded}
-            className="border border-gray-300 rounded-md px-3 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary disabled:opacity-60"
-          >
-            <option value="">Todas</option>
-            {cohortOptions.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <RangoDeFechas
-          desde={filters.created_from}
-          hasta={filters.created_to}
-          etiquetaDesde="Registro desde"
-          etiquetaHasta="Registro hasta"
-          onCambiar={(extremo, valor) =>
-            updateFilter(extremo === 'desde' ? 'created_from' : 'created_to', valor)
-          }
-        />
-      </FilterBar>
+      <FiltrosDeUsuarios
+        activeFilterCount={activeFilterCount}
+        handleResetFilters={handleResetFilters}
+        filters={filters}
+        updateFilter={updateFilter}
+        cohortsLoaded={cohortsLoaded}
+        cohortOptions={cohortOptions}
+      />
 
       {errorMsg && (
         <BannerDeError
@@ -786,105 +392,15 @@ export default function Users() {
           in the next task — keeping the bar in place now avoids a layout
           shift when those actions land. */}
       {selectedIds.size > 0 && (
-        <div
-          role="region"
-          aria-label="Acciones en lote"
-          style={{
-            position: 'sticky',
-            top: 0,
-            zIndex: 10,
-            background: 'var(--mabel-50)',
-            border: '1px solid var(--mabel-200)',
-            borderRadius: 'var(--r-lg)',
-            padding: '10px 14px',
-            marginBottom: 12,
-            display: 'flex',
-            alignItems: 'center',
-            gap: 12,
-            flexWrap: 'wrap',
-          }}
-        >
-          <div className="flex flex-col" style={{ gap: 2 }}>
-            <span className="font-semibold text-text-primary" style={{ fontSize: 13 }}>
-              {selectedIds.size} seleccionado{selectedIds.size === 1 ? '' : 's'}
-            </span>
-            <span
-              style={{
-                fontSize: 'var(--text-xs)',
-                color: 'var(--ink-500)',
-                lineHeight: 1.3,
-              }}
-            >
-              Marca la casilla de cada fila para incluirla en la acción. Pulsa el correo —o
-              cualquier otra parte de la fila— para abrir su ficha en el panel lateral.
-            </span>
-          </div>
-
-          {/* Desplegable de grupo (columna `cohort`) */}
-          <MenuDeAcciones
-            etiqueta={bulkSubmitting ? 'Aplicando…' : 'Asignar grupo'}
-            deshabilitado={bulkSubmitting}
-            sinOpciones="Aún no hay grupos creados."
-            opciones={[
-              ...cohortOptions.map((c) => ({
-                clave: `grupo-${c}`,
-                etiqueta: c,
-                codigo: true,
-                alElegir: () => applyBulkCohort(c, c),
-              })),
-              {
-                clave: 'nuevo',
-                etiqueta: '+ Nuevo grupo…',
-                tono: 'marca' as const,
-                separadaAntes: cohortOptions.length > 0,
-                alElegir: promptNewCohortAndApply,
-              },
-              {
-                clave: 'quitar',
-                etiqueta: 'Quitar grupo',
-                tono: 'peligro' as const,
-                alElegir: () => applyBulkCohort(null, 'sin grupo'),
-              },
-            ]}
-          />
-
-          {/* Lifecycle actions dropdown (disable / enable / delete) */}
-          <MenuDeAcciones
-            etiqueta="Acciones"
-            deshabilitado={bulkSubmitting}
-            opciones={[
-              {
-                clave: 'deshabilitar',
-                etiqueta: 'Deshabilitar seleccionados…',
-                tono: 'peligro',
-                alElegir: () => setBulkActionMode('disable'),
-              },
-              {
-                clave: 'reactivar',
-                etiqueta: 'Reactivar seleccionados',
-                tono: 'exito',
-                alElegir: () => setBulkActionMode('enable'),
-              },
-              {
-                clave: 'eliminar',
-                etiqueta: 'Eliminar permanentemente…',
-                tono: 'peligro',
-                separadaAntes: true,
-                alElegir: () => setBulkActionMode('delete'),
-              },
-            ]}
-          />
-
-          <button
-            type="button"
-            onClick={clearSelection}
-            disabled={bulkSubmitting}
-            className="ml-auto inline-flex items-center px-3 py-1.5 rounded-md text-xs font-medium text-text-primary/70 hover:text-text-primary hover:bg-white/70 disabled:opacity-60"
-            style={{ minHeight: 32 }}
-          >
-            Limpiar selección
-          </button>
-        </div>
+        <BarraDeAccionesEnLote
+          selectedCount={selectedIds.size}
+          bulkSubmitting={bulkSubmitting}
+          cohortOptions={cohortOptions}
+          applyBulkCohort={applyBulkCohort}
+          promptNewCohortAndApply={promptNewCohortAndApply}
+          setBulkActionMode={setBulkActionMode}
+          clearSelection={clearSelection}
+        />
       )}
 
       {/* Table */}

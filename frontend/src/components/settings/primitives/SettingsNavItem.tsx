@@ -29,11 +29,7 @@ export default function SettingsNavItem({
   onClick,
 }: SettingsNavItemProps) {
   const [hover, setHover] = useState(false)
-  const bg = active
-    ? 'var(--mabel-50)'
-    : hover
-      ? 'var(--ink-100)'
-      : 'transparent'
+  const bg = active ? 'var(--mabel-50)' : hover ? 'var(--ink-100)' : 'transparent'
   return (
     <button
       type="button"
@@ -74,7 +70,10 @@ export default function SettingsNavItem({
         {icon}
       </div>
       <div className="settings-nav-texto" style={{ flex: 1, minWidth: 0 }}>
-        <div className="settings-nav-title" style={{ fontSize: 13.5, fontWeight: 600, lineHeight: 1.25 }}>
+        <div
+          className="settings-nav-title"
+          style={{ fontSize: 13.5, fontWeight: 600, lineHeight: 1.25 }}
+        >
           {title}
         </div>
         <div

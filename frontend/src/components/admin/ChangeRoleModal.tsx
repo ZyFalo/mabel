@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { Info, ShieldCheck, ShieldOff, X } from 'lucide-react'
-import apiClient from '../../api/client'
+import { cambiarRolDeUsuario } from '../../api/admin/usuarios'
 import { useToastStore } from '../../stores/toastStore'
 import { useDialogoModal } from '../../hooks/useDialogoModal'
 // Tipo, no valor: `import type` se borra al compilar, así que este módulo
 // no arrastra en tiempo de ejecución al panel que lo renderiza. No lo
 // conviertas en un import normal — ahí sí habría ciclo.
-import type { RawUserDetail } from './UserDetailDrawer'
+import type { FichaDeUsuario } from '../../api/tipos'
 import { formatApiError } from '../../utils/apiError'
 
 /**
@@ -32,7 +32,7 @@ interface ChangeRoleModalProps {
   currentRole: string
   onClose: () => void
   /** Recibe la ficha ya actualizada que devuelve el endpoint. */
-  onChanged: (detail: RawUserDetail) => void
+  onChanged: (detail: FichaDeUsuario) => void
 }
 
 const MIN_REASON_LENGTH = 10
@@ -109,17 +109,14 @@ export default function ChangeRoleModal({
     try {
       // El endpoint responde con la ficha completa ya actualizada: se la
       // pasamos al panel para que se repinte sin pedirla otra vez.
-      const res = await apiClient.patch<RawUserDetail>(
-        `/admin/users/${encodeURIComponent(userId)}/role`,
-        { role: targetRole, reason: trimmed },
-      )
+      const ficha = await cambiarRolDeUsuario(userId, targetRole, trimmed)
       addToast({
         type: 'success',
         message: granting
           ? 'Rol de revisión clínica concedido.'
           : 'Rol de revisión clínica retirado.',
       })
-      onChanged(res.data)
+      onChanged(ficha)
       onClose()
     } catch (err: unknown) {
       // El mensaje sigue dependiendo del código de estado —cada uno explica

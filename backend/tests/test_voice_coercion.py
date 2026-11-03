@@ -28,6 +28,7 @@ recuerda lo que le mandaron escribir.
 """
 
 import uuid
+from types import SimpleNamespace
 
 import pytest
 
@@ -35,6 +36,10 @@ from app.schemas.preferences import UpdatePreferencesRequest
 from app.services.preference_service import PreferenceService
 
 pytestmark = pytest.mark.asyncio
+
+
+async def _sin_nada() -> None:
+    return None
 
 
 class FakePreferenceRepository:
@@ -49,6 +54,9 @@ class FakePreferenceRepository:
         self.existing = existing
         self.escrito: dict | None = None
         self.estado: dict = {}
+        # Desde el 2026-11-03 el repositorio no confirma: lo hace el servicio,
+        # con la sesión del repositorio (A-4 de `capas-y-transacciones`).
+        self.db = SimpleNamespace(commit=_sin_nada)
 
     async def get_by_user_id(self, user_id):
         return self.existing

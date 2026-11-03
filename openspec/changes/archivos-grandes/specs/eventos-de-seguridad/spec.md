@@ -11,18 +11,18 @@ La cola de crisis y Reportes SHALL cambiar el estado con un único componente, `
 - **GIVEN** un evento en estado `active`
 - **WHEN** quien revisa pulsa «Marcar como revisado», escribe una nota con espacios en los bordes y confirma
 - **THEN** sale `PATCH /admin/safety-events/{id}` con `status: "reviewed"` y la nota recortada, y el aviso dice «Evento marcado como «Revisado».»
-- **Verificado por**: `frontend/src/pages/admin/__pruebas__/cambio-de-estado.test.tsx`, caso «la cola de crisis guarda el estado y la nota recortada»
+- **Verificado por**: `frontend/src/pages/admin/__pruebas__/cambio-de-estado.test.tsx`, caso «guarda el estado y la nota recortada, y avisa con el vocabulario de la cola»
 
 #### Scenario: Guardar en Reportes
 - **GIVEN** un reporte en estado `open`
 - **WHEN** el administrador pulsa «Empezar a revisar», deja la nota vacía y confirma
 - **THEN** sale `PATCH /admin/reports/{id}` con `status: "triaged"` y sin nota, y el aviso dice «Reporte actualizado a "En revisión".»
-- **Verificado por**: `frontend/src/pages/admin/__pruebas__/cambio-de-estado.test.tsx`, caso «Reportes guarda el estado y omite la nota vacía»
+- **Verificado por**: `frontend/src/pages/admin/__pruebas__/cambio-de-estado.test.tsx`, caso «guarda el estado, omite la nota vacía y avisa con el vocabulario de Reportes»
 
 #### Scenario: Un conflicto de estado
 - **WHEN** el servidor responde 409 en cualquiera de las dos pantallas
 - **THEN** el aviso usa el texto de conflicto de esa pantalla y el formulario sigue abierto
-- **Verificado por**: `frontend/src/pages/admin/__pruebas__/cambio-de-estado.test.tsx`, casos «un 409 en la cola de crisis» y «un 409 en Reportes»
+- **Verificado por**: `frontend/src/pages/admin/__pruebas__/cambio-de-estado.test.tsx`, casos «un 409 usa el texto de conflicto de la cola y deja el formulario abierto» y «un 409 usa el texto de conflicto de Reportes y deja el formulario abierto»
 
 #### Scenario: Sin transiciones posibles
 - **WHEN** se abre un evento resuelto o un reporte cerrado

@@ -1,0 +1,421 @@
+{
+  "ruta": "GET /api/v1/admin/metrics/export.csv",
+  "casos": [
+    {
+      "caso": "estudiante",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/metrics/export.csv",
+        "consulta": {
+          "tab": "usage"
+        }
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "admin",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/metrics/export.csv",
+        "consulta": {
+          "tab": "usage"
+        }
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "text/csv; charset=utf-8",
+        "disposicion": "attachment; filename=\"metrics_usage.csv\"",
+        "cuerpo": [
+          [
+            "date",
+            "session_id_hash",
+            "user_id_hash",
+            "started_at",
+            "ended_at",
+            "messages_count"
+          ],
+          [
+            "<d:-20>",
+            "529768dd7e74d397",
+            "05c37be645be3da1",
+            "<t:-20d 12:00:00|9999-99-99T99:99:99-99:99>",
+            "<t:-20d 12:25:00|9999-99-99T99:99:99-99:99>",
+            "2"
+          ],
+          [
+            "<d:-12>",
+            "8bbdc0736d7a7982",
+            "d58c4edc6b6a1e2c",
+            "<t:-12d 12:00:00|9999-99-99T99:99:99-99:99>",
+            "<t:-12d 12:10:00|9999-99-99T99:99:99-99:99>",
+            "2"
+          ],
+          [
+            "<d:-10>",
+            "ea41853d0632b63c",
+            "81c3a29a30be2dca",
+            "<t:-10d 12:00:00|9999-99-99T99:99:99-99:99>",
+            "<t:-10d 12:30:00|9999-99-99T99:99:99-99:99>",
+            "5"
+          ],
+          [
+            "<d:-6>",
+            "e4301ddf13355a70",
+            "81c3a29a30be2dca",
+            "<t:-6d 12:00:00|9999-99-99T99:99:99-99:99>",
+            "<t:-6d 12:15:00|9999-99-99T99:99:99-99:99>",
+            "2"
+          ],
+          [
+            "<d:-3>",
+            "3f1c1e52640d20f9",
+            "81c3a29a30be2dca",
+            "<t:-3d 12:00:00|9999-99-99T99:99:99-99:99>",
+            "<t:-3d 12:20:00|9999-99-99T99:99:99-99:99>",
+            "2"
+          ],
+          [
+            "<d:+0>",
+            "df69ba04e4cffd2d",
+            "81c3a29a30be2dca",
+            "<t:+0d 00:00:10|9999-99-99T99:99:99-99:99>",
+            "",
+            "0"
+          ]
+        ]
+      },
+      "efecto": {
+        "audit_logs": {
+          "añadidas": [
+            {
+              "action": "export_data",
+              "actor_id": "<usuario:admin>",
+              "actor_role": "admin",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "detail": {
+                "cohort": null,
+                "from": null,
+                "tab": "usage",
+                "to": null
+              },
+              "id": "<nuevo:1>",
+              "ip_address": "127.0.0.1",
+              "target_id": null,
+              "target_type": "metrics"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "revisión clínica",
+      "quien": "revisor (revisora)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/metrics/export.csv",
+        "consulta": {
+          "tab": "usage"
+        }
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "sin sesión",
+      "quien": "anónimo",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/metrics/export.csv",
+        "consulta": {
+          "tab": "usage"
+        }
+      },
+      "respuesta": {
+        "estado": 401,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "No autenticado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "rendimiento",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/metrics/export.csv",
+        "consulta": {
+          "tab": "technical"
+        }
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "text/csv; charset=utf-8",
+        "disposicion": "attachment; filename=\"metrics_technical.csv\"",
+        "cuerpo": [
+          [
+            "date",
+            "message_id_hash",
+            "session_id_hash",
+            "latency_ms",
+            "tokens_prompt",
+            "tokens_completion"
+          ],
+          [
+            "<d:-20>",
+            "cb8ed644b5ddbbc7",
+            "529768dd7e74d397",
+            "2300",
+            "100",
+            "12"
+          ],
+          [
+            "<d:-12>",
+            "c4a5cdbc1617356c",
+            "8bbdc0736d7a7982",
+            "2000",
+            "70",
+            "9"
+          ],
+          [
+            "<d:-10>",
+            "d140367a0ea321cb",
+            "ea41853d0632b63c",
+            "2100",
+            "120",
+            "14"
+          ],
+          [
+            "<d:-10>",
+            "9d1d0f96cab7a298",
+            "ea41853d0632b63c",
+            "1800",
+            "150",
+            "16"
+          ],
+          [
+            "<d:-6>",
+            "1ed23595f4a6dc98",
+            "e4301ddf13355a70",
+            "1500",
+            "80",
+            "8"
+          ],
+          [
+            "<d:-3>",
+            "f4da61d975a95de1",
+            "3f1c1e52640d20f9",
+            "2500",
+            "110",
+            "13"
+          ]
+        ]
+      },
+      "efecto": {
+        "audit_logs": {
+          "añadidas": [
+            {
+              "action": "export_data",
+              "actor_id": "<usuario:admin>",
+              "actor_role": "admin",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "detail": {
+                "cohort": null,
+                "from": null,
+                "tab": "technical",
+                "to": null
+              },
+              "id": "<nuevo:1>",
+              "ip_address": "127.0.0.1",
+              "target_id": null,
+              "target_type": "metrics"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "seguridad",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/metrics/export.csv",
+        "consulta": {
+          "tab": "safety"
+        }
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "text/csv; charset=utf-8",
+        "disposicion": "attachment; filename=\"metrics_safety.csv\"",
+        "cuerpo": [
+          [
+            "date",
+            "event_id_hash",
+            "event_type",
+            "status",
+            "severity"
+          ],
+          [
+            "<d:-20>",
+            "b13aefeccce230f7",
+            "user_report",
+            "resolved",
+            ""
+          ],
+          [
+            "<d:-10>",
+            "bdade8aff6876a8a",
+            "risk_detected",
+            "resolved",
+            "5"
+          ],
+          [
+            "<d:-8>",
+            "0581842508a8e889",
+            "risk_detected",
+            "active",
+            "5"
+          ],
+          [
+            "<d:-8>",
+            "ad0881d7991b6adf",
+            "risk_detected",
+            "reviewed",
+            "5"
+          ],
+          [
+            "<d:-3>",
+            "721eafbd1f81d614",
+            "user_report",
+            "active",
+            ""
+          ],
+          [
+            "<d:+0>",
+            "d18a96886a2230ff",
+            "redirect_shown",
+            "active",
+            ""
+          ]
+        ]
+      },
+      "efecto": {
+        "audit_logs": {
+          "añadidas": [
+            {
+              "action": "export_data",
+              "actor_id": "<usuario:admin>",
+              "actor_role": "admin",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "detail": {
+                "cohort": null,
+                "from": null,
+                "tab": "safety",
+                "to": null
+              },
+              "id": "<nuevo:1>",
+              "ip_address": "127.0.0.1",
+              "target_id": null,
+              "target_type": "metrics"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "bienestar, retirado",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/metrics/export.csv",
+        "consulta": {
+          "tab": "wellbeing"
+        }
+      },
+      "respuesta": {
+        "estado": 422,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": [
+            {
+              "ctx": {
+                "expected": "'usage', 'technical' or 'safety'"
+              },
+              "input": "wellbeing",
+              "loc": [
+                "query",
+                "tab"
+              ],
+              "msg": "Input should be 'usage', 'technical' or 'safety'",
+              "type": "literal_error"
+            }
+          ]
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "seguridad por grupo",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/metrics/export.csv",
+        "consulta": {
+          "tab": "safety",
+          "cohort": "grupo-a"
+        }
+      },
+      "respuesta": {
+        "estado": 400,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Seguridad no se filtra por grupo: con un grupo pequeño, sus cifras dirían qué estudiante tuvo cada evento. Recarga la página o pide los datos sin grupo."
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "sin pestaña",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/metrics/export.csv"
+      },
+      "respuesta": {
+        "estado": 422,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": [
+            {
+              "input": null,
+              "loc": [
+                "query",
+                "tab"
+              ],
+              "msg": "Field required",
+              "type": "missing"
+            }
+          ]
+        }
+      },
+      "efecto": {}
+    }
+  ]
+}

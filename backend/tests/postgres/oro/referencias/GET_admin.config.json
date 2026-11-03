@@ -1,0 +1,191 @@
+{
+  "ruta": "GET /api/v1/admin/config",
+  "casos": [
+    {
+      "caso": "estudiante",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/config"
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "admin",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/config"
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": [
+          {
+            "key": "guardrails_enabled",
+            "updated_at": "<t:-100d 06:00:00|9999-99-99T99:99:99Z>",
+            "value": true
+          },
+          {
+            "key": "llm_last_test",
+            "updated_at": "<t:-1d 11:00:00|9999-99-99T99:99:99Z>",
+            "value": {
+              "at": "<t:-1d 11:00:00|9999-99-99T99:99:99+99:99>",
+              "error": null,
+              "latency_ms": 850,
+              "model": "mabel-falso",
+              "ok": true
+            }
+          },
+          {
+            "key": "llm_provider_active",
+            "updated_at": "<t:-100d 06:00:00|9999-99-99T99:99:99Z>",
+            "value": "mabel_gemma4"
+          },
+          {
+            "key": "safety_keywords",
+            "updated_at": "<t:-100d 06:00:00|9999-99-99T99:99:99Z>",
+            "value": [
+              {
+                "critical": true,
+                "keyword": "suicidio"
+              },
+              {
+                "critical": true,
+                "keyword": "suicidar"
+              },
+              {
+                "critical": true,
+                "keyword": "suicidarme"
+              },
+              {
+                "critical": true,
+                "keyword": "matarme"
+              },
+              {
+                "critical": true,
+                "keyword": "morir"
+              },
+              {
+                "critical": true,
+                "keyword": "morirme"
+              },
+              {
+                "critical": true,
+                "keyword": "no quiero vivir"
+              },
+              {
+                "critical": true,
+                "keyword": "no quiero seguir"
+              },
+              {
+                "critical": true,
+                "keyword": "quitarme la vida"
+              },
+              {
+                "critical": true,
+                "keyword": "acabar con mi vida"
+              },
+              {
+                "critical": true,
+                "keyword": "acabar conmigo"
+              },
+              {
+                "critical": true,
+                "keyword": "hacerme dano"
+              },
+              {
+                "critical": true,
+                "keyword": "hacerme daño"
+              },
+              {
+                "critical": true,
+                "keyword": "lastimarme"
+              },
+              {
+                "critical": true,
+                "keyword": "cortarme"
+              },
+              {
+                "critical": true,
+                "keyword": "autolesion"
+              },
+              {
+                "critical": true,
+                "keyword": "autolesionar"
+              }
+            ]
+          },
+          {
+            "key": "sos_hotline_numbers",
+            "updated_at": "<t:-100d 06:00:00|9999-99-99T99:99:99Z>",
+            "value": [
+              {
+                "name": "Línea 106 — Apoyo psicológico",
+                "number": "106"
+              },
+              {
+                "name": "Línea 123 — Emergencias",
+                "number": "123"
+              },
+              {
+                "name": "Línea 155 — Mujeres víctimas de violencia",
+                "number": "155"
+              }
+            ]
+          },
+          {
+            "key": "sos_severity_threshold",
+            "updated_at": "<t:-100d 06:00:00|9999-99-99T99:99:99Z>",
+            "value": 4
+          },
+          {
+            "key": "study_lock_enabled",
+            "updated_at": "<t:-100d 06:00:00|9999-99-99T99:99:99Z>",
+            "value": false
+          }
+        ]
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "revisión clínica",
+      "quien": "revisor (revisora)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/config"
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "sin sesión",
+      "quien": "anónimo",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/config"
+      },
+      "respuesta": {
+        "estado": 401,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "No autenticado"
+        }
+      },
+      "efecto": {}
+    }
+  ]
+}

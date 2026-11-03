@@ -108,9 +108,7 @@ class SesionDeFicha(FakeAsyncSession):
     llega a emitirse.
     """
 
-    def __init__(
-        self, usuario: User, *, eventos_de_riesgo: int = 0, preferencia: Preference | None = None
-    ) -> None:
+    def __init__(self, usuario: User, *, eventos_de_riesgo: int = 0, preferencia: Preference | None = None) -> None:
         super().__init__([usuario])
         self.eventos_de_riesgo = eventos_de_riesgo
         self.preferencia = preferencia
@@ -158,8 +156,7 @@ async def ficha(
     )
 
     assert detalle is not None, (
-        "el estudiante existe en el doble de sesión: si la ficha vuelve "
-        "vacía, la prueba está midiendo otra cosa"
+        "el estudiante existe en el doble de sesión: si la ficha vuelve vacía, la prueba está midiendo otra cosa"
     )
     return detalle, db
 
@@ -193,14 +190,10 @@ class TestElAdministradorTecnico:
         detalle, _ = await ficha("admin")
 
         assert detalle.display_name == NOMBRE, (
-            "se ocultó el nombre: eso rompe la gestión de cuentas sin "
-            "proteger nada, porque el recuento ya no viaja"
+            "se ocultó el nombre: eso rompe la gestión de cuentas sin proteger nada, porque el recuento ya no viaja"
         )
         assert detalle.email_masked == "j***@academia.umb.edu.co"
-        assert detalle.email is None, (
-            "el correo sin enmascarar sigue siendo solo del revisor "
-            "clínico (D-04)"
-        )
+        assert detalle.email is None, "el correo sin enmascarar sigue siendo solo del revisor clínico (D-04)"
 
 
 class TestElRevisorClinico:
@@ -218,9 +211,7 @@ class TestElRevisorClinico:
         por eso el campo no se rellena con 0 para todo el mundo."""
         detalle, _ = await ficha("clinical_reviewer", eventos=0)
 
-        assert detalle.total_safety_events == 0, (
-            "un 0 medido se convirtió en «no te lo puedo decir»"
-        )
+        assert detalle.total_safety_events == 0, "un 0 medido se convirtió en «no te lo puedo decir»"
 
     async def test_el_recuento_pasa_por_la_misma_puerta_que_el_correo(self):
         """Los dos campos cuelgan de una única condición (`reveals_identity`)
@@ -240,9 +231,7 @@ class TestCualquierOtroRol:
         for rol in ("student", "", "auditor_externo"):
             detalle, _ = await ficha(rol)
 
-            assert detalle.total_safety_events is None, (
-                f"el rol «{rol}» recibió el recuento de eventos de riesgo"
-            )
+            assert detalle.total_safety_events is None, f"el rol «{rol}» recibió el recuento de eventos de riesgo"
 
 
 class TestLaBitacoraDeLaFicha:
@@ -292,9 +281,7 @@ class TestLasCuentasDelPersonal:
             assert detalle.email is None, f"el revisor recibió el correo de una cuenta «{rol}»"
             assert detalle.total_safety_events is None
             assert "safety_events" not in db.tablas_leidas
-            assert db.audit_actions == ["view_user"], (
-                f"la ficha de una cuenta «{rol}» quedó como {db.audit_actions}"
-            )
+            assert db.audit_actions == ["view_user"], f"la ficha de una cuenta «{rol}» quedó como {db.audit_actions}"
 
     async def test_la_de_un_estudiante_si(self):
         """La contraprueba: el arreglo no le quita al revisor lo que es suyo."""

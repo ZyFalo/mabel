@@ -1,8 +1,10 @@
 import uuid
 from enum import Enum
-from typing import Literal
 
 from pydantic import BaseModel, field_validator
+
+from app.schemas.contrato import Respuesta
+from app.schemas.vocabularios import AlApagarElHistorial, ModoDeChat
 
 # Las claves de `accessibility` que se retiraron (decisiones 25 y 49 del PO,
 # 2026-10-17): alto contraste y tamaño de letra nunca tuvieron efecto, y el
@@ -19,7 +21,7 @@ class UpdatePreferencesRequest(BaseModel):
     tts_voice: str | None = None
     accessibility: dict | None = None
     checkin_enabled: bool | None = None
-    preferred_chat_mode: Literal["chat", "avatar"] | None = None
+    preferred_chat_mode: ModoDeChat | None = None
 
     @field_validator("accessibility")
     @classmethod
@@ -34,14 +36,14 @@ class UpdatePreferencesRequest(BaseModel):
         return {k: valor for k, valor in v.items() if k not in CLAVES_RETIRADAS}
 
 
-class PreferencesResponse(BaseModel):
+class PreferencesResponse(Respuesta):
     user_id: uuid.UUID
     save_history: bool
     ui_language: str
     tts_voice: str | None
     accessibility: dict | None
     checkin_enabled: bool
-    preferred_chat_mode: str
+    preferred_chat_mode: ModoDeChat
 
     model_config = {"from_attributes": True}
 
@@ -55,6 +57,40 @@ class DeleteAccountRequest(BaseModel):
         if v != "ELIMINAR":
             raise ValueError("Debes escribir ELIMINAR para confirmar")
         return v
+
+
+class DeleteAccountResponse(Respuesta):
+    """Lo que devuelve `DELETE /users/me` cuando la cuenta se borró."""
+
+    message: str
+
+
+class HistoryToggleOffResponse(Respuesta):
+    """Lo que hizo apagar el historial (`POST /users/me/history/toggle-off`): ocultar o borrar, y cuánto."""
+
+    behavior: AlApagarElHistorial
+    affected_sessions: int
+    deleted_messages: int
+
+
+class HistoryToggleOnResponse(Respuesta):
+    """`POST /users/me/history/toggle-on`: las conversaciones nuevas se guardan otra vez."""
+
+    ok: bool
+
+
+class HideSessionResponse(Respuesta):
+    """`PATCH /sessions/{id}/hide`: `changed` es falso si ya estaba oculta."""
+
+    ok: bool
+    changed: bool
+
+
+class DeleteHistoryResponse(Respuesta):
+    """Lo que borró `DELETE /users/me/messages`: las conversaciones y sus mensajes."""
+
+    affected_sessions: int
+    deleted_messages: int
 
 
 class DeleteHistoryRequest(BaseModel):

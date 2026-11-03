@@ -27,11 +27,7 @@ interface SosButtonProps {
  *  - `floating`: use on header-less pages (Home, SessionEnd). Renders
  *    fixed at top-right.
  */
-export default function SosButton({
-  onClick,
-  variant = 'inline',
-  style,
-}: SosButtonProps) {
+export default function SosButton({ onClick, variant = 'inline', style }: SosButtonProps) {
   const floatingStyles: CSSProperties =
     variant === 'floating'
       ? {
@@ -71,7 +67,8 @@ export default function SosButton({
         cursor: 'pointer',
         fontFamily: 'var(--font-sans)',
         boxShadow: '0 1px 3px rgba(220, 38, 38, 0.25)',
-        transition: 'background var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out)',
+        transition:
+          'background var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out)',
         flexShrink: 0,
         ...floatingStyles,
         ...style,

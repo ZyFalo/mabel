@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { UserPlus, X } from 'lucide-react'
-import apiClient from '../../api/client'
+import { darDeAltaRevisionClinica } from '../../api/admin/usuarios'
 import { useToastStore } from '../../stores/toastStore'
 import { useDialogoModal } from '../../hooks/useDialogoModal'
 import { estadoDeError, formatApiError } from '../../utils/apiError'
@@ -37,12 +37,6 @@ interface CreateReviewerModalProps {
   onClose: () => void
   /** Recibe el id de la cuenta recién creada, para abrir su ficha. */
   onCreated: (id: string) => void
-}
-
-/** Lo que responde `POST /admin/users/clinical-reviewers` (201). */
-interface RespuestaDelAlta {
-  id: string
-  invitation_sent: boolean
 }
 
 const MIN_REASON_LENGTH = 10
@@ -87,14 +81,14 @@ export default function CreateReviewerModal({
     setSubmitting(true)
     setError(null)
     try {
-      const res = await apiClient.post<RespuestaDelAlta>('/admin/users/clinical-reviewers', {
+      const alta = await darDeAltaRevisionClinica({
         email: email.trim(),
         display_name: nombre.trim(),
         reason: reason.trim(),
       })
       // La cuenta ya existe en los dos casos. Lo que cambia es si la persona
       // tiene en su buzón el enlace para elegir contraseña.
-      if (res.data.invitation_sent) {
+      if (alta.invitation_sent) {
         addToast({
           type: 'success',
           message: 'Cuenta creada. Le enviamos un correo para elegir su contraseña.',
@@ -106,7 +100,7 @@ export default function CreateReviewerModal({
             'Cuenta creada, pero el correo no salió. Pídele que use «¿Olvidaste tu contraseña?» al iniciar sesión.',
         })
       }
-      onCreated(res.data.id)
+      onCreated(alta.id)
       onClose()
     } catch (err: unknown) {
       // El mensaje depende del código de estado —cada uno explica algo

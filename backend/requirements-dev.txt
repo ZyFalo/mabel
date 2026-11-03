@@ -20,7 +20,7 @@ pytest-asyncio>=1.0,<2
 # con scipy, DR-13).
 packaging>=24,<27
 
-# `ruff` NO se repite aquí: ya está en `requirements.txt`, y por tanto
-# dentro de la imagen. Sacarlo de allí es lo correcto —un formateador
-# tampoco pinta nada en producción— pero es un cambio con su propio
-# riesgo, así que queda anotado en lugar de colarse en este commit.
+# `ruff` (el linter y el formateador) solo hace falta para desarrollar y en el
+# CI. Hasta el 2026-11-03 estaba en `requirements.txt` y viajaba dentro de la
+# imagen de producción; `tests/test_dependencias_fijadas.py` falla si vuelve allí.
+ruff>=0.8,<1

@@ -16,6 +16,8 @@
 # Cambio `ci-completo`, decisión 13 de su diseño.
 
 # --- Archivos retirados, citados a propósito para decir que se retiraron -------
+docs/AUDITORIA_CODIGO_2026-09-24.md | types/admin.ts | Archivo retirado el 2026-11-03 (cambio `contratos-en-las-fronteras`); la auditoría es el registro de lo que se halló el 2026-09-24 y lo cita como era.
+docs/FRONTEND_COMPONENTS.md | types/admin.ts | Archivo retirado el 2026-11-03; la sección de utilidades dice que sus tipos son ahora alias de `api/tipos.ts`.
 docs/ADMIN_PANEL.md | frontend/src/pages/admin/EmpathyRatings.tsx | Página retirada el 2026-09-13; la sección 7 de este documento dice qué se retiró.
 docs/ADMIN_PANEL.md | backend/app/routers/admin/empathy_ratings_router.py | Router retirado el 2026-09-13; la sección 7 de este documento dice qué se retiró.
 docs/ADMIN_PANEL.md | frontend/src/pages/admin/StudyImports.tsx | Página retirada el 2026-10-18 (decisión 63); la sección 8.bis de este documento dice qué se retiró.
@@ -31,7 +33,6 @@ docs/FRONTEND_COMPONENTS.md | constants/auth.ts | Archivo retirado el 2026-11-02
 docs/PLAN_DE_MITIGACION_2026-09-24.md | tests/test_datos_de_investigacion.py | Prueba retirada el 2026-10-18 con las tablas que vigilaba (cambio `retiro-del-estudio`); el plan histórico cita la que implementó el hallazgo Muerto-2.
 
 # --- Archivos planeados que todavía no existen ----------------------------------
-docs/AUDITORIA_CODIGO_2026-09-24.md | tests/test_capas.py | Propuesta de la auditoría para el cambio `capas-y-transacciones` (⑩); al crearlo, quitar esta línea.
 docs/FASE_10_PWA_TESTING_SPEC.md | .github/workflows/test.yml | Especificación de la fase 10, que nunca se hizo con ese nombre: el CI es `ci.yml`.
 docs/FASE_9_AVATAR_3D_SPEC.md | frontend/src/components/avatar3d/VrmModel.tsx | Especificación de la fase 9 (avatar 3D), pendiente.
 docs/FASE_9_AVATAR_3D_SPEC.md | frontend/src/components/avatar3d/useLipSync.ts | Especificación de la fase 9 (avatar 3D), pendiente.
@@ -45,7 +46,6 @@ docs/FASE_9_AVATAR_3D_SPEC.md | frontend/src/components/avatar3d/ExpressionContr
 docs/ADMIN_PANEL.md | backend/app/services/admin/empathy_service.py | Servicio retirado el 2026-09-13; el historial de arreglos de la fase 2 lo nombra.
 docs/BACKEND_SERVICES.md | backend/app/services/admin/empathy_service.py | Servicio retirado el 2026-09-13; la sección lo cita como «archivo borrado».
 docs/BACKEND_SERVICES.md | routers/admin/empathy_ratings_router.py | Router retirado el 2026-09-13; la sección lo cita junto al servicio borrado.
-docs/BACKEND_SERVICES.md | tests/test_capas.py | Trinquete que propone el cambio `capas-y-transacciones` (⑩); al crearlo, quitar esta línea.
 docs/DB_SCHEMA.md | docs/DB_SCHEMA_EVOLUTION_002.md | Documento eliminado en la migración de documentación del 2026-05-24; la tabla de la sección 8 lo dice.
 docs/DECISIONES.md | scripts/setup-piper.sh | Guion de la voz de servidor, retirado el 2026-09-06 con D-23 (voz en el navegador); la decisión lo cita para decir que se retira.
 docs/FASES_IMPLEMENTACION.md | scripts/setup-piper.sh | Guion de la voz de servidor, retirado el 2026-09-06 con D-23; la fase 7 conserva su historia.
@@ -55,3 +55,4 @@ docs/FASE_9_AVATAR_3D_SPEC.md | frontend/src/components/avatar3d/AvatarCanvas.ts
 docs/LOCAL_DEV_SETUP.md | .vscode/settings.json | No se versiona a propósito, para no imponer configuración personal; el documento lo dice.
 docs/MODEL_TRAINING.md | scripts/verify_external_docs.py | Propuesta futura del índice de documentos externos, sin implementar.
 docs/PLAN_DE_MITIGACION_2026-09-24.md | settings/primitives/Card.tsx | Componente muerto retirado el 2026-09-27 en `limpieza-previa` (MUE2-03); la fila del plan lo cuenta.
+docs/AUDITORIA_MANUALES_2026-05-24.md | frontend/src/pages/Settings.tsx | Auditoría histórica del 2026-05-24: dice dónde estaba el archivo entonces. Hoy es components/settings/Settings.tsx (2026-11-03, cambio `archivos-grandes`, A-10).

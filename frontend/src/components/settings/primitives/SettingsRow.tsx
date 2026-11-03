@@ -14,7 +14,13 @@ interface SettingsRowProps {
 }
 
 /** Una fila de Ajustes: texto a la izquierda, control a la derecha. */
-export default function SettingsRow({ etiqueta, ayuda, control, debajo, anidada = false }: SettingsRowProps) {
+export default function SettingsRow({
+  etiqueta,
+  ayuda,
+  control,
+  debajo,
+  anidada = false,
+}: SettingsRowProps) {
   return (
     <div className={`ajustes-fila${anidada ? ' ajustes-fila--anidada' : ''}`}>
       <div className="ajustes-fila-cabeza">

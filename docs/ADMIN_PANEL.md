@@ -74,7 +74,7 @@ Los dos nombres en inglés que quedaban se tradujeron: **«Dashboard» → «Res
 
 **Navegación según el rol** (D-29): el revisor clínico solo ve «Eventos de seguridad» —etiqueta en español, porque esa es su navegación entera— y una píldora «Revisión clínica» bajo el título del panel. Los grupos que se quedan sin elementos no se pintan, y los encabezados de grupo desaparecen cuando queda uno solo. Detalle de implementación en `docs/FRONTEND_COMPONENTS.md`.
 
-**La cuenta de quien entra** (2026-10-13): el pie del menú enseña el correo enmascarado, el rol y dos acciones, **«Cambiar contraseña»** y «Cerrar sesión», para los dos roles de personal. Desde el 2026-10-17 el correo se enmascara con `utils/enmascaradoDeCorreo.ts`, la regla del backend (C-1): la del pie era otra, y un correo de una letra se reconstruía («a***@» de `a@…`). Debajo, en su línea y para los dos roles, la versión: «Mabel IA 1.0.0 · d0beb8f» (decisión 26), la misma de Configuración → Estado del sistema; antes decía «ADMIN · V1.0», escrito a mano, y al revisor no le decía ninguna. Pruebas: `components/admin/__pruebas__/barra-lateral.test.tsx` (mutaciones D1P-M8, M10, M10b y M33). Hasta ese día el personal no tenía dónde cambiar su contraseña: el diálogo solo estaba en los Ajustes del estudiante, y `RoleGuard` devuelve al personal al panel. Le quedaba pedir el enlace por correo desde el inicio de sesión —y la cuenta sembrada puede no tener un buzón real— o un despliegue con `ADMIN_RESET_PASSWORD`.
+**La cuenta de quien entra** (2026-10-13): el pie del menú enseña el correo enmascarado, el rol y dos acciones, **«Cambiar contraseña»** y «Cerrar sesión», para los dos roles de personal. Desde el 2026-10-17 el correo se enmascara con `utils/enmascaradoDeCorreo.ts`, la regla del backend (C-1): la del pie era otra, y un correo de una letra se reconstruía («a***@» de `a@…`). Debajo, en su línea y para los dos roles, la versión: «Mabel IA 1.1.0 · d0beb8f» (decisión 26), la misma de Configuración → Estado del sistema; antes decía «ADMIN · V1.0», escrito a mano, y al revisor no le decía ninguna. Pruebas: `components/admin/__pruebas__/barra-lateral.test.tsx` (mutaciones D1P-M8, M10, M10b y M33). Hasta ese día el personal no tenía dónde cambiar su contraseña: el diálogo solo estaba en los Ajustes del estudiante, y `RoleGuard` devuelve al personal al panel. Le quedaba pedir el enlace por correo desde el inicio de sesión —y la cuenta sembrada puede no tener un buzón real— o un despliegue con `ADMIN_RESET_PASSWORD`.
 
 - Es el mismo diálogo (`ChangePasswordModal`): pide la contraseña actual, enseña las reglas de la nueva y ofrece «¿No la recuerdas?», que manda el enlace al correo de la cuenta sin cerrar la sesión.
 - No hay endpoint nuevo. Llama a `PUT /auth/change-password`, que admite cualquier rol con sesión, comparte el límite de intentos del inicio de sesión (R-4) y deja `password_changed` en la bitácora con el rol de quien la cambió. `backend/tests/test_contrasena_del_personal.py` falla si esa ruta gana una guarda de rol.
@@ -129,7 +129,7 @@ Cuatro, repartidas por las secciones de §3.1. Había una quinta hasta el 2026-1
 | Gráfica | Qué significa | Datos | Wrapper |
 |---|---|---|---|
 | **Tiempo de respuesta por día** (30d) — antes «Latencia por día» | La línea roja marca el objetivo de 20 s, y el eje llega siempre hasta ella (`ejeDeLatencia`, el mismo cálculo que Métricas → Rendimiento, desde el 2026-10-18): calculado solo con los datos, con una media de 12 s acababa en 15 s y Recharts no la pintaba, justo cuando el objetivo se cumplía (hallazgo 2 de la revisión; `e2e/panel-estados.spec.ts`, D1P-M47). Su etiqueta «20 s» va dentro del dibujo, encima de la línea: a su derecha, el margen la cortaba en «20» (D1P-M47c); superarla varios días seguidos indica degradación. En la cabecera de la tarjeta, la media de 30 días con su punto de color (verde ≤ 20 s, ámbar ≤ 30, rojo encima), con dos decimales por debajo de un segundo y uno encima | `AVG(latency_ms)` por día, sin el saludo | `MetricLineWithReference`, con las marcas de `ejeDeSegundos` |
-| **Sesiones por día** (30d) | Tendencia de uso | `sessions_per_day` | `LineChartWrapper` rojo |
+| **Sesiones por día** (30d) | Tendencia de uso | `sessions_per_day_30d` | `LineChartWrapper` rojo |
 | **Señales de riesgo detectadas** (14d) — antes «Activaciones de guardrails» | Conteo diario de `risk_detected`. Muchas seguidas pueden ser una época de más tensión, o una lista de palabras vigiladas demasiado amplia (se ajusta en Configuración) | `COUNT(safety_events WHERE event_type='risk_detected')` por día | `BarChartWrapper` naranja |
 | **Eventos de seguridad por tipo** (30d, donut) | Reparto por tipo, con el total en el centro. Cada señal de riesgo suele dejar también unas «Líneas de ayuda»: es estructural, no una pareja estadística | `safety_events_by_type_30d` | `DonutChartWrapper`, con un color fijo por tipo: la señal de riesgo en el rojo de marca, las líneas de ayuda en tinta, el reporte en ámbar. Antes el color seguía el orden de los datos |
 
@@ -137,7 +137,7 @@ Cuatro, repartidas por las secciones de §3.1. Había una quinta hasta el 2026-1
 
 **La leyenda** (2026-10-17): Recharts pinta el texto de cada entrada del color de su serie, y el ámbar de «Reporte» quedaba a 3,2:1 sobre blanco (el verde, a 3,8:1). Desde el 2026-10-17 el texto va en `--ink-700` y el color se queda en el punto (`panel.css`, `.recharts-legend-item-text`), en todas las gráficas del panel. axe, en Chromium, sin violaciones en el Resumen a 320, 390, 768 y 1440 px.
 
-**Claves de las series (contrato backend → frontend):** `sessions_per_day_30d` viaja como `{date, count}` y `latency_per_day_30d` como `{date, avg_ms}`. El frontend debe leer esas claves exactas; no existe un `value` genérico.
+**Claves de las series (contrato backend → frontend):** `sessions_per_day_30d` viaja como `{date, count}` y `latency_per_day_30d` como `{date, avg_ms}`. El frontend debe leer esas claves exactas; no existe un `value` genérico. Desde el 2026-11-03 (`contratos-en-las-fronteras`) lo exige el compilador: `Dashboard.tsx` tipa su respuesta con `ResumenDelPanel` del contrato (`api/tipos.ts`), y una clave que el servidor renombre o quite rompe `tsc`. Con ello salieron las tres formas que la pantalla aceptaba y el servidor no emite: las cifras anidadas en `kpis`, las series sin sufijo (`sessions_per_day`, `latency_per_day`) y el tipo del evento como `type`.
 
 **Estados vacíos**: cada gráfica explica su propia ausencia con `PanelVacio` y un título («Todavía no hay conversaciones · Nadie ha abierto una conversación con Mabel en los últimos 30 días»). Hasta el 2026-10-17 lo hacía un `EmptyChart` local, una de las cuatro formas de hueco del panel (⑬).
 
@@ -146,7 +146,7 @@ Cuatro, repartidas por las secciones de §3.1. Había una quinta hasta el 2026-1
 - **Refresco** (PER2-05, 2026-11-02): cada 30 s el Resumen vuelve a pedir `/admin/dashboard` sin encender el indicador de carga. La barra lateral pide el mismo endpoint cada 60 s para sus contadores (`useAdminStore.fetchOnce`, desde `AdminLayout`). **Las dos cosas solo corren con la pestaña a la vista**, con el gancho compartido `useSondeoVisible`: con el panel en una pestaña de fondo o la ventana minimizada no sale ninguna petición (antes, tres por minuto con el Resumen abierto, de unas 16 consultas agregadas cada una), y al volver se refresca en el acto y se reanuda el intervalo. La carga con la que cada pantalla se abre no cambia, tampoco si se abre oculta. El sondeo es solo el de las cifras: no pregunta por el modelo, ni cada tic ni al volver a la pestaña (la regla del punto siguiente). Pruebas: `hooks/__pruebas__/sondeo-visible.test.tsx` y `pages/admin/__pruebas__/resumen-con-la-pestana-oculta.test.tsx`.
 - **El modelo**: se comprueba al entrar, al pulsar «Actualizar» y al pulsar «Reintentar cargar el resumen», nunca con un temporizador mientras esté despierto o caído (PER3-03); mientras despierta, cada 30 s y ocho veces como mucho (`resumen-no-despierta-al-modelo.test.tsx`).
 - **Un error de carga** se avisa con `BannerDeError`, cuyo botón se llama «Reintentar cargar el resumen».
-- Pruebas: `pages/admin/__pruebas__/resumen-por-preguntas.test.tsx` (el orden de las secciones, los enlaces, el «Nada pendiente», la cifra que no llegó y el punto de color), y las de `eventos-sueltos`, `cola-sin-llaves`, `estados-de-eventos-en-el-panel` y `checkin-fuera-del-panel`, que siguen en verde.
+- Pruebas: `pages/admin/__pruebas__/resumen-por-preguntas.test.tsx` (el orden de las secciones, los enlaces, el «Nada pendiente», la cifra que no llegó y el punto de color), y las de `eventos-sueltos`, `cola-sin-llaves`, `estados-de-eventos-en-el-panel` y `checkin-fuera-del-panel`, que siguen en verde; y `resumen-y-metricas-con-el-contrato.test.tsx`, que pinta el Resumen y las cuatro pestañas de Métricas con la forma exacta que emite el servidor (pasa igual contra el código de antes de tipar: caracteriza, no cambia nada).
 
 ### 3.5 Historial de fixes
 
@@ -292,7 +292,7 @@ Hasta ese día el registro solo admitía `INSTITUTIONAL_EMAIL_DOMAINS` (`academi
 
 ### Cuentas de personal frente a estudiantes
 
-`_STAFF_ROLES` (backend) y `STAFF_ROLES` / `isStaffRole` (frontend) cubren `admin` y `clinical_reviewer`: esas cuentas quedan fuera de deshabilitar, eliminar y asignación —individual o masiva— de cohorte, y no se pueden seleccionar en el listado. Los nombres del contrato público (`skipped_admin`, `CANNOT_DISABLE_ADMIN`, `CANNOT_DELETE_ADMIN`) se **conservaron a propósito** pese a cubrir ahora más roles: renombrarlos habría roto al cliente. Lo que cambió es el texto que ve la persona («una cuenta de personal»).
+`ROLES_DEL_PERSONAL` (backend, `schemas/vocabularios.py`) y `STAFF_ROLES` / `isStaffRole` (frontend) cubren `admin` y `clinical_reviewer`: esas cuentas quedan fuera de deshabilitar, eliminar y asignación —individual o masiva— de cohorte, y no se pueden seleccionar en el listado. Los nombres del contrato público (`skipped_admin`, `CANNOT_DISABLE_ADMIN`, `CANNOT_DELETE_ADMIN`) se **conservaron a propósito** pese a cubrir ahora más roles: renombrarlos habría roto al cliente. Lo que cambió es el texto que ve la persona («una cuenta de personal»).
 
 Además, el filtro de participantes de investigación pasó de `role != 'admin'` a `role == 'student'`: una cuenta de estudiante promovida a revisora conserva su consentimiento y se habría colado en los datos de la tesis.
 
@@ -389,6 +389,8 @@ Cada reporte muestra:
 
 ## 6. Sección: Métricas
 
+> **El contrato de cada pestaña** (desde el 2026-11-03, T-2 de `contratos-en-las-fronteras`): el Resumen y las cuatro pestañas tienen su modelo en `backend/app/schemas/metricas.py`, publicado en el contrato de la API (`frontend/src/api/generado/openapi.json`). Ningún número cambió: el servicio no se tocó, y las pruebas exigen que cada respuesta sea byte a byte la de antes (`docs/API_REFERENCE.md`, «Admin · Metrics»). Una clave que el servicio añada sin declararla hace fallar la respuesta en las pruebas, en lugar de llegar o no llegar al panel según quién la lea. Las interfaces escritas a mano de `Metrics.tsx` y `Dashboard.tsx` siguen hasta que el panel use los tipos generados.
+
 **Ruta:** `/admin/metrics?tab=usage|wellbeing|technical|safety` (con `tab=study`, un enlace de antes del 2026-10-18, abre Uso: §6.6)
 **Endpoints:**
 - `GET /api/v1/admin/metrics/usage`
@@ -400,6 +402,8 @@ Cada reporte muestra:
 - `GET /api/v1/admin/users/cohorts` (carga del select de cohorte)
 
 **Servicio:** `app/services/admin/metrics_service.py::AdminMetricsService`
+
+**En el cliente** (2026-11-03): las cuatro pestañas piden su ruta con `leerMetricas` (`api/admin/metricas.ts`, a través de `useTabFetch`) y tipan la respuesta con `MetricasDeUso`, `MetricasDeBienestar`, `MetricasTecnicas` y `MetricasDeSeguridad`, que salen del contrato; las copias que cada pestaña llevaba escritas a mano se retiraron. El contrato admite `null` en un percentil de latencia (un día sin tiempos medidos): la ficha de un solo día pinta «—» en ese caso.
 
 ### 6.1 Toolbar global (filtros)
 
@@ -618,7 +622,7 @@ Los endpoints retirados eran `GET /queue`, `POST /`, `GET /rated`,
 
 1. **Nadie podía usarlo.** Medición en producción: 0 filas en `empathy_ratings`,
    0 cohortes asignadas y 0 consentimientos con alcance de investigación
-   (`uso_mejora_anon`). El filtro de elegibilidad de `consent_eligibility.py`
+   (`uso_mejora_anon`). El filtro de elegibilidad de `research_eligibility_repository.py`
    dejaba la cola permanentemente vacía.
 2. **«Cargar más» descartaba el trabajo del evaluador.** El botón refetcheaba
    la cola con `ORDER BY random()` y reemplazaba el estado local, perdiendo los
@@ -872,7 +876,7 @@ Llaves conocidas (`system_config` table):
 - **Bajo 640 px** (2026-10-18, lo encontró la matriz de tamaños, §13.9): cada línea de crisis pone el nombre en su propia línea y el número junto a «Eliminar» (`.fila-de-linea-de-crisis`), y «Estado del sistema» apila el nombre de cada fila sobre su valor (`.tabla-de-estado`). La rejilla de tres columnas (nombre, 180 px de número y el botón) y la columna fija de 260 px no cabían, y la sección, que recorta para redondear sus esquinas, escondía «Eliminar» y medio valor sin que la página se desplazara de lado: ni axe ni la comprobación de desplazamiento lo veían.
 - Pruebas: `dialogos-de-configuracion.test.tsx` (D1P-M5, M6 y M6b), `consentimiento-en-configuracion.test.tsx` (el índice y el visor, D1P-M2) y los dos casos nuevos de `components/__pruebas__/modales-son-dialogos.test.tsx` (D1P-M3 y M4). axe en Chromium, sin violaciones ni desplazamiento lateral a 320, 390, 768 y 1440 px, también con el texto completo desplegado.
 
-Sección 05, «Estado del sistema»: la fila «Versión de la app» enseña la versión publicada —la de `frontend/package.json`, 1.0.0 desde el 2026-10-17 (decisión 26), que Vite pone al compilar como `__APP_VERSION__` y que `backend/tests/test_version_de_la_app.py` ata a `APP_VERSION` del backend— y, al lado, el hash corto del commit con el que se construyó lo que sirve producción («1.0.0 · d0beb8f») (`frontend/src/utils/versionDeLaApp.ts`, tarea 7.4 de `limpieza-previa`, 2026-09-27), o «compilación local» si el build no lo recibió. Sirve para confirmar qué versión está desplegada (`docs/DEPLOY_RUNBOOK.md` §3.7).
+Sección 05, «Estado del sistema»: la fila «Versión de la app» enseña la versión publicada —la de `frontend/package.json`, 1.1.0 desde el 2026-11-03 (decisión 89 del plan de cierre; 1.0.0 desde el 2026-10-17, decisión 26), que Vite pone al compilar como `__APP_VERSION__` y que `backend/tests/test_version_de_la_app.py` ata a `APP_VERSION` del backend— y, al lado, el hash corto del commit con el que se construyó lo que sirve producción («1.1.0 · d0beb8f») (`frontend/src/utils/versionDeLaApp.ts`, tarea 7.4 de `limpieza-previa`, 2026-09-27), o «compilación local» si el build no lo recibió. Sirve para confirmar qué versión está desplegada (`docs/DEPLOY_RUNBOOK.md` §3.7).
 
 ### 9.1 Apagar la detección de riesgo (D-29, 2026-09-14)
 
@@ -931,7 +935,7 @@ Ninguna de las dos afecta al **borrador**: se sigue pudiendo guardar un document
 
 **Qué es.** Cada motor que la plataforma sabe usar es una **ficha declarada en el código** del servidor (`backend/app/services/llm/motores.py`; adicional 2 del PO): su adaptador, su dirección, su modelo, de qué variables sale su clave, su prompt, sus topes, su ventana de contexto, cómo se le apaga el razonamiento oculto, sus tiempos de espera y los nombres que el filtro de identidad no le deja decir. Hoy hay dos: **Mabel-Gemma4 v1** (el fine-tune en Modal, el motor del estudio) y **Gemini** (el respaldo). La sección **enseña las fichas y deja elegir cuál responde**; las fichas no se editan desde el panel, a propósito: dirección, modelo, clave y topes son del código y del entorno del servidor.
 
-**Qué se ve** (componente `frontend/src/components/admin/SeccionDelModelo.tsx`, que `Config.tsx` monta en la tarjeta 04):
+**Qué se ve** (componente `frontend/src/components/admin/SeccionDelModelo.tsx`, que `Config.tsx` monta en la tarjeta 04; las otras cuatro tarjetas viven en `frontend/src/components/admin/config/` desde el 2026-11-03, `docs/FRONTEND_COMPONENTS.md`):
 
 - **Una tarjeta por motor declarado**, con su nombre, su descripción, el adaptador, el modelo y si su clave está configurada. La del motor que responde lleva el filo rojo y «Responde ahora». Las demás, un botón «Activar «…»».
 - **La ficha entera del motor activo**: modelo, dirección (o «sin dirección propia» con el SDK de Gemini), clave enmascarada, espera por petición, plazo del arranque en frío, topes, ventana de contexto (y a cuánto se recorta lo que se manda), cómo se apaga el razonamiento oculto, si el prompt es fijo o admite anexos, y los nombres que no le deja decir. Donde un valor sale de una variable de entorno, se dice cuál (`de LLM_MODEL`): cambiarla pide reiniciar el servidor. El prompt de sistema, plegado («Ver el prompt de sistema»).
@@ -1253,7 +1257,7 @@ Origen: code-review automático del commit que ingresó:
 
 ### F2 — GeminiSection skeleton eterno si falla `GET /admin/llm-info` 🟠 MED-HIGH
 
-- **Archivo**: `frontend/src/pages/admin/Config.tsx:1494` (render gate).
+- **Archivo**: la sección Gemini de `Config.tsx` (render gate) (la sección del modelo se reescribió como fichas, `SeccionDelModelo.tsx`; este hallazgo describe el código de entonces).
 - **Bug**: si la llamada falla en mount, `info=null` + `loadingInfo=false` → el render gate `loadingInfo || !info` cae al skeleton para siempre. El botón "Probar conexión" está dentro del `else` branch (no renderiza). Único feedback: un toast rojo que auto-dismiss en 5s.
 - **Fix recomendado**: cuando `loadingInfo === false && info === null`, renderizar bloque de error con mensaje + botón "Reintentar" que invoca `loadInfo()` de nuevo. NO mantener el skeleton porque transmite "estoy cargando" mintiendo.
 - **Verificación manual**: matar el backend, recargar `/admin/config`, confirmar que se ve un mensaje claro + botón.
@@ -1272,21 +1276,21 @@ Origen: code-review automático del commit que ingresó:
 
 ### F4 — Payload persistido en `llm_last_test` omite `model` → stale chip post .env swap 🟠 MEDIUM
 
-- **Archivos**: `backend/app/services/admin/config_service.py:557-564` (omisión), `backend/app/schemas/admin.py:296-308` (schema `LLMLastTestInfo`), `frontend/src/pages/admin/Config.tsx:1403-1408` (interface `LLMLastTest`).
+- **Archivos**: `backend/app/services/admin/config_service.py:557-564` (omisión), `backend/app/schemas/admin.py:296-308` (schema `LLMLastTestInfo`), la sección Gemini de `Config.tsx` (interface `LLMLastTest`, la sección del modelo se reescribió como fichas, `SeccionDelModelo.tsx`; este hallazgo describe el código de entonces).
 - **Bug**: el comentario justifica la omisión como "evitar drift si admin cambia .env", pero crea peor problema: admin testea modelo X (OK), 2h después cambia `LLM_MODEL` en .env y reinicia, vuelve al panel y ve "Modelo: nuevoX" + chip "Última prueba: OK · hace 2h" → asume falsamente que el nuevo modelo está validado.
 - **Fix recomendado**: incluir `model` en el payload persistido + en el schema `LLMLastTestInfo` + en el frontend `LLMLastTest`. En el render, comparar `last_test.model` con `info.model`; si difieren mostrar warning visible: "Esta prueba fue contra `<old_model>`, no contra el modelo actual `<new_model>`. Vuelve a probar."
 - **Sub-fix alternativo**: si se hace F1 bien (router-side commit), incluir el resultado completo en el response del POST y que el frontend lo use sin segundo roundtrip (ver F8).
 
 ### F5 — SystemStatusSection degradación silenciosa si falla `/admin/services-health` 🟠 MEDIUM
 
-- **Archivo**: `frontend/src/pages/admin/Config.tsx:1755` (fetchHealth + render).
+- **Archivo**: `frontend/src/components/admin/config/SystemStatusSection.tsx` (fetchHealth + render; hasta el 2026-11-03 estaba en `Config.tsx`).
 - **Bug**: cuando el fetch falla, `loading=false + data=null` → la tabla cae a render solo las 2 filas frontend-only (Versión + Service Worker) sin badge de error. Toast desaparece en 5s. Admin distraído ve "todo bien" cuando podría haber DB/LLM/Piper caídos. Único indicador subtle: footer text "Sin datos aún." vs timestamp normal.
 - **Fix recomendado**: cuando `data === null && !loading`, renderizar banner rojo arriba de la tabla "No se pudo cargar el estado de servicios. Pulsa 'Volver a comprobar' para reintentar." y aplicar `border-danger` al SectionCard.
 - **Verificación**: matar backend, refrescar página, confirmar que es imposible no notar el problema.
 
 ### F6 — `formatRelativeTime` devuelve textos negativos con clock skew 🟡 LOW
 
-- **Archivo**: `frontend/src/pages/admin/Config.tsx:1655`.
+- **Archivo**: `formatRelativeTime`, que estaba en `Config.tsx` y hoy es `haceCuanto` en `frontend/src/utils/formatoDeFechas.ts`.
 - **Bug**: si el reloj del cliente está ≥60s adelantado vs servidor, `Date.now() - new Date(iso)` da negativo. `Math.floor(-70/60)` retorna `-2`. El branch `if (sec < 60)` matchea para sec=-70 → "hace -70 s". Para skews mayores: "hace -1 min", "hace -2 min", etc. Daña confianza en el panel.
 - **Fix recomendado**: una línea al inicio: `const diffMs = Math.max(0, Date.now() - new Date(iso).getTime())`. Cero líneas adicionales.
 
@@ -1299,7 +1303,7 @@ Origen: code-review automático del commit que ingresó:
 
 ### F8 — `runTest` descarta el response del POST y hace segundo roundtrip 🟡 LOW (UX)
 
-- **Archivo**: `frontend/src/pages/admin/Config.tsx:1493` (`runTest`).
+- **Archivo**: `runTest`, de la sección Gemini de `Config.tsx` (la sección del modelo se reescribió como fichas, `SeccionDelModelo.tsx`; este hallazgo describe el código de entonces).
 - **Bug**: POST `/admin/config/gemini/test` devuelve el resultado completo (ok, latency_ms, model, error). El handler lo descarta y hace un segundo GET `/admin/llm-info` para refrescar el chip. Si el segundo falla (502, red flaky), el admin ve "toast verde + toast rojo" simultáneos y el chip sigue stale.
 - **Fix recomendado** (2 opciones):
   - **A** (frontend): usar la response del POST inmediatamente para hidratar local last_test (optimistic update), llamar loadInfo en background sin bloquear.
@@ -1378,7 +1382,7 @@ Captura común: `actor_id`, `actor_role`, `action`, `target_type`, `target_id`, 
 
 ### 12.5 Consent-scope eligibility (research vs operacional)
 
-El campo `consents.scope` (`solo_uso` | `uso_mejora_anon`) dejó de ser decorativo: define qué datos entran a las superficies de investigación. Single source of truth: `backend/app/services/consent_eligibility.py` (`get_research_eligible_user_ids`).
+El campo `consents.scope` (`solo_uso` | `uso_mejora_anon`) dejó de ser decorativo: define qué datos entran a las superficies de investigación. Single source of truth: `backend/app/repositories/research_eligibility_repository.py` (`ResearchEligibilityRepository.eligible_user_ids`; hasta el 2026-11-03, la función `get_research_eligible_user_ids` del módulo `consent_eligibility` de los servicios).
 
 **Regla:** un usuario es research-eligible si su última fila no-revocada en `consents` tiene `scope = 'uso_mejora_anon'`. NO se exige que esa fila pertenezca a la `consent_version` activa actual — así, publicar una nueva versión no vacía el dashboard mientras los usuarios re-aceptan.
 
@@ -1498,7 +1502,7 @@ Una advertencia de método: la primera medición de estados dio dos falsos «ser
 - ~~**La adopción de la capa compartida es parcial, a propósito.**~~ **Completada el 2026-10-17** (cambio `repaso-del-panel`, que absorbió ⑬): el Resumen, Configuración, Métricas y las dos fichas usan `BannerDeError`, el formato de fechas y de cifras comunes y `RangoDeFechas`, y `frontend/src/test/capa-compartida-del-panel.test.ts` falla si vuelve una copia (`docs/FRONTEND_COMPONENTS.md`, «Capa compartida, completa»).
 - **Los placeholders siguen en `--ink-400`** (3,87:1 sobre blanco) por decisión del sistema de diseño. axe no mide placeholders.
 - ~~**Dos violaciones de WCAG 2.2 AA en estados que la red solo mide si la base tiene los datos que los producen**~~ (CAL2-03, auditoría del 2026-09-24). **Cerradas el 2026-10-17** (cambio `repaso-del-panel`): las fichas usan `--success-700` y `--warn-700` (`metricas-rendimiento-un-dia.test.tsx`, D1P-M1, y el estado «Métricas · Rendimiento con un solo día» de `panel-estados.spec.ts`), y el visor del consentimiento es `keyboardScrollable` con nombre (`consentimiento-en-configuracion.test.tsx`, D1P-M2, y el estado del texto completo, que ahora simula un texto más largo que su caja). Lo que decía este punto:
-  - Con un solo día de datos, las fichas P50 y P95 de Métricas → Rendimiento pintan el valor con los colores de gráfica `success` y `warning` (`Metrics.tsx:886-887`): 3,76:1 y 3,18:1 sobre blanco, según axe. Arreglo: `--success-700` y `--warn-700`.
+  - Con un solo día de datos, las fichas P50 y P95 de Métricas → Rendimiento pintan el valor con los colores de gráfica `success` y `warning` (`TabTechnical.tsx`, en `components/admin/metricas/`): 3,76:1 y 3,18:1 sobre blanco, según axe. Arreglo: `--success-700` y `--warn-700`.
   - El visor del texto completo del consentimiento en Configuración (`Config.tsx:241-246`) no se puede desplazar con el teclado. Arreglo: `keyboardScrollable` y `ariaLabel` en su `Scrollable`.
 - **La parte del estudiante no se auditó en navegador en esta fase.** Tiene axe en jsdom, sin contraste (`vistas-de-sesion.test.tsx`), y su pestaña sigue diciendo «Mabel».
 - **Nada de esto es una prueba con usuarios.** axe verifica los criterios que se pueden automatizar; los que dependen del juicio —orden lógico de lectura, textos que se entienden, que la ayuda ayude— no los verifica ninguna herramienta. Tampoco se ha pasado un lector de pantalla real (NVDA, VoiceOver).

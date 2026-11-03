@@ -42,9 +42,9 @@ from app.middleware.auth import require_consent
 from app.models.consent import Consent
 from app.models.consent_version import ConsentVersion
 from app.repositories.consent_repository import ConsentRepository
+from app.repositories.research_eligibility_repository import ResearchEligibilityRepository
 from app.services.account_service import AccountService
 from app.services.admin.users_service import AdminUsersService
-from app.services.consent_eligibility import get_research_eligible_user_ids
 from app.services.history_service import HistoryService
 from tests.support import FakeAsyncSession, make_user
 
@@ -112,7 +112,7 @@ async def _panel(sesion, uid):
 
 
 async def _elegibilidad(sesion, uid):
-    await get_research_eligible_user_ids(sesion)
+    await ResearchEligibilityRepository(sesion).eligible_user_ids()
 
 
 async def _exportacion(sesion, uid):

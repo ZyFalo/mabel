@@ -4,7 +4,7 @@
 Las operaciones sobre una conversación concreta SHALL responder 403 cuando la conversación es de otro estudiante y 404 cuando no existe. Son estas: leerla, finalizarla, renombrarla, ajustar su check-in, listar sus mensajes, pedir el saludo, enviar un mensaje, y leer o guardar su valoración.
 - En los dos casos NO SHALL escribir nada, ni llamar al modelo, ni gastar cupo del límite de llamadas.
 - La comprobación SHALL vivir en un solo sitio, `SessionService.get_session`, que también usan, a través de `ChatService`, el saludo y el envío.
-- Las valoraciones comprueban en el router hasta que A-3 (cambio `capas-y-transacciones`) las lleve a un servicio.
+- Las valoraciones comprueban en `SessionRatingService` desde A-3 (cambio `capas-y-transacciones`), que admite a propósito una conversación oculta; por eso no pasan por `SessionService.get_session`.
 
 #### Scenario: Conversación de otro estudiante
 - **GIVEN** una conversación de otro estudiante
@@ -78,7 +78,7 @@ Las rutas del ciclo de vida SHALL conservar este contrato:
 - **GIVEN** una conversación con el check-in respondido
 - **WHEN** el estudiante lo ajusta dos veces
 - **THEN** `meta.checkin_original` guarda el primero, `meta.checkin_ediciones` tiene dos entradas y `checkin_completed_at` no cambia
-- **Verificado por**: `backend/tests/test_ajuste_del_checkin.py` (ya existente; tras la separación construye `SessionService` en vez de `ChatService`, con las mismas aserciones)
+- **Verificado por**: `backend/tests/test_ajuste_del_checkin.py` (ya existente; sigue construyendo `ChatService`, que desde la separación hereda el método de `SessionService`, con las mismas aserciones)
 
 #### Scenario: Guarda invertida
 - **WHEN** `update_checkin` deja de guardar `checkin_original`, finalizar dos veces se acepta o crear deja de reintentar tras `IntegrityError`

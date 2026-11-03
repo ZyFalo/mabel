@@ -31,7 +31,9 @@ export default function ConsentRejected() {
               fontFamily: 'var(--font-sans)',
             }}
           >
-            Respetamos tu<br />decisión.
+            Respetamos tu
+            <br />
+            decisión.
           </p>
           <p style={{ fontSize: 15, opacity: 0.85, margin: 0, maxWidth: 380, lineHeight: 1.55 }}>
             El consentimiento informado es necesario para utilizar Mabel IA bajo la Ley 1581/2012.

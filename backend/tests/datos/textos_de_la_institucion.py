@@ -22,15 +22,15 @@ CORREO_ANTERIOR = "ana.vieja@ejemplo.invalid"
 
 def textos_que_nombran_a_la_universidad() -> dict[str, str]:
     """Cada texto, con su nombre. Los correos van en `<nombre>/asunto`, `/texto` y `/html`."""
-    from app.services import chat_service
     from app.services import email_templates as correos
+    from app.services.chat.entrada_del_modelo import _voice_mode_system_suffix
     from app.services.llm import prompts, vigilancia
 
     textos: dict[str, str] = {
         "prompt_fijo_mabel_v1": prompts.MABEL_GEMMA4_SYSTEM_PROMPT,
         "prompt_generico": prompts.MABEL_GENERICO_SYSTEM_PROMPT,
         "frase_de_identidad": vigilancia.FRASE_DE_IDENTIDAD,
-        "sufijo_del_modo_voz": chat_service._voice_mode_system_suffix(),
+        "sufijo_del_modo_voz": _voice_mode_system_suffix(),
     }
 
     correos_de_prueba = {

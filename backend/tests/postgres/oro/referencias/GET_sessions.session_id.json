@@ -1,0 +1,155 @@
+{
+  "ruta": "GET /api/v1/sessions/{session_id}",
+  "casos": [
+    {
+      "caso": "estudiante",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/sessions/<sesion:ana-1>"
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "avatar_used": false,
+          "checkin_completed_at": "<t:-10d 12:00:00|9999-99-99T99:99:99Z>",
+          "checkin_opt_in": true,
+          "checkin_payload": {
+            "energy": 2,
+            "mood": 5,
+            "stress": 3
+          },
+          "ended_at": "<t:-10d 12:30:00|9999-99-99T99:99:99Z>",
+          "id": "<sesion:ana-1>",
+          "meta": null,
+          "started_at": "<t:-10d 12:00:00|9999-99-99T99:99:99Z>",
+          "topic_hint": "Semana de exámenes"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "admin",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/sessions/<sesion:ana-1>"
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "revisión clínica",
+      "quien": "revisor (revisora)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/sessions/<sesion:ana-1>"
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "sin sesión",
+      "quien": "anónimo",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/sessions/<sesion:ana-1>"
+      },
+      "respuesta": {
+        "estado": 401,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "No autenticado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "oculta",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/sessions/<sesion:ana-oculta>"
+      },
+      "respuesta": {
+        "estado": 404,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Sesión no encontrada"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "sin historial (Beto)",
+      "quien": "estudiante (beto)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/sessions/<sesion:beto-vieja>"
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "avatar_used": false,
+          "checkin_completed_at": null,
+          "checkin_opt_in": true,
+          "checkin_payload": null,
+          "ended_at": "<t:-8d 12:10:00|9999-99-99T99:99:99Z>",
+          "id": "<sesion:beto-vieja>",
+          "meta": {
+            "saludo_generado_at": "<t:-8d 12:00:05|9999-99-99T99:99:99+99:99>"
+          },
+          "started_at": "<t:-8d 12:00:00|9999-99-99T99:99:99Z>",
+          "topic_hint": null
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "ajena (Beto en la de Ana)",
+      "quien": "estudiante (beto)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/sessions/<sesion:ana-1>"
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "inexistente",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/sessions/<inexistente>"
+      },
+      "respuesta": {
+        "estado": 404,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Sesión no encontrada"
+        }
+      },
+      "efecto": {}
+    }
+  ]
+}

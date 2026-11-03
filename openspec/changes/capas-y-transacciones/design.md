@@ -1,5 +1,20 @@
 ## Context
 
+### Actualización del 2026-11-03, sobre `ca89dc8` (decisión 88)
+
+El cambio se implementa ahora, con producción congelada en la 1.0.0. Lo que cambió en el código desde el 2026-09-27, y cómo se adapta cada decisión (el resto de la sección conserva la verificación del 27 como historia):
+
+- **El retiro del estudio** (decisión 63, 2026-10-18) quitó `survey_responses`, `empathy_ratings`, `AdminStudyImportService`, la pestaña Estudio, el SUS del Resumen y el detector de ⑧ (`test_datos_de_investigacion.py`). `alcances-del-admin` (decisión 35) quitó el check-in del panel: Bienestar es solo la Satisfacción, y no hay CSV de Bienestar. Las superficies de investigación que quedan son **Uso, Bienestar, Técnicas, las tres series del Resumen (la valoración media de 30 días, las sesiones por día y la latencia por día) y los CSV de Uso y Rendimiento**, sobre `sessions`, `messages` y `session_ratings`. El filtro se escribe a mano en 7 sitios, sin lecturas directas de la lista.
+- **Seguridad es operativa** desde `eventos-sueltos` (decisión 33, 2026-10-13): la tasa de infracciones, las palabras clave, los eventos por día y por tipo y su CSV cuentan todos los eventos. La «diferencia entre la tasa y su CSV» que se observó el 27 ya no existe, y la pregunta abierta al PO se cae. Seguridad pasa a las cifras que cuentan a todos (decisión 4, pieza de PostgreSQL).
+- **La regla de elegibilidad la usan también dos guiones de la tesis** (`scripts/checkins_de_la_tesis.py` y `scripts/cifras_de_seguridad_de_la_tesis.py`), y 12 pruebas la sustituyen con `monkeypatch` por su nombre en el módulo. Decisión 3: los guiones construyen el repositorio sobre su sesión, y las pruebas sustituyen el método `ResearchEligibilityRepository.eligible_user_ids` (sus dobles ya ignoran el argumento, así que sirven tal cual).
+- **Los recuentos** (el detector de la decisión 1): consultas fuera de las capas de datos en 11 archivos (31 en `metrics_service`, 24 en `users_service`, 7 en `history_service`, 5 en `account_service`, 4 en `config_service`, 4 en `session_router`, 2 en `audit_logs_router`, 2 en `consent_eligibility`, 2 en `notas_de_revision`, 1 en `audit_service` y 1 en el `users_router` del panel); escrituras en 5 (4 en `users_service`, 4 en `history_service`, 3 en `config_service`, 1 en `chat_service` y 1 en `session_router`); 22 `commit()` en routers y 4 en repositorios; 1 import HTTP en `core/`. Decisión 2: los routers bajan de 22 a **16** `commit()`, no a 15, porque la exportación de la bitácora confirma en cada lote desde E-4 (suelta la conexión mientras el navegador descarga, como R2-5).
+- **Las búsquedas de `users` en `users_service` son 11**: la del alta de revisión clínica (`create_clinical_reviewer`, 2026-10-17) busca el correo sin excluir a nadie. Decisión 6: `UserRepository` gana `get_by_ids`, `get_by_email_excluding` (el cambio de correo, con `scalar_one_or_none` como hoy), `list_by_email_lower` (el alta de revisión clínica, que hoy lee la lista entera: así un correo repetido con otras mayúsculas sigue respondiendo lo mismo en los dos caminos), `find_ids_by_email_fragment`, `get_emails_by_ids` y `list_distinct_cohorts`, cada uno con la sentencia de hoy; las búsquedas por un id usan el `get_by_id` que ya existe, que construye la misma sentencia. `list_users` ya lo reescribió E-4 (⑮), y se queda en el servicio con su techo: decisión 6 no lo movía.
+- **Los textos ya llevan tilde** («Sesión no encontrada», C-2): el spec de las valoraciones se corrige.
+- **El limitador**: `RECORDATORIO_DEL_SOS` se queda en `core/limites.py`, porque `chat_service.py` también lo usa para cerrar un turno sin respuesta, y un servicio no importa de `middleware/`. Es un texto, no HTTP. `limites_http.py` lo importa de ahí.
+- **⑪ no ha entrado**: las valoraciones van en un `SessionRatingService` nuevo (decisión 7), que ⑪ podrá absorber.
+- **La red de contratos** (`backend/tests/test_red_de_contratos.py`, la foto de `app.openapi()`, y `backend/tests/postgres/oro/`, las respuestas de referencia de las 74 rutas con lo que cada petición escribe en la base) llegó a `release/testing` en `6d96d36` y el cambio se rebasó sobre ella. Pilló una diferencia que la suite no veía: FastAPI publica el docstring de cada ruta como su `description` en OpenAPI, y los de cinco rutas tocadas (las dos de valoraciones, ocultar, apagar el historial y borrar todo) se habían retocado. Se devolvieron palabra por palabra, y la nota nueva va en un comentario. Con eso, la red pasa en cada grupo sin regenerar ninguna referencia.
+- **Ocultar lo que ya está oculto** confirma como antes: un commit sin escrituras, porque la ruta siempre confirmaba. Quitarlo no cambia nada en la base y sí una costumbre que la red no puede ver; el escenario del spec queda en «no escribe bitácora».
+
 Todo lo de esta sección se comprobó el 2026-09-27 sobre `ef68825`, con las versiones de `requirements.lock` (FastAPI 0.141.1, Starlette 1.7.0, SQLAlchemy 2.1.1, pydantic 2.13.5) y pytest-asyncio 1.4.0 (del lock de desarrollo). `pytest --collect-only` recoge 2 295 pruebas. Los recuentos son del AST de `backend/app/`: cuentan llamadas, no texto. El `grep` de esta máquina es ugrep, así que las búsquedas de texto se hicieron con `git grep`.
 
 **La regla y cuánto se aparta el código de ella.** `docs/BACKEND_SERVICES.md` §1 (`:12-19`, reescrito por ⑧ en `6e89305`) dice: repositorio obligatorio para escribir y para toda lectura con una regla de privacidad; los agregados analíticos pueden vivir en el servicio. Fuera de `repositories/` y `models/` hay hoy:
@@ -123,7 +138,7 @@ En `repositories/` hay 4 `commit()`. `core/` y `middleware/` no construyen SQL, 
    - *Descartado*: una instantánea dorada permanente. Es frágil ante cualquier cambio legítimo; la comparación dorada se hace una vez (decisión 5).
    - Seguridad queda fuera de la pieza del CI porque su numerador usa `OR user_id IS NULL` a propósito (D-14). La cubre la pieza de PostgreSQL con su forma de hoy.
 
-5. **Un volcado antes y después, de una vez.** `backend/scripts/volcar_superficies_de_investigacion.py` siembra una base local desechable con la misma siembra que la prueba de PostgreSQL. Después vuelca, con un reloj y una clave de seudónimos fijos, cada método de métricas en JSON y cada pestaña del CSV. Se niega a correr si la base no es local o si su nombre no lleva «prueba» o «test».
+5. **Un volcado antes y después, de una vez.** `backend/scripts/volcar_superficies_de_investigacion.py` siembra una base local desechable con la misma siembra que la prueba de PostgreSQL. Después vuelca, con un reloj y una clave de seudónimos fijos, cada método de métricas en JSON y cada pestaña del CSV. Se niega a correr si la base no es local o si su nombre no lleva «prueba» o «test». ~~(…o si su nombre no lleva «prueba» o «test»)~~ **Revisado el 2026-11-03** (hallazgo 6 de la revisión de código): el nombre tiene que empezar o acabar por la marca (`prueba_`, `test_`, `_prueba`, `_test` y plurales), porque `mabel_latest` contiene «test»; y si falta la carpeta `tests/` (de donde importa la siembra) falla diciéndolo.
    - Se ejecuta antes del grupo 6 y después de cada tarea que toque consultas, y los volcados se comparan con `cmp`.
    - Queda fuera de la imagen por la lista de permitidos del `.dockerignore` (spec `despliegue`).
    - Sirve después a cualquier cambio que toque las consultas de la tesis, como la paginación de E-4 (⑮) o una futura partición de `metrics_service.py`.
@@ -136,7 +151,7 @@ En `repositories/` hay 4 `commit()`. `core/` y `middleware/` no construyen SQL, 
    - *Descartado*: dejar las tres de los routers. Sin ellas no hay invariante «ningún router construye SQL».
 
 7. **Las valoraciones: `SessionRatingRepository` y `SessionRatingService`, en inglés, como `SessionRating` y sus esquemas.**
-   - **El repositorio** (`get_for_user(session_id, user_id)`, `create(...)`, `update_rating(row, rating)`) solo hace `flush`.
+   - **El repositorio** (`get_for_user(session_id, user_id)` y `upsert(session_id, user_id, rating)`) no confirma. ~~`create(...)` y `update_rating(row, rating)`~~ **Revisado el 2026-11-03** (hallazgo 2 de la revisión de código): `upsert` es un solo `INSERT … ON CONFLICT (session_id, user_id) DO UPDATE … RETURNING`, porque «leer y, si no hay, insertar» daba un 500 con dos primeras valoraciones simultáneas.
    - **El servicio** carga la sesión con `SessionRepository.get_by_id(session_id, include_hidden=True)`, como hoy (sin filtro de ocultas). Después comprueba la propiedad con los centinelas `SESSION_NOT_FOUND` y `ACCESS_DENIED`, escribe la bitácora solo si el valor cambia y confirma una vez.
    - **El router** traduce los centinelas por igualdad, en la línea de A-8, a los mismos 404 y 403 con los mismos textos, y responde con el mismo `SessionRatingResponse`.
    - **Si ⑪ `archivos-grandes` entró antes**, `get_rating` y `rate` van en su `SessionService` y no se crea `SessionRatingService`. El repositorio, las pruebas y el contrato no cambian.
@@ -151,7 +166,7 @@ En `repositories/` hay 4 `commit()`. `core/` y `middleware/` no construyen SQL, 
 
    Los cuatro flujos:
    - **Borrar la propia cuenta**: `UserRepository.delete` hace `flush`, y `AccountService.delete_account` confirma tras el borrado. Es una transacción: bitácora, limpieza y `DELETE`.
-   - **Recuperar la contraseña**: `PasswordResetRepository.create` hace `flush`, y `AuthService.forgot_password` confirma el token **antes** de enviar el correo, para que ningún enlace salga con un token que no existe. El router conserva su bitácora y su commit: dos transacciones, como hoy.
+   - **Recuperar la contraseña**: `PasswordResetRepository.create` hace `flush`, y `AuthService.forgot_password` confirma el token **antes** de enviar el correo, para que ningún enlace salga con un token que no existe. ~~El router conserva su bitácora y su commit: dos transacciones, como hoy.~~ **Revisado el 2026-11-03** (hallazgo 3 de la revisión de código): el servicio escribe también la fila `password_reset_requested` y confirma el token y la fila con un solo `commit()`, antes de enviar el correo; `forgot_password(email, *, ip=None)` ya no devuelve la cuenta y la ruta ya no confirma ni recibe la sesión (su techo de `commit()` en `test_capas.py` baja de 5 a 4).
    - **Preferencias**: `PreferenceRepository.create` y `.update` hacen `flush` y `refresh`, y `PreferenceService.upsert_preferences` confirma, con `self.repo.db`, como ya hace `AuthService.register`.
    - **Control de datos**: `HistoryService` gana cinco métodos de flujo (`turn_history_off`, `turn_history_on`, `hide`, `delete_session` y `delete_all_sessions`, con `ip` por palabra clave). Cada uno llama al método de acción que ya existe, pone `save_history` con `PreferenceRepository.update` en las dos del historial, escribe la bitácora y confirma una vez. El router solo traduce errores y responde lo mismo. Los métodos de acción no cambian, porque los prueban ① y sus mutaciones. Sale el `_ = Preference` del final del router: el modelo lo registra `app/models/__init__.py`.
 
@@ -171,8 +186,9 @@ En `repositories/` hay 4 `commit()`. `core/` y `middleware/` no construyen SQL, 
     - `core/limites.py` define `AlmacenDeLimites(Protocol)`:
       - `admitir(clave) -> int | None`: anota si cabe y devuelve `None`; si no cabe, no anota y devuelve los segundos de espera;
       - `olvidar(clave) -> None`.
+      - *Añadido el 2026-11-03 por la revisión de código (hallazgo 4)*: `cabe(clave) -> int | None`, que responde lo mismo que `admitir` sin anotar, y la función `admitir_todos(almacenes, clave)`, que compone varios almacenes solo con el puerto. Sin ellas, `admitir_llamada_al_modelo` llamaba a `Limite._espera` y `Limite._anotar`, los pasos que esta decisión había hecho privados.
     - `Limite` lo implementa en memoria, con el mismo barrido y el mismo tope de claves, y conserva `vaciar()` para `conftest.py`.
-    - `admitir_llamada_al_modelo(usuario_id)` comprueba el día y el minuto, en ese orden, y solo si caben los dos anota los dos. Devuelve cuál frenó y cuánto falta.
+    - `admitir_llamada_al_modelo(usuario_id)` comprueba el día y el minuto, en ese orden, y solo si caben los dos anota los dos (con `admitir_todos`, desde la revisión). Devuelve cuál frenó y cuánto falta.
     - La traducción a HTTP pasa a `app/middleware/limites_http.py`: `demasiados()`, `cuanto()`, los cinco mensajes, el recordatorio del SOS y `comprobar_llamada_al_modelo(usuario_id)`, con la misma firma para `session_router.py`. Los routers llaman a `admitir` en el mismo punto donde hoy llaman a `espera` y `anotar`.
     - *Descartado*: un puerto asíncrono, pensado para un almacén externo. Obligaría a volver asíncrono el gancho `antes_del_modelo` de `ChatService` sin necesidad, y el PO decidió memoria y un proceso. Si algún día el almacén sale del proceso, el puerto pasa a asíncrono y su `admitir` tendrá que ser atómico en el almacén (un `INCR` con caducidad o un `UPDATE … RETURNING`).
     - *Descartado*: una dependencia de FastAPI por ruta. El inicio de sesión necesita el correo del cuerpo y anotar antes de mirar la contraseña.
@@ -236,7 +252,7 @@ En `repositories/` hay 4 `commit()`. `core/` y `middleware/` no construyen SQL, 
 | M14 | Anotar `previous_rating` siempre nulo | `::test_cambiar_el_valor_anota_el_anterior` |
 | M15 | Quitar el `commit()` de `AccountService.delete_account` | `test_bitacora_tras_eliminar_cuenta.py::TestAtomicidad::test_el_borrado_y_la_limpieza_viajan_en_la_misma_transaccion` (con el doble corregido) y `postgres/test_transacciones_en_postgres.py::test_borrar_la_cuenta_persiste` |
 | M15b | Confirmar en `delete_account` antes de `anonimizar_bitacora` | `postgres/test_transacciones_en_postgres.py::test_un_fallo_a_mitad_no_deja_nada` |
-| M16 | Confirmar el token después de enviar el correo | `test_correo_de_recuperacion.py::TestLaTransaccion::test_el_token_se_confirma_antes_de_enviar_el_correo` |
+| M16 | Confirmar el token después de enviar el correo | `test_correo_de_recuperacion.py::TestLaTransaccion::test_el_token_y_la_bitacora_se_confirman_antes_de_enviar_el_correo` |
 | M17 | Quitar el `commit()` de `PreferenceService.upsert_preferences` | `test_transacciones_de_escritura.py::test_guardar_preferencias_confirma_una_vez` (crear y actualizar) |
 | M18 | Devolver un `commit()` a cualquier repositorio | `test_capas.py::test_los_repositorios_no_confirman` |
 | M19 | En `turn_history_off`, confirmar antes de la bitácora | `test_control_de_datos.py::test_apagar_el_historial_confirma_una_vez_tras_la_bitacora` |
@@ -249,10 +265,10 @@ En `repositories/` hay 4 `commit()`. `core/` y `middleware/` no construyen SQL, 
 | M25 | Aplicar la elegibilidad a `sessions_today` del Resumen | `postgres/…::test_las_cifras_operativas_cuentan_a_todos` |
 | M26 | Que `eligible_user_ids()` consulte en cada llamada | `test_superficies_de_investigacion.py::test_la_elegibilidad_se_consulta_una_vez_por_peticion` |
 | M27 | En el repositorio nuevo, `role != 'admin'` en vez de `role == 'student'` | `test_research_eligibility.py::TestEstructuraDeLaConsulta::test_exige_el_rol_estudiante_y_no_una_exclusion_de_administradores` (existente) |
-| M28 | Que `UserRepository.get_by_ids` ignore los ids | `test_staff_account_protection.py::…::test_un_id_inexistente_no_se_confunde_con_personal` o `::test_los_estudiantes_del_mismo_lote_si_se_aplican` (existentes) |
+| M28 | Que `UserRepository.get_by_ids` ignore los ids | ~~`test_staff_account_protection.py::…` (existentes)~~: no caía, porque las acciones masivas indexan por el id pedido y traer de más no cambia lo que hacen. Desde el 2026-11-03, `test_consultas_de_cuentas.py::test_get_by_ids_devuelve_solo_las_cuentas_pedidas` y `::test_cada_busqueda_es_la_sentencia_de_antes[get_by_ids]` |
 
-**Se repiten sobre el código movido**:
-- las mutaciones M9a y M9c de ⑧ (el filtro fuera de `_sus_scores` y de la pestaña Estudio del CSV), contra su detector;
+**Se repiten sobre el código movido** (2026-11-03: las M9a y M9c de ⑧ ya no aplican, porque su detector y las superficies que vigilaba se retiraron el 2026-10-18; la M25 se comprueba también sin base, en el caso `resumen` de `test_superficies_de_investigacion.py`, que exige que las cifras del Resumen sin serie diaria no lleven el filtro):
+- ~~las mutaciones M9a y M9c de ⑧ (el filtro fuera de `_sus_scores` y de la pestaña Estudio del CSV), contra su detector~~;
 - M14 y M15 de ① (el cableado de `_scope_allows_retention`);
 - las de R-4 que tocan el código movido: anotar al volver del servicio en el inicio de sesión, no olvidar al acertar, la clave sin normalizar y el mensaje sin el SOS.
 
@@ -283,4 +299,6 @@ Ninguna escritura en producción la hace el agente, y este cambio no necesita SQ
 Ninguna bloquea la implementación. Una bloquea el merge:
 - **¿Se descargan las exportaciones definitivas del estudio antes de desplegar este cambio?** Recomendado: sí (Migration Plan). Si no, los números de la tesis salen del código nuevo, con el volcado antes/después como garantía.
 
-Para el PO, sin bloquear: la tasa de Seguridad cuenta los eventos anónimos (cuentas borradas o eventos del sistema) y el CSV de Seguridad no. Este cambio conserva las dos formas. Si la tesis va a calcular la tasa desde el CSV, conviene decidir antes cuál vale.
+~~Para el PO, sin bloquear: la tasa de Seguridad cuenta los eventos anónimos (cuentas borradas o eventos del sistema) y el CSV de Seguridad no.~~ Resuelta el 2026-10-13 por `eventos-sueltos` (decisión 33): la tasa y el CSV cuentan todos los eventos, y las cifras de la tesis salen de `scripts/cifras_de_seguridad_de_la_tesis.py`.
+
+Con producción congelada (decisión 88), la pregunta que bloqueaba el merge se aplaza a la salida de la 1.1.0, después del piloto.

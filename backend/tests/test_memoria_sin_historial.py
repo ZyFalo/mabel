@@ -37,7 +37,7 @@ from app.core.firma_de_turnos import firmar_turno
 from app.models.session import Session
 from app.schemas.chat import MAX_CARACTERES_POR_TURNO, MAX_TURNOS_DE_CONTEXTO, SendMessageRequest
 from app.services.chat_service import ChatService
-from tests.support import FakeAsyncSession
+from tests.support import FakeAsyncSession, eventos_del_chat
 
 SALUDO = "Hola, qué bueno verte. ¿Cómo llegas hoy?"
 RESPUESTA = ["Te ", "escucho."]
@@ -133,7 +133,7 @@ def firmado(session_id, role: str, content: str) -> dict:
 
 async def enviar(h: SimpleNamespace, contenido: str, contexto: list[dict] | None = None) -> list[dict]:
     salida = h.servicio.send_message(h.sesion.id, h.sesion.user_id, contenido, contexto=contexto)
-    return [json.loads(evento) async for evento in salida]
+    return await eventos_del_chat(salida)
 
 
 def conversacion(h: SimpleNamespace) -> list[dict]:

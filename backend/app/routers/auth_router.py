@@ -3,10 +3,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.enmascarado import mask_email
-from app.core.limites import FALLOS_DE_INICIO, RECUPERACIONES, cuanto, demasiados
+from app.core.limites import FALLOS_DE_INICIO, RECUPERACIONES
 from app.middleware.auth import CurrentSession, get_current_session
+from app.middleware.limites_http import demasiadas_recuperaciones, demasiados_cambios_de_contrasena, demasiados_inicios
 from app.repositories.password_reset_repository import PasswordResetRepository
 from app.repositories.user_repository import UserRepository
+from app.routers.client_ip import client_ip
 from app.schemas.auth import (
     ChangePasswordRequest,
     ChangePasswordResponse,
@@ -16,6 +18,7 @@ from app.schemas.auth import (
     LoginResponse,
     RegisterRequest,
     ResetPasswordRequest,
+    ResetPasswordResponse,
     TokenValidationResponse,
     UserResponse,
     normalizar_correo,
@@ -51,7 +54,7 @@ async def register(
             request.email,
             request.password,
             request.display_name,
-            ip=http_request.client.host if http_request.client else None,
+            ip=client_ip(http_request),
         )
     except ValueError as e:
         if str(e) == "DUPLICATE_EMAIL":
@@ -67,22 +70,16 @@ async def login(
     service: AuthService = Depends(_get_auth_service),
     db: AsyncSession = Depends(get_db),
 ):
-    ip = request.client.host if request.client else None
+    ip = client_ip(request)
     # R-4: 10 fallos por cuenta cada 15 minutos (`app/core/limites.py`). Se
     # comprueba ANTES de mirar la contraseña: con la cuenta frenada no se
     # prueba ninguna más. La clave es el correo ya normalizado, exista la
     # cuenta o no, así que la respuesta no dice qué correos están registrados.
-    if (segundos := FALLOS_DE_INICIO.espera(body.email)) is not None:
-        raise demasiados(
-            f"Demasiados intentos fallidos con este correo. Espera {cuanto(segundos)} "
-            "o usa «¿Olvidaste tu contraseña?».",
-            segundos,
-        )
-    # El intento se anota ANTES de esperar al servicio, sin un `await` de por
-    # medio: si se anotara al volver el fallo, cien peticiones en paralelo
-    # pasarían todas la comprobación con el contador aún a cero. Entrar bien
-    # lo borra más abajo.
-    FALLOS_DE_INICIO.anotar(body.email)
+    # `admitir` comprueba y anota a la vez, ANTES de esperar al servicio: si se
+    # anotara al volver el fallo, cien peticiones en paralelo pasarían todas la
+    # comprobación con el contador aún a cero. Entrar bien lo borra más abajo.
+    if (segundos := FALLOS_DE_INICIO.admitir(body.email)) is not None:
+        raise demasiados_inicios(segundos)
     try:
         response = await service.login(body.email, body.password, body.remember_me)
     except CredencialesInvalidas as e:
@@ -158,44 +155,18 @@ async def forgot_password(
     request: ForgotPasswordRequest,
     http_request: Request,
     service: AuthService = Depends(_get_auth_service),
-    db: AsyncSession = Depends(get_db),
 ):
-    # Service returns (response, account_or_None). The response is identical
-    # whether or not the email exists (anti-enumeration, D-03); the account
-    # is used here only to attribute the audit log to the right actor when
-    # we have one. No log is written when the email is unknown so we don't
-    # store noise for typos/probes.
+    # La respuesta es idéntica exista o no el correo (anti-enumeración, D-03).
+    # El servicio escribe el token y la fila `password_reset_requested` (con el
+    # rol de la cuenta, sin nada si no existe) y los confirma una sola vez,
+    # antes de enviar el correo: la ruta ya no confirma (hallazgo 3 de la
+    # revisión de `capas-y-transacciones`, 2026-11-03).
     #
     # R-4: 5 por cuenta cada hora (`app/core/limites.py`); cada una envía un
     # correo real. Cuenta igual exista la cuenta o no: el 429 no revela nada.
-    if (segundos := RECUPERACIONES.espera(request.email)) is not None:
-        raise demasiados(
-            f"Ya pediste varios enlaces para este correo. Espera {cuanto(segundos)} antes de pedir "
-            "otro; revisa también la carpeta de spam.",
-            segundos,
-        )
-    RECUPERACIONES.anotar(request.email)
-    response, cuenta = await service.forgot_password(request.email)
-    ip = http_request.client.host if http_request.client else None
-    if cuenta is not None:
-        # Con el rol de la cuenta, que el servicio ya tenía cargada (desde el
-        # 2026-10-17). Hasta entonces la fila decía `student` para todos, y la
-        # del personal quedaba como de un estudiante: también la primera
-        # acción de una cuenta de revisión clínica recién dada de alta, que
-        # entra eligiendo su contraseña con un enlace.
-        await audit_log_action(
-            db,
-            actor_id=cuenta.id,
-            actor_role=cuenta.role,
-            action="password_reset_requested",
-            target_type="user",
-            target_id=cuenta.id,
-            # Enmascarado (R-1, 2026-09-22): el actor ya identifica la cuenta.
-            details={"email_masked": mask_email(request.email)},
-            ip=ip,
-        )
-        await db.commit()
-    return response
+    if (segundos := RECUPERACIONES.admitir(request.email)) is not None:
+        raise demasiadas_recuperaciones(segundos)
+    return await service.forgot_password(request.email, ip=client_ip(http_request))
 
 
 @router.get("/reset-password/{token}", response_model=TokenValidationResponse)
@@ -203,7 +174,7 @@ async def validate_reset_token(token: str, service: AuthService = Depends(_get_a
     return await service.validate_reset_token(token)
 
 
-@router.post("/reset-password")
+@router.post("/reset-password", response_model=ResetPasswordResponse)
 async def reset_password(
     request: ResetPasswordRequest,
     http_request: Request,
@@ -231,7 +202,7 @@ async def reset_password(
         action="password_reset_completed",
         target_type="user",
         target_id=cuenta.id,
-        ip=http_request.client.host if http_request.client else None,
+        ip=client_ip(http_request),
     )
     await db.commit()
     # R-4: el aviso de «demasiados intentos» manda a recuperar la contraseña;
@@ -253,14 +224,10 @@ async def change_password(
     service = AccountService(UserRepository(db), db)
     # R-4: la contraseña actual se adivina aquí igual que en el inicio de
     # sesión (un rechazo por cada intento), así que comparte su límite. Mismo
-    # patrón: comprobar, anotar sin `await` de por medio, borrar si acierta.
+    # patrón: admitir antes de esperar al servicio, borrar si acierta.
     clave = normalizar_correo(current_user.email)
-    if (segundos := FALLOS_DE_INICIO.espera(clave)) is not None:
-        raise demasiados(
-            f"Demasiados intentos con tu contraseña actual. Espera {cuanto(segundos)} o pulsa «¿No la recuerdas?».",
-            segundos,
-        )
-    FALLOS_DE_INICIO.anotar(clave)
+    if (segundos := FALLOS_DE_INICIO.admitir(clave)) is not None:
+        raise demasiados_cambios_de_contrasena(segundos)
     try:
         version = await service.change_password(current_user, request.current_password, request.new_password)
         FALLOS_DE_INICIO.olvidar(clave)
@@ -274,7 +241,7 @@ async def change_password(
             action="password_changed",
             target_type="user",
             target_id=current_user.id,
-            ip=http_request.client.host if http_request.client else None,
+            ip=client_ip(http_request),
         )
         await db.commit()
         # El cambio cerró todas las sesiones de la cuenta, también la del token

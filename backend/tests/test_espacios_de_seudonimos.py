@@ -54,7 +54,7 @@ APP = pathlib.Path(__file__).resolve().parents[1] / "app"
 ESPACIOS_DE_CADA_ARCHIVO = {
     "routers/admin/audit_logs_router.py": {"BITACORA"},
     "services/admin/reports_service.py": {"REPORTES"},
-    "services/admin/metrics_service.py": {"INVESTIGACION", "EVENTOS"},
+    "services/admin/metricas/exportacion.py": {"INVESTIGACION", "EVENTOS"},
 }
 
 
@@ -135,7 +135,7 @@ class TestLoQueSaleEnElCsv:
         async def todos_elegibles(columna):
             return true()
 
-        servicio.research_user_id_filter = todos_elegibles
+        servicio.eligibility.research_user_id_filter = todos_elegibles
 
         (fila,) = await filas_del_csv(servicio.export_csv("safety", None, None))
 

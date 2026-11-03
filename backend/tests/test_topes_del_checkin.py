@@ -4,7 +4,7 @@ Qué protege. `focus` admitía listas de cualquier largo. Cada valor tiene que s
 del vocabulario cerrado, pero nada impedía repetirlos: una lista con miles de
 «Academico» se guardaba en `sessions.checkin_payload` y viajaba en el prompt de
 CADA mensaje de la conversación, porque el check-in se inyecta en el primer
-turno de la ventana (`chat_service._inject_context_into_first_user_turn`). El
+turno de la ventana (`entrada_del_modelo._inject_context_into_first_user_turn`). El
 tope es 8, el número de opciones distintas, así que la interfaz nunca lo supera.
 
 Se prueba por HTTP, como lo vería un cliente: el 422 lo produce la validación
@@ -44,7 +44,7 @@ def _sesion(checkin: dict | None) -> SimpleNamespace:
 
 
 class ServicioQueAnota:
-    """Doble de `ChatService`: anota los check-in que le llegan a guardar."""
+    """Doble de `SessionService` (el ciclo de vida, desde ARQ2-03b): anota los check-in que le llegan a guardar."""
 
     def __init__(self) -> None:
         self.creadas: list[dict | None] = []
@@ -63,7 +63,7 @@ def cliente(servicio: ServicioQueAnota) -> httpx.AsyncClient:
     app = FastAPI()
     app.include_router(session_router.router, prefix="/api/v1")
     app.dependency_overrides[require_consent] = lambda: make_user()
-    app.dependency_overrides[session_router._get_chat_service] = lambda: servicio
+    app.dependency_overrides[session_router._get_session_service] = lambda: servicio
     return httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
 
 

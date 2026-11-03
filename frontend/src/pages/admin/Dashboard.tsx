@@ -23,7 +23,8 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { RefreshCw } from 'lucide-react'
-import apiClient from '../../api/client'
+import { leerResumenDelPanel } from '../../api/admin/metricas'
+import type { EventoRecienteDelResumen, ResumenDelPanel } from '../../api/tipos'
 import InfoHint from '../../components/admin/InfoHint'
 import MetricCard from '../../components/admin/MetricCard'
 import PaginaDelPanel, { CabeceraDePagina } from '../../components/admin/PaginaDelPanel'
@@ -58,109 +59,24 @@ const POLL_INTERVAL_MS = 30000
 const SEGUIMIENTO_EN_FRIO_MS = 30000
 const SEGUIMIENTOS_EN_FRIO = 8
 
-interface DashboardKpis {
-  total_users: number
-  users_new_this_week: number
-  sessions_today: number
-  // Los de HOY en Bogotá, no los de las últimas 24 horas: una ventana que se
-  // mueve con el reloj decía, al vaciarse, a qué hora fue cada evento (cambio
-  // `eventos-sin-llaves`, 2026-10-13).
-  safety_events_today: number
-  // Eventos que siguen SIN REVISAR, sin importar cuándo ocurrieron. Es la
-  // misma cifra que alimenta la píldora roja del menú lateral.
-  safety_events_active?: number
-  reports_pending: number
-  latency_avg_ms: number | null
-  // KPI nuevo 2026-05-23 (mig 011): rating de corazones promedio en los
-  // últimos 30d. null cuando nadie ha calificado todavía.
-  rating_avg_30d?: number | null
-  rating_count_30d?: number
-}
-
-// Las series diarias llegan con las claves que produce el backend, no con un
-// `value` genérico: `_sessions_per_day` devuelve `count` y `_latency_per_day`
-// devuelve `avg_ms` (backend/app/services/admin/metrics_service.py). Tipar la
-// forma real evita volver a leer una propiedad inexistente: Recharts no falla
-// con eso, simplemente dibuja un gráfico vacío con ejes y nadie se entera.
-interface SessionsSeriesPoint {
-  date: string
-  count: number
-}
-
-interface LatencySeriesPoint {
-  date: string
-  avg_ms: number
-}
-
-interface SafetyTypePoint {
-  event_type?: string
-  type?: string
-  count: number
-}
-
-interface GuardrailsPoint {
-  date: string
-  count: number
-}
-
-interface SafetyEventMini {
-  id: string
-  // El día del evento en Bogotá («2026-10-13»), sin hora. El Resumen es del
-  // administrador, que no recibe la hora de un evento: con ella y las horas de
-  // sesión de cada estudiante se sabía de quién era (cambio
-  // `eventos-sin-llaves`, 2026-10-13).
-  created_on?: string | null
-  event_type: string
-  severity: string | number | null
-  status: string
-}
-
-interface DashboardResponse {
-  // KPIs (flat or nested under "kpis"; we accept both)
-  kpis?: DashboardKpis
-  total_users?: number
-  users_new_this_week?: number
-  sessions_today?: number
-  // Nulas si se pidió con `cohort` (R2-1): con grupo, el servidor no calcula
-  // las cifras de seguridad y lo dice con `safety_hidden_for_cohort`. Este
-  // panel no envía grupo al Resumen, así que aquí no llegan nulas.
-  safety_events_today?: number | null
-  safety_events_active?: number | null
-  safety_hidden_for_cohort?: boolean
-  reports_pending?: number
-  latency_avg_ms?: number | null
-  rating_avg_30d?: number | null
-  rating_count_30d?: number
-  // Series
-  sessions_per_day_30d?: SessionsSeriesPoint[]
-  sessions_per_day?: SessionsSeriesPoint[]
-  latency_per_day_30d?: LatencySeriesPoint[]
-  latency_per_day?: LatencySeriesPoint[]
-  safety_events_by_type_30d?: SafetyTypePoint[] | null
-  guardrails_activations_14d?: GuardrailsPoint[] | null
-  last_5_safety_events?: SafetyEventMini[] | null
-}
+// El Resumen es el del contrato (`ResumenDelPanel`): las cifras van planas, las series como
+// `*_30d` y `*_14d`, y el tipo de cada evento en `event_type`. Hasta el 2026-11-03 esta
+// pantalla aceptaba además las cifras anidadas en `kpis`, las series sin sufijo
+// (`sessions_per_day`, `latency_per_day`) y el tipo como `type`: el servidor no emite
+// ninguna de las tres, y quitarlas deja que `tsc` caiga si algún día cambia de forma.
+//
+// Las series diarias llegan con las claves que produce el backend, no con un `value`
+// genérico: `count` y `avg_ms` (backend/app/services/admin/metrics_service.py). Leer una
+// propiedad inexistente no falla en Recharts, que dibuja un gráfico vacío con ejes y
+// nadie se entera; con el tipo del contrato, sí falla `tsc`.
+type SafetyEventMini = EventoRecienteDelResumen
+type DashboardResponse = ResumenDelPanel
 
 function latencyThreshold(ms: number | null | undefined): 'green' | 'yellow' | 'red' | undefined {
   if (ms == null) return undefined
   if (ms <= REFERENCIA_DE_LATENCIA_MS) return 'green'
   if (ms <= 30000) return 'yellow'
   return 'red'
-}
-
-function pickKpis(d: DashboardResponse): DashboardKpis {
-  if (d.kpis) return d.kpis
-  return {
-    total_users: d.total_users ?? 0,
-    users_new_this_week: d.users_new_this_week ?? 0,
-    sessions_today: d.sessions_today ?? 0,
-    safety_events_today: d.safety_events_today ?? 0,
-    safety_events_active: d.safety_events_active ?? undefined,
-    reports_pending: d.reports_pending ?? 0,
-    latency_avg_ms: d.latency_avg_ms ?? null,
-    rating_avg_30d: d.rating_avg_30d ?? null,
-    rating_count_30d: d.rating_count_30d ?? 0,
-  }
 }
 
 /**
@@ -214,9 +130,9 @@ export default function Dashboard() {
     const esta = ++ultimaCarga.current
     if (!silent) setLoading(true)
     try {
-      const res = await apiClient.get<DashboardResponse>('/admin/dashboard')
+      const resumen = await leerResumenDelPanel()
       if (esta !== ultimaCarga.current) return
-      setData(res.data)
+      setData(resumen)
       setLastUpdated(new Date())
       setErrorMsg(null)
     } catch (err: unknown) {
@@ -248,17 +164,29 @@ export default function Dashboard() {
     comprobarModelo()
   }
 
-  const kpis = useMemo(() => (data ? pickKpis(data) : null), [data])
+  // Las cifras planas del Resumen, con 0 o `null` donde falten: el contrato las manda siempre,
+  // pero las pruebas del Resumen mandan respuestas parciales y una cifra ausente no es un cero.
+  const kpis = useMemo(
+    () =>
+      data
+        ? {
+            total_users: data.total_users ?? 0,
+            users_new_this_week: data.users_new_this_week ?? 0,
+            sessions_today: data.sessions_today ?? 0,
+            safety_events_today: data.safety_events_today ?? 0,
+            safety_events_active: data.safety_events_active ?? undefined,
+            reports_pending: data.reports_pending ?? 0,
+            latency_avg_ms: data.latency_avg_ms ?? null,
+            rating_avg_30d: data.rating_avg_30d ?? null,
+            rating_count_30d: data.rating_count_30d ?? 0,
+          }
+        : null,
+    [data],
+  )
   const cargandoCifras = loading && !kpis
 
-  const sessionsSeries = useMemo(
-    () => data?.sessions_per_day_30d ?? data?.sessions_per_day ?? [],
-    [data],
-  )
-  const latencySeries = useMemo(
-    () => data?.latency_per_day_30d ?? data?.latency_per_day ?? [],
-    [data],
-  )
+  const sessionsSeries = useMemo(() => data?.sessions_per_day_30d ?? [], [data])
+  const latencySeries = useMemo(() => data?.latency_per_day_30d ?? [], [data])
 
   const guardrailsData = useMemo(
     () =>
@@ -272,7 +200,7 @@ export default function Dashboard() {
   const safetyByType = useMemo(() => {
     const items = data?.safety_events_by_type_30d ?? []
     return items.map((t) => {
-      const key = t.event_type ?? t.type ?? ''
+      const key = t.event_type ?? ''
       return {
         name: EVENT_TYPE_LABEL_COMPACT[key] ?? key,
         value: t.count,

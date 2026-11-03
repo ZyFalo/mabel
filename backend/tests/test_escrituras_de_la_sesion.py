@@ -32,7 +32,6 @@ falso, mientras «genera», lanza la otra petición.
 from __future__ import annotations
 
 import copy
-import json
 import uuid
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
@@ -44,6 +43,7 @@ from sqlalchemy.sql.elements import BinaryExpression, BindParameter, BooleanClau
 from app.models.session import Session
 from app.repositories.session_repository import SessionRepository
 from app.services.chat_service import ChatService
+from tests.support import eventos_del_chat
 
 DUENO = uuid.uuid4()
 PAYLOAD_INICIAL = {"mood": 3, "energy": 2}
@@ -270,7 +270,7 @@ def peticion(base: Base, *, llm=None, save_history: bool = True, del_estudiante:
 
 
 async def eventos(servicio: ChatService, sesion_id: uuid.UUID) -> list[dict]:
-    return [json.loads(e) async for e in servicio.send_message(sesion_id, DUENO, "Hoy no pude dormir")]
+    return await eventos_del_chat(servicio.send_message(sesion_id, DUENO, "Hoy no pude dormir"))
 
 
 # ---------------------------------------------------------------------

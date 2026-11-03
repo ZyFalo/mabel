@@ -1,0 +1,130 @@
+{
+  "ruta": "POST /api/v1/users/me/history/toggle-on",
+  "casos": [
+    {
+      "caso": "estudiante",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/users/me/history/toggle-on"
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "ok": true
+        }
+      },
+      "efecto": {
+        "audit_logs": {
+          "añadidas": [
+            {
+              "action": "history_toggle_on",
+              "actor_id": "<usuario:ana>",
+              "actor_role": "student",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "detail": {},
+              "id": "<nuevo:1>",
+              "ip_address": "127.0.0.1",
+              "target_id": "<usuario:ana>",
+              "target_type": "user"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "admin",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/users/me/history/toggle-on"
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "revisión clínica",
+      "quien": "revisor (revisora)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/users/me/history/toggle-on"
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "sin sesión",
+      "quien": "anónimo",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/users/me/history/toggle-on"
+      },
+      "respuesta": {
+        "estado": 401,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "No autenticado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "sin historial (Beto)",
+      "quien": "estudiante (beto)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/users/me/history/toggle-on"
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "ok": true
+        }
+      },
+      "efecto": {
+        "preferences": {
+          "cambiadas": [
+            {
+              "fila": "<usuario:beto>",
+              "columnas": {
+                "save_history": [
+                  false,
+                  true
+                ]
+              }
+            }
+          ]
+        },
+        "audit_logs": {
+          "añadidas": [
+            {
+              "action": "history_toggle_on",
+              "actor_id": "<usuario:beto>",
+              "actor_role": "student",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "detail": {},
+              "id": "<nuevo:1>",
+              "ip_address": "127.0.0.1",
+              "target_id": "<usuario:beto>",
+              "target_type": "user"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

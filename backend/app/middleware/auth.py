@@ -13,6 +13,7 @@ from app.models.user import User
 from app.repositories.consent_repository import ConsentRepository
 from app.repositories.consent_version_repository import ConsentVersionRepository
 from app.repositories.user_repository import UserRepository
+from app.schemas.vocabularios import ROLES_DEL_PERSONAL
 from app.services.consent_service import ConsentService
 
 bearer_scheme = HTTPBearer(auto_error=False)
@@ -125,6 +126,9 @@ def require_role(role: str) -> Callable:
 
 
 ADMIN_ROLE = "admin"
+# El rol de revisión clínica (D-29), el único que ve la identidad del estudiante
+# detrás de un evento.
+REVIEWER_ROLE = "clinical_reviewer"
 
 
 def is_admin(user: User) -> bool:
@@ -164,7 +168,11 @@ def require_roles(*roles: str) -> Callable:
     return role_dependency
 
 
-require_admin_or_reviewer = require_roles("admin", "clinical_reviewer")
+# Nombra sus dos roles a propósito, en vez de leer `ROLES_DEL_PERSONAL`: es una lista
+# de acceso a la cola de crisis y a la ficha del estudiante, y un rol de personal nuevo
+# no debería entrar ahí sin que alguien lo decida (D-29). Si se añade uno,
+# `tests/test_vocabulario_de_roles.py` falla hasta decidirlo.
+require_admin_or_reviewer = require_roles(ADMIN_ROLE, REVIEWER_ROLE)
 
 
 async def require_consent(
@@ -179,7 +187,7 @@ async def require_consent(
     # pero si su versión queda obsoleta o la revocó, sin esta línea quedaría
     # rebotada a /consent-required para siempre y sin manera de salir —
     # aceptar el consentimiento del estudiante ya no le corresponde.
-    if current_user.role in ("admin", "clinical_reviewer"):
+    if current_user.role in ROLES_DEL_PERSONAL:
         return current_user
 
     consent_repo = ConsentRepository(db)

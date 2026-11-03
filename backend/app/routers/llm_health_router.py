@@ -39,6 +39,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
 from app.middleware.auth import get_current_user, is_admin
 from app.models.user import User
+from app.schemas.salud import SaludDelModelo
 from app.services.llm import resolve_active_provider
 from app.services.llm.motores import MOTOR_POR_DEFECTO, ficha
 
@@ -172,7 +173,10 @@ def _visible_para(user: User, payload: dict) -> dict:
     return {k: v for k, v in payload.items() if k not in _SOLO_PARA_ADMINISTRADOR}
 
 
-@router.get("/health")
+# El contrato tiene claves que pueden faltar (cada camino del sondeo trae las suyas, y
+# el motor solo llega al administrador): `response_model_exclude_unset`, para que el
+# estudiante no reciba `"provider": null` (`schemas/salud.py`).
+@router.get("/health", response_model=SaludDelModelo, response_model_exclude_unset=True)
 async def llm_health(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),

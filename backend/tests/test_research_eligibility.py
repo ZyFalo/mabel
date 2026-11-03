@@ -1,9 +1,9 @@
-"""Batería de elegibilidad para el estudio — `app/services/consent_eligibility.py`.
+"""Batería de elegibilidad para el estudio — `app/repositories/research_eligibility_repository.py`.
 
 Qué protege. Al aceptar el consentimiento el estudiante elige entre dos
 alcances: `solo_uso` (mis datos solo operan el sistema) y `uso_mejora_anon`
 (además pueden alimentar la investigación de la tesis, anonimizados).
-`get_research_eligible_user_ids` es el ÚNICO sitio donde esa elección se
+`ResearchEligibilityRepository.eligible_user_ids` es el ÚNICO sitio donde esa elección se
 convierte en una regla ejecutable; todas las métricas, el dashboard y las
 exportaciones CSV del panel filtran por lo que devuelve. Si se equivoca, un
 estudiante que dijo «no» acaba dentro de la tesis — que es exactamente lo
@@ -50,14 +50,14 @@ from sqlalchemy.dialects import sqlite as sqlite_dialect
 
 from app.models.consent import Consent
 from app.models.user import User
-from app.services.consent_eligibility import RESEARCH_SCOPE, get_research_eligible_user_ids
+from app.repositories.research_eligibility_repository import RESEARCH_SCOPE, ResearchEligibilityRepository
 from tests.support import CapturingSession
 
 
 async def _sentencia_real():
     """Capturar el `select` que emite la función, sin base de datos."""
     sesion = CapturingSession(rows=[])
-    await get_research_eligible_user_ids(sesion)
+    await ResearchEligibilityRepository(sesion).eligible_user_ids()
     assert sesion.statement is not None, "la función dejó de emitir una consulta"
     return sesion.statement
 
@@ -370,14 +370,38 @@ class TestValorDeRetorno:
         a, b = uuid.uuid4(), uuid.uuid4()
         sesion = CapturingSession(rows=[(a,), (b,)])
 
-        assert await get_research_eligible_user_ids(sesion) == [a, b]
+        assert await ResearchEligibilityRepository(sesion).eligible_user_ids() == [a, b]
 
     async def test_sin_nadie_elegible_devuelve_lista_vacia_no_none(self):
         """Importa la forma: quien llama hace `User.id.in_(elegibles)`. Un
         `None` haría estallar la consulta; una lista vacía devuelve conjunto
         vacío, que es lo semánticamente correcto («nadie consintió, no hay
         datos de investigación que enseñar»)."""
-        resultado = await get_research_eligible_user_ids(CapturingSession(rows=[]))
+        resultado = await ResearchEligibilityRepository(CapturingSession(rows=[])).eligible_user_ids()
 
         assert resultado == []
         assert resultado is not None
+
+    async def test_quien_modifica_la_lista_devuelta_no_cambia_a_los_demas(self):
+        """Hallazgo 7 de la revisión de `capas-y-transacciones` (2026-11-03).
+
+        La función guarda su resultado para no volver a consultar, y devolvía esa
+        misma lista. Quien la vaciara o le añadiera un id (`ids.append(...)`,
+        `ids.clear()`) cambiaba a la vez todas las superficies de investigación que
+        se calculan después en la misma petición: quién entra en la tesis es la regla
+        más delicada de la aplicación y no puede depender de que nadie toque una lista.
+        """
+        import uuid
+
+        a, b, intruso = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+        repositorio = ResearchEligibilityRepository(CapturingSession(rows=[(a,), (b,)]))
+
+        primera = await repositorio.eligible_user_ids()
+        primera.append(intruso)
+        primera.remove(a)
+        segunda = await repositorio.eligible_user_ids()
+        segunda.clear()
+        tercera = await repositorio.eligible_user_ids()
+
+        assert tercera == [a, b], f"la caché cambió por una lista que ya había salido: {tercera}"
+        assert tercera is not segunda and segunda is not primera, "dos llamadas devolvieron la misma lista"

@@ -1,0 +1,260 @@
+{
+  "ruta": "GET /api/v1/admin/logs/export.csv",
+  "casos": [
+    {
+      "caso": "estudiante",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/logs/export.csv"
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "admin",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/logs/export.csv"
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "text/csv; charset=utf-8",
+        "disposicion": "attachment; filename=\"audit_logs.csv\"",
+        "cuerpo": [
+          [
+            "id",
+            "actor_id_hash",
+            "actor_role",
+            "action",
+            "target_type",
+            "target_id_hash",
+            "created_at",
+            "ip"
+          ],
+          [
+            "<nuevo:1>",
+            "b437b8828a575044",
+            "admin",
+            "export_data",
+            "audit_logs",
+            "",
+            "<t:ahora|9999-99-99T99:99:99+99:99>",
+            "127.0.0.1"
+          ],
+          [
+            "<bitacora:ficha-ana>",
+            "ce21c5fb93b098c0",
+            "clinical_reviewer",
+            "view_student_identity",
+            "user",
+            "oculto",
+            "<t:-1d 10:00:00|9999-99-99T99:99:99+99:99>",
+            "127.0.0.1"
+          ],
+          [
+            "<bitacora:entrada-admin>",
+            "b437b8828a575044",
+            "admin",
+            "login",
+            "user",
+            "b437b8828a575044",
+            "<t:-1d 09:00:00|9999-99-99T99:99:99+99:99>",
+            "100.64.0.7"
+          ],
+          [
+            "<bitacora:fallo-ana>",
+            "",
+            "system",
+            "user_login_failed",
+            "user",
+            "94e50e2e9e8f8b87",
+            "<t:-1d 08:00:00|9999-99-99T99:99:99+99:99>",
+            "127.0.0.1"
+          ],
+          [
+            "<bitacora:deshabilitar-dario>",
+            "b437b8828a575044",
+            "admin",
+            "disable_user",
+            "user",
+            "778fd71272e06765",
+            "<t:-2d 09:00:00|9999-99-99T99:99:99+99:99>",
+            "127.0.0.1"
+          ],
+          [
+            "<bitacora:revision-capa2>",
+            "ce21c5fb93b098c0",
+            "clinical_reviewer",
+            "review_safety_event",
+            "safety_event",
+            "d6695381ac50aa69",
+            "<t:-7d 12:00:00|9999-99-99T99:99:99+99:99>",
+            "127.0.0.1"
+          ],
+          [
+            "<bitacora:valoracion-ana>",
+            "94e50e2e9e8f8b87",
+            "student",
+            "session_rated",
+            "session",
+            "oculto",
+            "<t:-10d 12:31:00|9999-99-99T99:99:99+99:99>",
+            "127.0.0.1"
+          ],
+          [
+            "<bitacora:alta-ana>",
+            "94e50e2e9e8f8b87",
+            "student",
+            "user_register",
+            "user",
+            "94e50e2e9e8f8b87",
+            "<t:-30d 12:00:01|9999-99-99T99:99:99+99:99>",
+            "127.0.0.1"
+          ]
+        ]
+      },
+      "efecto": {
+        "audit_logs": {
+          "añadidas": [
+            {
+              "action": "export_data",
+              "actor_id": "<usuario:admin>",
+              "actor_role": "admin",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "detail": {
+                "filters": {
+                  "action": null,
+                  "actor_count": null,
+                  "actor_ids": null,
+                  "actor_role": null,
+                  "from": null,
+                  "to": null
+                },
+                "resource": "logs"
+              },
+              "id": "<nuevo:1>",
+              "ip_address": "127.0.0.1",
+              "target_id": null,
+              "target_type": "audit_logs"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "revisión clínica",
+      "quien": "revisor (revisora)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/logs/export.csv"
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "sin sesión",
+      "quien": "anónimo",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/logs/export.csv"
+      },
+      "respuesta": {
+        "estado": 401,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "No autenticado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "de revisión clínica",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/logs/export.csv",
+        "consulta": {
+          "actor_role": "clinical_reviewer"
+        }
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "text/csv; charset=utf-8",
+        "disposicion": "attachment; filename=\"audit_logs.csv\"",
+        "cuerpo": [
+          [
+            "id",
+            "actor_id_hash",
+            "actor_role",
+            "action",
+            "target_type",
+            "target_id_hash",
+            "created_at",
+            "ip"
+          ],
+          [
+            "<bitacora:ficha-ana>",
+            "ce21c5fb93b098c0",
+            "clinical_reviewer",
+            "view_student_identity",
+            "user",
+            "oculto",
+            "<t:-1d 10:00:00|9999-99-99T99:99:99+99:99>",
+            "127.0.0.1"
+          ],
+          [
+            "<bitacora:revision-capa2>",
+            "ce21c5fb93b098c0",
+            "clinical_reviewer",
+            "review_safety_event",
+            "safety_event",
+            "d6695381ac50aa69",
+            "<t:-7d 12:00:00|9999-99-99T99:99:99+99:99>",
+            "127.0.0.1"
+          ]
+        ]
+      },
+      "efecto": {
+        "audit_logs": {
+          "añadidas": [
+            {
+              "action": "export_data",
+              "actor_id": "<usuario:admin>",
+              "actor_role": "admin",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "detail": {
+                "filters": {
+                  "action": null,
+                  "actor_count": null,
+                  "actor_ids": null,
+                  "actor_role": "clinical_reviewer",
+                  "from": null,
+                  "to": null
+                },
+                "resource": "logs"
+              },
+              "id": "<nuevo:1>",
+              "ip_address": "127.0.0.1",
+              "target_id": null,
+              "target_type": "audit_logs"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

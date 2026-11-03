@@ -24,29 +24,28 @@ antes SHA-256 a secas, que era precalculable) y emit an
 
 from __future__ import annotations
 
-import csv
-import io
 from datetime import date
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.anonimizacion import exigir_clave
 from app.core.database import get_db
 from app.middleware.auth import require_admin
 from app.models.user import User
+from app.routers.client_ip import client_ip
+from app.routers.exportacion_csv import ExportacionCsv
+from app.schemas.metricas import (
+    MetricasDeBienestar,
+    MetricasDeSeguridad,
+    MetricasDeUso,
+    MetricasTecnicas,
+    ResumenDelPanel,
+)
 from app.services.admin.metrics_service import AdminMetricsService
 from app.services.audit_service import audit_log_action
 
 router = APIRouter(tags=["admin"])
-
-
-def _client_ip(request: Request) -> str | None:
-    if request.client is None:
-        return None
-    return request.client.host
 
 
 # R2-1 (auditoría del 2026-09-24; decisión del PO del 2026-09-25). El grupo es
@@ -85,7 +84,13 @@ _COHORT_SAFETY_REJECTED = Query(
 _SAFETY_400 = {400: {"description": "Se pidió con `cohort`: Seguridad no se filtra por grupo (R2-1)."}}
 
 
-@router.get("/admin/dashboard")
+# El contrato de cada respuesta va en la ruta (T-2, `contratos-en-las-fronteras`): el
+# servicio sigue devolviendo diccionarios, y los modelos de `schemas/metricas.py` los
+# dejan pasar tal cual, en el mismo orden y con los mismos tipos. El Resumen es la única
+# con una clave que puede faltar (`safety_hidden_for_cohort`, R2-1): por eso
+# `response_model_exclude_unset`, y nunca `exclude_none`, que quitaría las cinco cifras
+# de seguridad nulas que lleva con grupo.
+@router.get("/admin/dashboard", response_model=ResumenDelPanel, response_model_exclude_unset=True)
 async def get_dashboard(
     cohort: str | None = Query(
         default=None,
@@ -100,7 +105,7 @@ async def get_dashboard(
     return await service.dashboard_kpis(cohort=_cohort(cohort))
 
 
-@router.get("/admin/metrics/usage")
+@router.get("/admin/metrics/usage", response_model=MetricasDeUso)
 async def get_metrics_usage(
     from_date: date | None = Query(default=None, alias="from"),
     to_date: date | None = Query(default=None, alias="to"),
@@ -112,7 +117,7 @@ async def get_metrics_usage(
     return await service.metrics_usage(from_date, to_date, cohort=_cohort(cohort))
 
 
-@router.get("/admin/metrics/wellbeing")
+@router.get("/admin/metrics/wellbeing", response_model=MetricasDeBienestar)
 async def get_metrics_wellbeing(
     from_date: date | None = Query(default=None, alias="from"),
     to_date: date | None = Query(default=None, alias="to"),
@@ -124,7 +129,7 @@ async def get_metrics_wellbeing(
     return await service.metrics_wellbeing(from_date, to_date, cohort=_cohort(cohort))
 
 
-@router.get("/admin/metrics/technical")
+@router.get("/admin/metrics/technical", response_model=MetricasTecnicas)
 async def get_metrics_technical(
     from_date: date | None = Query(default=None, alias="from"),
     to_date: date | None = Query(default=None, alias="to"),
@@ -136,7 +141,7 @@ async def get_metrics_technical(
     return await service.metrics_technical(from_date, to_date, cohort=_cohort(cohort))
 
 
-@router.get("/admin/metrics/safety", responses=_SAFETY_400)
+@router.get("/admin/metrics/safety", response_model=MetricasDeSeguridad, responses=_SAFETY_400)
 async def get_metrics_safety(
     from_date: date | None = Query(default=None, alias="from"),
     to_date: date | None = Query(default=None, alias="to"),
@@ -170,13 +175,10 @@ async def export_metrics_csv(
     if tab == "safety":
         _reject_cohort_for_safety(cohort)
 
-    # La clave de seudonimización, ANTES de nada. Si falta, esto lanza y el
-    # cliente recibe un 500 limpio. Comprobarlo dentro del generador —donde
-    # está la llamada real— llegaría tarde: las cabeceras ya irían enviadas y
-    # la fila de auditoría comprometida, así que el resultado sería un CSV
-    # truncado con HTTP 200 y una bitácora diciendo que la exportación salió
-    # bien. Un fichero a medias que parece bueno es peor que un error.
-    exigir_clave()
+    # La clave de seudonimización, ANTES de la fila de auditoría: abrir la
+    # exportación la exige y, si falta, el cliente recibe un 500 limpio en vez
+    # de un CSV truncado con HTTP 200 (`ExportacionCsv.abrir`).
+    exportacion = ExportacionCsv.abrir(f"metrics_{tab}.csv")
 
     # Audit log BEFORE streaming (so it persists even if client disconnects mid-stream).
     await audit_log_action(
@@ -192,20 +194,8 @@ async def export_metrics_csv(
             "to": to_date.isoformat() if to_date else None,
             "cohort": cohort,
         },
-        ip=_client_ip(request),
+        ip=client_ip(request),
     )
     await db.commit()
 
-    async def row_generator():
-        async for row in service.export_csv(tab=tab, from_date=from_date, to_date=to_date, cohort=cohort):
-            buf = io.StringIO()
-            csv.writer(buf).writerow(row)
-            yield buf.getvalue()
-
-    return StreamingResponse(
-        row_generator(),
-        media_type="text/csv",
-        headers={
-            "Content-Disposition": f'attachment; filename="metrics_{tab}.csv"',
-        },
-    )
+    return exportacion.responder(service.export_csv(tab=tab, from_date=from_date, to_date=to_date, cohort=cohort))

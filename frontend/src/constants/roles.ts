@@ -1,3 +1,4 @@
+import type { RolDeActor } from '../api/tipos'
 import type { UserRole } from '../stores/authStore'
 
 /**
@@ -24,13 +25,18 @@ import type { UserRole } from '../stores/authStore'
  * `audit_logs.actor_role` (acciones no originadas por una persona). Se
  * mete aquí a propósito para que la bitácora no necesite su propio mapa
  * y volvamos al punto de partida.
+ *
+ * Se indexa con cualquier texto (lo que llega de una fila antigua o de un
+ * servidor más nuevo cae en `formatRole`), pero tiene que nombrar todos los
+ * roles del contrato de la API: un rol nuevo sin etiqueta rompe `tsc`
+ * (`satisfies`, cambio `contratos-en-las-fronteras`).
  */
 export const ROLE_LABEL: Record<string, string> = {
   student: 'Estudiante',
   admin: 'Administración',
   clinical_reviewer: 'Revisión clínica',
   system: 'Sistema',
-}
+} satisfies Record<RolDeActor, string>
 
 /**
  * Variante corta para los sitios con ancho contado: el pie del menú
@@ -43,7 +49,7 @@ export const ROLE_LABEL_COMPACT: Record<string, string> = {
   admin: 'Admin',
   clinical_reviewer: 'Rev. clínica',
   system: 'Sistema',
-}
+} satisfies Record<RolDeActor, string>
 
 /**
  * Cuentas de personal de la universidad, frente al estudiante. La
@@ -51,10 +57,11 @@ export const ROLE_LABEL_COMPACT: Record<string, string> = {
  * fuera de la selección múltiple del listado, y quién no puede ser
  * deshabilitado ni eliminado desde el panel.
  *
- * Debe coincidir con `_STAFF_ROLES` en
- * `backend/app/services/admin/users_service.py`. Son el mismo contrato
- * escrito dos veces; si divergen, el panel ofrece un botón que el
- * servidor rechaza.
+ * Debe coincidir con `RolDelPersonal` en
+ * `backend/app/schemas/vocabularios.py`, la única declaración del servidor
+ * (desde el 2026-11-03; antes, `_STAFF_ROLES` en `users_service.py`). Son el
+ * mismo contrato escrito dos veces; si divergen, el panel ofrece un botón
+ * que el servidor rechaza.
  */
 export const STAFF_ROLES = ['admin', 'clinical_reviewer'] as const
 

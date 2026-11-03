@@ -1,0 +1,227 @@
+{
+  "ruta": "GET /api/v1/admin/metrics/usage",
+  "casos": [
+    {
+      "caso": "estudiante",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/metrics/usage"
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "admin",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/metrics/usage"
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "active_users_per_day": [
+            {
+              "count": 1,
+              "date": "<d:-20>"
+            },
+            {
+              "count": 1,
+              "date": "<d:-12>"
+            },
+            {
+              "count": 1,
+              "date": "<d:-10>"
+            },
+            {
+              "count": 1,
+              "date": "<d:-6>"
+            },
+            {
+              "count": 1,
+              "date": "<d:-3>"
+            },
+            {
+              "count": 1,
+              "date": "<d:+0>"
+            }
+          ],
+          "avg_messages_per_session": 2.6,
+          "avg_session_duration_minutes": 20.0,
+          "sessions_per_user_distribution": [
+            {
+              "bucket": "1-2",
+              "count": 2
+            },
+            {
+              "bucket": "3-5",
+              "count": 1
+            },
+            {
+              "bucket": "6-10",
+              "count": 0
+            },
+            {
+              "bucket": "10+",
+              "count": 0
+            }
+          ]
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "revisión clínica",
+      "quien": "revisor (revisora)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/metrics/usage"
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "sin sesión",
+      "quien": "anónimo",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/metrics/usage"
+      },
+      "respuesta": {
+        "estado": 401,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "No autenticado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "por fecha",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/metrics/usage",
+        "consulta": {
+          "from": "<d:-12>",
+          "to": "<d:-3>"
+        }
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "active_users_per_day": [
+            {
+              "count": 1,
+              "date": "<d:-12>"
+            },
+            {
+              "count": 1,
+              "date": "<d:-10>"
+            },
+            {
+              "count": 1,
+              "date": "<d:-6>"
+            },
+            {
+              "count": 1,
+              "date": "<d:-3>"
+            }
+          ],
+          "avg_messages_per_session": 2.75,
+          "avg_session_duration_minutes": 18.75,
+          "sessions_per_user_distribution": [
+            {
+              "bucket": "1-2",
+              "count": 1
+            },
+            {
+              "bucket": "3-5",
+              "count": 1
+            },
+            {
+              "bucket": "6-10",
+              "count": 0
+            },
+            {
+              "bucket": "10+",
+              "count": 0
+            }
+          ]
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "por grupo",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/metrics/usage",
+        "consulta": {
+          "cohort": "grupo-a"
+        }
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "active_users_per_day": [
+            {
+              "count": 1,
+              "date": "<d:-10>"
+            },
+            {
+              "count": 1,
+              "date": "<d:-6>"
+            },
+            {
+              "count": 1,
+              "date": "<d:-3>"
+            },
+            {
+              "count": 1,
+              "date": "<d:+0>"
+            }
+          ],
+          "avg_messages_per_session": 3.0,
+          "avg_session_duration_minutes": 21.67,
+          "sessions_per_user_distribution": [
+            {
+              "bucket": "1-2",
+              "count": 0
+            },
+            {
+              "bucket": "3-5",
+              "count": 1
+            },
+            {
+              "bucket": "6-10",
+              "count": 0
+            },
+            {
+              "bucket": "10+",
+              "count": 0
+            }
+          ]
+        }
+      },
+      "efecto": {}
+    }
+  ]
+}

@@ -33,25 +33,24 @@ up which student's identity".
 
 from __future__ import annotations
 
-import csv
-import io
 import uuid
 from datetime import UTC, date, datetime
-from typing import Literal
 
 from fastapi import APIRouter, Depends, Query, Request
-from fastapi.responses import StreamingResponse
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.anonimizacion import BITACORA, exigir_clave, seudonimo
+from app.core.anonimizacion import BITACORA, seudonimo
 from app.core.database import get_db
 from app.core.enmascarado import mask_email
 from app.core.fechas import fin_del_dia_en_bogota, inicio_del_dia_en_bogota
 from app.middleware.auth import require_admin
 from app.models.user import User
 from app.repositories.audit_log_repository import LOTE_DE_EXPORTACION, AuditLogRepository
+from app.repositories.user_repository import UserRepository
+from app.routers.client_ip import client_ip
+from app.routers.exportacion_csv import ExportacionCsv
 from app.schemas.admin import AuditLogItem, PaginatedResponse
+from app.schemas.vocabularios import RolDeActor
 from app.services.admin.bitacora_para_el_administrador import (
     destino_para_el_administrador,
     fila_para_el_administrador,
@@ -64,16 +63,12 @@ router = APIRouter(prefix="/admin/logs", tags=["admin"])
 # exportación filtrada por «Actor». Por encima solo queda el número.
 _CUENTAS_EN_EL_REGISTRO = 10
 
-# Filter vocabulary — must track the `chk_audit_logs_actor_role` CHECK in
-# models/audit_log.py. A role that the DB accepts but this Literal rejects
-# is a role whose rows exist and cannot be queried from the panel.
-ActorRole = Literal["admin", "student", "system", "clinical_reviewer"]
-
-
-def _client_ip(request: Request) -> str | None:
-    if request.client is None:
-        return None
-    return request.client.host
+# Filter vocabulary — the `chk_audit_logs_actor_role` CHECK in
+# models/audit_log.py, declared once in `schemas/vocabularios.py` (ARQ2-05) and
+# compared with the CHECK by `tests/test_vocabularios.py`. A role that the DB
+# accepts but this filter rejects is a role whose rows exist and cannot be
+# queried from the panel.
+ActorRole = RolDeActor
 
 
 def _mask_email(email: str | None) -> str | None:
@@ -113,16 +108,13 @@ async def _resolve_actor_filter(db: AsyncSession, raw: str | None) -> list[uuid.
         return [uuid.UUID(value)]
     except ValueError:
         pass
-    result = await db.execute(select(User.id).where(User.email.ilike(f"%{value.lower()}%")))
-    return [row[0] for row in result.all()]
+    # La búsqueda vive en `UserRepository` desde el 2026-11-03 (ningún router construye SQL).
+    return await UserRepository(db).find_ids_by_email_fragment(value)
 
 
 async def _resolve_actor_emails(db: AsyncSession, actor_ids: set[uuid.UUID]) -> dict[uuid.UUID, str]:
     """Batch lookup actor emails for masking (single query, no N+1)."""
-    if not actor_ids:
-        return {}
-    result = await db.execute(select(User.id, User.email).where(User.id.in_(actor_ids)))
-    return {row.id: row.email for row in result}
+    return await UserRepository(db).get_emails_by_ids(actor_ids)
 
 
 @router.get("", response_model=PaginatedResponse[AuditLogItem])
@@ -203,7 +195,7 @@ async def export_admin_logs_csv(
 
     # La clave, ANTES de escribir la fila de auditoría. Al revés quedaría
     # registrada una exportación que nunca llegó a producirse.
-    exigir_clave()
+    exportacion = ExportacionCsv.abrir("audit_logs.csv")
 
     await audit_log_action(
         db,
@@ -231,7 +223,7 @@ async def export_admin_logs_csv(
                 "to": to.isoformat() if to else None,
             },
         },
-        ip=_client_ip(request),
+        ip=client_ip(request),
     )
     await db.commit()
 
@@ -249,22 +241,18 @@ async def export_admin_logs_csv(
     corte = datetime.now(UTC)
     to_dt = corte if to_dt is None else min(to_dt, corte)
 
-    async def row_generator():
+    async def filas():
         # Header row.
-        header_buf = io.StringIO()
-        csv.writer(header_buf).writerow(
-            [
-                "id",
-                "actor_id_hash",
-                "actor_role",
-                "action",
-                "target_type",
-                "target_id_hash",
-                "created_at",
-                "ip",
-            ]
-        )
-        yield header_buf.getvalue()
+        yield [
+            "id",
+            "actor_id_hash",
+            "actor_role",
+            "action",
+            "target_type",
+            "target_id_hash",
+            "created_at",
+            "ip",
+        ]
 
         # Por clave y en lotes de `LOTE_DE_EXPORTACION` (E-4, cambio
         # `rendimiento`): cada lote parte de la clave `(created_at, id)` de la
@@ -303,26 +291,18 @@ async def export_admin_logs_csv(
                     target_type=row.target_type,
                     target_id=row.target_id,
                 )
-                buf = io.StringIO()
-                csv.writer(buf).writerow(
-                    [
-                        str(row.id),
-                        seudonimo(row.actor_id, ambito=BITACORA),
-                        row.actor_role,
-                        row.action,
-                        row.target_type or "",
-                        "oculto" if oculto else seudonimo(destino, ambito=BITACORA),
-                        row.created_at.isoformat(),
-                        row.ip_address or "",
-                    ]
-                )
-                yield buf.getvalue()
+                yield [
+                    str(row.id),
+                    seudonimo(row.actor_id, ambito=BITACORA),
+                    row.actor_role,
+                    row.action,
+                    row.target_type or "",
+                    "oculto" if oculto else seudonimo(destino, ambito=BITACORA),
+                    row.created_at.isoformat(),
+                    row.ip_address or "",
+                ]
             if len(items) < LOTE_DE_EXPORTACION:
                 break
             siguiente = (items[-1].created_at, items[-1].id)
 
-    return StreamingResponse(
-        row_generator(),
-        media_type="text/csv",
-        headers={"Content-Disposition": 'attachment; filename="audit_logs.csv"'},
-    )
+    return exportacion.responder(filas())

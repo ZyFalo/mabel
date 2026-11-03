@@ -26,7 +26,7 @@ import { INSTITUCION } from '../../constants/institucion'
  * en el cliente.
  *
  * El backend tiene su copia en `_LINEAS_DE_CRISIS_POR_DEFECTO`
- * (`app/services/chat_service.py`, que sale de `app/core/institucion.py`):
+ * (`app/services/chat/lineas_de_crisis.py`, que sale de `app/core/institucion.py`):
  * las dos pantallas —el panel que el estudiante abre y lo que Mabel nombra en
  * el chat— tienen que decir lo mismo cuando algo va mal. El backend lee el
  * archivo de la institución del cliente y compara las dos listas, en orden y

@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 /**
  * Resaltado palabra a palabra mientras Mabel habla.
@@ -73,6 +73,12 @@ export default function useSubtitles() {
       tailRef.current = null
     }
   }, [])
+
+  // Al desmontarse no queda ningún temporizador vivo. El intervalo de la
+  // estimación y la cola del final seguían llamando a `setCurrentWordIndex`
+  // cuando se cerraba la pantalla mientras Mabel leía (y, en las pruebas,
+  // después de cerrar el entorno: «window is not defined»).
+  useEffect(() => clearTimers, [clearTimers])
 
   const stopSubtitles = useCallback(() => {
     clearTimers()

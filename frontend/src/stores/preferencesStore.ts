@@ -1,20 +1,15 @@
 import { create } from 'zustand'
-import apiClient from '../api/client'
+import { guardarPreferencias, leerPreferencias } from '../api/preferencias'
+import type { Preferencias } from '../api/tipos'
 
-export interface PreferencesData {
-  user_id: string
-  save_history: boolean
-  ui_language: string
-  /**
-   * Inerte desde la decisión 24 (2026-10-17): la voz es femenina por defecto y
-   * sin selector, y la elige `utils/vozDeMabel`. El servidor la sigue
-   * devolviendo (la columna se queda), pero el cliente no la lee ni la escribe.
-   */
-  tts_voice: string | null
-  accessibility: Record<string, unknown> | null
-  checkin_enabled: boolean
-  preferred_chat_mode: 'chat' | 'avatar'
-}
+/**
+ * Las preferencias de la cuenta, como las manda el servidor (`Preferencias`).
+ *
+ * `tts_voice` está inerte desde la decisión 24 (2026-10-17): la voz es femenina por defecto y
+ * sin selector, y la elige `utils/vozDeMabel`. El servidor la sigue devolviendo (la columna se
+ * queda), pero el cliente no la lee ni la escribe.
+ */
+export type PreferencesData = Preferencias
 
 interface PreferencesState {
   preferences: PreferencesData | null
@@ -32,8 +27,8 @@ export const usePreferencesStore = create<PreferencesState>((set) => ({
 
   loadPreferences: async () => {
     try {
-      const res = await apiClient.get('/preferences/me')
-      set({ preferences: res.data, hasPreferences: true, loading: false })
+      const preferences = await leerPreferencias()
+      set({ preferences, hasPreferences: true, loading: false })
     } catch (err: unknown) {
       const status = (err as { response?: { status?: number } })?.response?.status
       if (status === 404) {
@@ -45,9 +40,9 @@ export const usePreferencesStore = create<PreferencesState>((set) => ({
   },
 
   updatePreferences: async (data) => {
-    const res = await apiClient.put('/preferences', data)
-    set({ preferences: res.data, hasPreferences: true })
-    return res.data
+    const preferences = await guardarPreferencias(data)
+    set({ preferences, hasPreferences: true })
+    return preferences
   },
 
   clear: () => set({ preferences: null, hasPreferences: false, loading: true }),

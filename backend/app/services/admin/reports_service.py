@@ -108,8 +108,6 @@ _ALLOWED_TRANSITIONS: dict[str, set[str]] = {
 }
 
 
-
-
 def _truncate_id(value: uuid.UUID | None, length: int = 8) -> str:
     if value is None:
         return ""

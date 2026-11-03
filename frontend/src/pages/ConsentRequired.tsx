@@ -1,16 +1,15 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { FileText, Hand, Lock, ArrowRight } from 'lucide-react'
-import apiClient from '../api/client'
+import { leerSituacionDelConsentimiento } from '../api/consentimiento'
+import type { SituacionDelConsentimiento } from '../api/tipos'
 import { useAuthStore } from '../stores/authStore'
 import AuthShell from '../components/auth/AuthShell'
 import Cargando from '../components/ui/Cargando'
 
-interface StatusData {
-  status: string
-  current_version?: string
-  new_version?: string
-}
+/** Lo que la pantalla necesita de la situación: sin respuesta del servidor, solo el estado. */
+type StatusData = Pick<SituacionDelConsentimiento, 'status'> &
+  Partial<Pick<SituacionDelConsentimiento, 'current_version' | 'new_version'>>
 
 export default function ConsentRequired() {
   const navigate = useNavigate()
@@ -19,11 +18,10 @@ export default function ConsentRequired() {
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    apiClient
-      .get('/users/me/consent-status')
-      .then((res) => {
-        if (res.data.status === 'ok') navigate('/home', { replace: true })
-        else setData(res.data)
+    leerSituacionDelConsentimiento()
+      .then((situacion) => {
+        if (situacion.status === 'ok') navigate('/home', { replace: true })
+        else setData(situacion)
       })
       .catch(() => setData({ status: 'no_consent' }))
       .finally(() => setLoading(false))
@@ -68,8 +66,7 @@ export default function ConsentRequired() {
         'Hemos actualizado el consentimiento informado. Revísalo para continuar usando Mabel.',
     },
   }
-  const hero =
-    heroByStatus[data?.status || 'no_consent'] || heroByStatus.no_consent
+  const hero = heroByStatus[data?.status || 'no_consent'] || heroByStatus.no_consent
 
   return (
     <AuthShell
@@ -317,7 +314,9 @@ export default function ConsentRequired() {
                 }}
               >
                 Nueva versión:{' '}
-                <span style={{ fontWeight: 600, color: 'var(--mabel-600)' }}>{data.new_version}</span>
+                <span style={{ fontWeight: 600, color: 'var(--mabel-600)' }}>
+                  {data.new_version}
+                </span>
               </p>
             )}
             <div

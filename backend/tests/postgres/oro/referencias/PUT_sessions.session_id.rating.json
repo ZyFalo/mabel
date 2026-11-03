@@ -1,0 +1,241 @@
+{
+  "ruta": "PUT /api/v1/sessions/{session_id}/rating",
+  "casos": [
+    {
+      "caso": "estudiante",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "PUT",
+        "ruta": "/api/v1/sessions/<sesion:ana-2>/rating",
+        "cuerpo": {
+          "rating": 5
+        }
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "created_at": "<t:ahora|9999-99-99T99:99:99Z>",
+          "rating": 5,
+          "updated_at": "<t:ahora|9999-99-99T99:99:99Z>"
+        }
+      },
+      "efecto": {
+        "session_ratings": {
+          "añadidas": [
+            {
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "id": "<nuevo:1>",
+              "rating": 5,
+              "session_id": "<sesion:ana-2>",
+              "updated_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "user_id": "<usuario:ana>"
+            }
+          ]
+        },
+        "audit_logs": {
+          "añadidas": [
+            {
+              "action": "session_rated",
+              "actor_id": "<usuario:ana>",
+              "actor_role": "student",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "detail": {
+                "previous_rating": null,
+                "rating": 5
+              },
+              "id": "<nuevo:2>",
+              "ip_address": "127.0.0.1",
+              "target_id": "<sesion:ana-2>",
+              "target_type": "session"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "admin",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "PUT",
+        "ruta": "/api/v1/sessions/<sesion:ana-2>/rating",
+        "cuerpo": {
+          "rating": 5
+        }
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "revisión clínica",
+      "quien": "revisor (revisora)",
+      "peticion": {
+        "metodo": "PUT",
+        "ruta": "/api/v1/sessions/<sesion:ana-2>/rating",
+        "cuerpo": {
+          "rating": 5
+        }
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "sin sesión",
+      "quien": "anónimo",
+      "peticion": {
+        "metodo": "PUT",
+        "ruta": "/api/v1/sessions/<sesion:ana-2>/rating",
+        "cuerpo": {
+          "rating": 5
+        }
+      },
+      "respuesta": {
+        "estado": 401,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "No autenticado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "cambiar una valoración",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "PUT",
+        "ruta": "/api/v1/sessions/<sesion:ana-1>/rating",
+        "cuerpo": {
+          "rating": 2
+        }
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "created_at": "<t:-10d 12:31:00|9999-99-99T99:99:99Z>",
+          "rating": 2,
+          "updated_at": "<t:ahora|9999-99-99T99:99:99Z>"
+        }
+      },
+      "efecto": {
+        "session_ratings": {
+          "cambiadas": [
+            {
+              "fila": "<valoracion:ana-1>",
+              "columnas": {
+                "rating": [
+                  4,
+                  2
+                ],
+                "updated_at": [
+                  "<t:-10d 12:31:00|9999-99-99T99:99:99+99:99>",
+                  "<t:ahora|9999-99-99T99:99:99+99:99>"
+                ]
+              }
+            }
+          ]
+        },
+        "audit_logs": {
+          "añadidas": [
+            {
+              "action": "session_rated",
+              "actor_id": "<usuario:ana>",
+              "actor_role": "student",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "detail": {
+                "previous_rating": 4,
+                "rating": 2
+              },
+              "id": "<nuevo:1>",
+              "ip_address": "127.0.0.1",
+              "target_id": "<sesion:ana-1>",
+              "target_type": "session"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "fuera de rango",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "PUT",
+        "ruta": "/api/v1/sessions/<sesion:ana-2>/rating",
+        "cuerpo": {
+          "rating": 6
+        }
+      },
+      "respuesta": {
+        "estado": 422,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": [
+            {
+              "ctx": {
+                "le": 5
+              },
+              "input": 6,
+              "loc": [
+                "body",
+                "rating"
+              ],
+              "msg": "Input should be less than or equal to 5",
+              "type": "less_than_equal"
+            }
+          ]
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "ajena (Beto en la de Ana)",
+      "quien": "estudiante (beto)",
+      "peticion": {
+        "metodo": "PUT",
+        "ruta": "/api/v1/sessions/<sesion:ana-2>/rating",
+        "cuerpo": {
+          "rating": 1
+        }
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "inexistente",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "PUT",
+        "ruta": "/api/v1/sessions/<inexistente>/rating",
+        "cuerpo": {
+          "rating": 3
+        }
+      },
+      "respuesta": {
+        "estado": 404,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Sesión no encontrada"
+        }
+      },
+      "efecto": {}
+    }
+  ]
+}

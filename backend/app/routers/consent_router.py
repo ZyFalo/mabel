@@ -6,6 +6,7 @@ from app.middleware.auth import get_current_user, require_role
 from app.models.user import User
 from app.repositories.consent_repository import ConsentRepository
 from app.repositories.consent_version_repository import ConsentVersionRepository
+from app.routers.client_ip import client_ip
 from app.schemas.consent import (
     AcceptConsentRequest,
     ConsentResponse,
@@ -21,10 +22,6 @@ router = APIRouter(tags=["consent"])
 
 def _get_consent_service(db: AsyncSession = Depends(get_db)) -> ConsentService:
     return ConsentService(ConsentRepository(db), ConsentVersionRepository(db), db=db)
-
-
-def _client_ip(request: Request) -> str | None:
-    return request.client.host if request.client else None
 
 
 @router.get("/consent-versions/active", response_model=ConsentVersionResponse)
@@ -57,7 +54,7 @@ async def accept_consent(
             user_id=current_user.id,
             consent_version_id=request.consent_version_id,
             scope=request.scope.value,
-            ip=_client_ip(http_request),
+            ip=client_ip(http_request),
         )
     except ValueError as e:
         msg = str(e)
@@ -86,7 +83,7 @@ async def patch_consent(
             user_id=current_user.id,
             action=request.action.value,
             scope=request.scope.value if request.scope else None,
-            ip=_client_ip(http_request),
+            ip=client_ip(http_request),
         )
     except ValueError as e:
         msg = str(e)

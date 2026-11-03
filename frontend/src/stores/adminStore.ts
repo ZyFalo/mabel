@@ -1,5 +1,6 @@
 import { create } from 'zustand'
-import apiClient from '../api/client'
+import { contarEventosSinRevisar } from '../api/admin/eventos'
+import { leerResumenDelPanel } from '../api/admin/metricas'
 import { useAuthStore } from './authStore'
 
 /**
@@ -81,9 +82,9 @@ export const useAdminStore = create<AdminState>((set) => ({
 
     if (role === 'clinical_reviewer') {
       try {
-        const res = await apiClient.get('/admin/safety-events/pending-count')
+        const pendientes = await contarEventosSinRevisar()
         if (!sigueValiendo()) return
-        const count = res.data?.count
+        const count = pendientes?.count
         if (typeof count !== 'number') {
           set({ estadoDeLosContadores: 'fallo' })
           return
@@ -96,9 +97,9 @@ export const useAdminStore = create<AdminState>((set) => ({
     }
 
     try {
-      const res = await apiClient.get('/admin/dashboard')
+      const resumen = await leerResumenDelPanel()
       if (!sigueValiendo()) return
-      const data = res.data ?? {}
+      const data = resumen ?? {}
       // `activeSafetyEvents` MUST reflect events with `status='active'` so
       // the sidebar badge actually represents pending triage work. The
       // first mapping used a 24 h count, which hid older unreviewed events

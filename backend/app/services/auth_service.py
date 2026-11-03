@@ -160,9 +160,7 @@ class AuthService:
             raise ValueError("DUPLICATE_EMAIL")
 
         hashed = await asyncio.to_thread(self.hash_password, password)
-        user = await self.user_repo.create(
-            email=email, hashed_password=hashed, display_name=display_name
-        )
+        user = await self.user_repo.create(email=email, hashed_password=hashed, display_name=display_name)
         await audit_log_action(
             self.user_repo.db,
             actor_id=user.id,
@@ -179,9 +177,7 @@ class AuthService:
         await self.user_repo.db.refresh(user)
         return UserResponse.model_validate(user)
 
-    async def login(
-        self, email: str, password: str, remember_me: bool = False
-    ) -> LoginResponse:
+    async def login(self, email: str, password: str, remember_me: bool = False) -> LoginResponse:
         user = await self.user_repo.get_by_email(email)
 
         if not user or user.deleted_at is not None:
@@ -199,17 +195,22 @@ class AuthService:
             user=UserResponse.model_validate(user),
         )
 
-    async def forgot_password(
-        self, email: str
-    ) -> tuple[ForgotPasswordResponse, User | None]:
-        """Return (anti-enumeration response, the account or None).
+    async def forgot_password(self, email: str, *, ip: str | None = None) -> ForgotPasswordResponse:
+        """Crea el enlace de recuperación y lo envía; responde lo mismo exista o no la cuenta.
 
-        The account is returned ONLY so the caller can write an audit log
-        with its `actor_id` and, since 2026-10-17, its real `actor_role`
-        (until then the router wrote `student` for everyone, staff
-        included). The HTTP response is identical regardless of whether the
-        email exists (D-03 / anti-enumeration).
+        La respuesta es idéntica con o sin cuenta (D-03 / anti-enumeración).
+
+        Con una cuenta activa guarda en UNA transacción el token y la fila
+        `password_reset_requested` (con el rol real de la cuenta desde el
+        2026-10-17), la confirma, y solo entonces envía el correo: un enlace
+        no puede salir con un token que no existe, ni quedar sin su rastro. Hasta
+        el 2026-11-03 el servicio solo confirmaba el token y la ruta escribía y
+        confirmaba la fila aparte, DESPUÉS de enviar el correo, en una segunda
+        transacción (hallazgo 3 de la revisión de código de
+        `capas-y-transacciones`). Sin cuenta, o con una borrada o deshabilitada,
+        no se escribe ni se confirma nada.
         """
+        respuesta = ForgotPasswordResponse(message="Si el email está registrado, recibirás instrucciones")
         user = await self.user_repo.get_by_email(email)
 
         # We treat deleted AND disabled accounts as "non-existent" for the
@@ -219,19 +220,26 @@ class AuthService:
         # weakens anti-enumeration: an attacker that sees `reset_link`
         # present learns the email belongs to a real (disabled) account.
         if user is None or user.deleted_at is not None or user.disabled_at is not None:
-            return (
-                ForgotPasswordResponse(
-                    message="Si el email está registrado, recibirás instrucciones"
-                ),
-                None,
-            )
+            return respuesta
 
         raw_token, token_hash = nuevo_token_de_contrasena()
         expires_at = datetime.now(UTC) + timedelta(hours=RESET_TOKEN_EXPIRY_HOURS)
 
-        await self.password_reset_repo.create(
-            user_id=user.id, token_hash=token_hash, expires_at=expires_at
+        await self.password_reset_repo.create(user_id=user.id, token_hash=token_hash, expires_at=expires_at)
+        await audit_log_action(
+            self.password_reset_repo.db,
+            actor_id=user.id,
+            actor_role=user.role,
+            action="password_reset_requested",
+            target_type="user",
+            target_id=user.id,
+            # Enmascarado (R-1, 2026-09-22): el actor ya identifica la cuenta.
+            details={"email_masked": mask_email(email)},
+            ip=ip,
         )
+        # Un solo commit, ANTES de enviar el correo (A-4 y hallazgo 3,
+        # 2026-11-03): el token y su fila, o ninguno de los dos.
+        await self.password_reset_repo.db.commit()
 
         # SEGURIDAD: el enlace NO viaja en la response. Antes sí, para
         # acelerar el dev local, pero en producción eso significa que
@@ -248,20 +256,15 @@ class AuthService:
         # tabla a mano.
         await self._enviar_enlace_de_recuperacion(user, raw_token)
 
-        return (
-            ForgotPasswordResponse(
-                message="Si el email está registrado, recibirás instrucciones",
-            ),
-            user,
-        )
+        return respuesta
 
     async def _enviar_enlace_de_recuperacion(self, user, raw_token: str) -> None:
         """Entrega el enlace por correo. Nunca levanta.
 
         Un fallo de correo no puede costarle al estudiante su petición: el
-        token ya está creado y persistido cuando se llega aquí, así que si
-        el envío falla la respuesta sigue siendo la misma y el operador
-        puede reenviar. `EmailService.send` ya absorbe cualquier excepción;
+        token ya está creado y confirmado cuando se llega aquí (lo confirma
+        `forgot_password` justo antes), así que si el envío falla la respuesta
+        sigue siendo la misma y el operador puede reenviar. `EmailService.send` ya absorbe cualquier excepción;
         esto solo decide qué se manda.
         """
         if self.email_service is None:

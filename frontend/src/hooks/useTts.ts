@@ -89,13 +89,15 @@ function splitText(text: string): string[] {
     .replace(/(\d)\.(\d)/g, '$1\x00$2')
   const chunks = protectedText.match(/[^.!?]+[.!?]+|[^.!?]+$/g)
 
-  return (chunks || [protectedText])
-    // Devuelve el punto decimal que se protegió arriba. El aviso de
-    // `no-control-regex` es correcto en general y deliberado aquí: la marca
-    // tiene que ser algo que jamás aparezca en el texto del usuario.
-    // eslint-disable-next-line no-control-regex
-    .map((chunk) => chunk.replace(/\x00/g, '.').trim())
-    .filter(Boolean)
+  return (
+    (chunks || [protectedText])
+      // Devuelve el punto decimal que se protegió arriba. El aviso de
+      // `no-control-regex` es correcto en general y deliberado aquí: la marca
+      // tiene que ser algo que jamás aparezca en el texto del usuario.
+      // eslint-disable-next-line no-control-regex
+      .map((chunk) => chunk.replace(/\x00/g, '.').trim())
+      .filter(Boolean)
+  )
 }
 
 type ChunkResult = { ms: number; interrupted: boolean; words: number }

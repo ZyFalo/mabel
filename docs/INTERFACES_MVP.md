@@ -163,7 +163,7 @@
 ### #15 — Settings / Preferencias
 - **Estado**: **MODAL GLOBAL**, no ruta. `/settings` redirige a `/home`.
 - **Apertura**: vía `useOutletContext<{ openSettings: (tab?) => void }>().openSettings('privacy' | 'voice' | 'account' | 'data')`.
-- **Archivo de orquestación**: `frontend/src/pages/Settings.tsx` (montado como Outlet context por `StudentLayout`).
+- **Archivo de orquestación**: `frontend/src/components/settings/Settings.tsx` (lo monta `StudentLayout`; no es una ruta, y por eso salió de `pages/` el 2026-11-03).
 - **Primitivos**: `components/settings/primitives/{Input, PrimaryButton, SecondaryButton, SectionHeader, SettingsGroup, SettingsRow, Interruptor, SettingsNavItem}.tsx` (2026-10-17: fuera `SaveBar`, `SettingsField` y `Toggle`, que solo usaba la sección de Accesibilidad retirada).
 - **Tabs reales (4, no 5)**:
   1. **Privacidad** — `save_history`, `checkin_enabled`, `ConfirmHideHistoryModal`.
@@ -224,7 +224,7 @@
 
 ### #25 — Panel de safety events
 - **Ruta**: `/admin/safety-events`
-- **Archivo**: `frontend/src/pages/admin/SafetyEvents.tsx`
+- **Archivo**: `frontend/src/pages/admin/SafetyEvents.tsx` (la página; sus piezas, en `frontend/src/components/admin/eventos/`)
 - **Componentes**: `admin/DataTable`, `admin/FilterBar`, `admin/Pagination`, `admin/ExportCsvButton`.
 - **Cumple D-03/D-05**: NO muestra contenido de `messages.content`, sólo `safety_flags`, severidad, `session_id` truncado y acciones de ciclo de vida.
 
@@ -235,7 +235,7 @@
 
 ### #27 — Panel de métricas
 - **Ruta**: `/admin/metrics`
-- **Archivo**: `frontend/src/pages/admin/Metrics.tsx`
+- **Archivo**: `frontend/src/pages/admin/Metrics.tsx` (la página con sus pestañas; cada pestaña, en `frontend/src/components/admin/metricas/`)
 - **Tabs**: A Uso · B Bienestar · C Técnicas · D Seguridad · E Estudio (SUS + empatía + Cohen's d).
 - **Cambios desde Notion**: las métricas se sirven en endpoints separados (`/admin/metrics/usage`, `wellbeing`, `technical`, `safety`, `study`). Importación SUS pendiente (D-11).
 
@@ -260,7 +260,7 @@
 
 ### #30 — Configuración del sistema
 - **Ruta**: `/admin/config`
-- **Archivo**: `frontend/src/pages/admin/Config.tsx`
+- **Archivo**: `frontend/src/pages/admin/Config.tsx` (la página; sus secciones, en `frontend/src/components/admin/config/`)
 - **Cambios desde Notion**: editor en vivo de keywords + umbral SOS + toggle global guardrails. Sección LLM (no sólo Gemini): desde el 2026-10-17 enseña las fichas de motor declaradas en el servidor y deja elegir cuál responde (`docs/ADMIN_PANEL.md` §9.4), y permite test de conexión vía `_persist_last_test` con SAVEPOINT (compliance D-12, ver F2/F5/F8 del cleanup admin-panel-debt-cleared).
 
 ### #31 — Logs de auditoría

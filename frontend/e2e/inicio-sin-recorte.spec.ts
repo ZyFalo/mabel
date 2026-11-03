@@ -38,7 +38,11 @@ for (const tamano of [
       // ocultó), sin contar los flotantes (el SOS) ni la capa de «Conectando».
       const flujo = [...columna.querySelectorAll<HTMLElement>('*')].filter((el) => {
         const cs = getComputedStyle(el)
-        return cs.position !== 'fixed' && cs.position !== 'absolute' && el.getBoundingClientRect().height > 0
+        return (
+          cs.position !== 'fixed' &&
+          cs.position !== 'absolute' &&
+          el.getBoundingClientRect().height > 0
+        )
       })
       const arriba = Math.min(...flujo.map((el) => el.getBoundingClientRect().top))
       columna.scrollTop = columna.scrollHeight
@@ -46,10 +50,18 @@ for (const tamano of [
         s.textContent?.includes('Mabel no reemplaza la atención profesional'),
       ) as HTMLElement
       const fondo = pie.getBoundingClientRect().bottom
-      return { recorte: Math.round(borde - arriba), sobraAbajo: Math.round(fondo - window.innerHeight) }
+      return {
+        recorte: Math.round(borde - arriba),
+        sobraAbajo: Math.round(fondo - window.innerHeight),
+      }
     })
 
-    expect(medida.recorte, `el contenido empieza ${medida.recorte} px por encima del borde`).toBeLessThanOrEqual(0)
-    expect(medida.sobraAbajo, 'desplazando hasta el fondo no se llega al pie').toBeLessThanOrEqual(0)
+    expect(
+      medida.recorte,
+      `el contenido empieza ${medida.recorte} px por encima del borde`,
+    ).toBeLessThanOrEqual(0)
+    expect(medida.sobraAbajo, 'desplazando hasta el fondo no se llega al pie').toBeLessThanOrEqual(
+      0,
+    )
   })
 }

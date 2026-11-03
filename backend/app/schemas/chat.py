@@ -2,7 +2,10 @@ import uuid
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Discriminator, Field, Tag
+
+from app.schemas.contrato import Respuesta, RespuestaConClavesOpcionales
+from app.schemas.vocabularios import CalidadDeSueno, EstadoDeReporte, FocoDelCheckin, MotivoDeReporte, RolDeMensaje
 
 # --- Session schemas ---
 
@@ -22,7 +25,7 @@ class CreateSessionRequest(BaseModel):
     checkin_payload: "CheckinPayload | None" = None
 
 
-class SessionResponse(BaseModel):
+class SessionResponse(Respuesta):
     id: uuid.UUID
     started_at: datetime
     ended_at: datetime | None = None
@@ -72,7 +75,7 @@ class CheckinPayload(BaseModel):
     mood: int | None = Field(default=None, ge=0, le=10)
     energy: int | None = Field(default=None, ge=1, le=4)
     stress: int | None = Field(default=None, ge=1, le=4)
-    sleep_quality: Literal["mal", "regular", "bien", "muy_bien"] | None = None
+    sleep_quality: CalidadDeSueno | None = None
     sleep: float | None = Field(default=None, ge=0, le=24)
     loneliness: int | None = Field(default=None, ge=1, le=4)
     # `focus` admite tanto lista (multi-select actual) como string
@@ -85,14 +88,7 @@ class CheckinPayload(BaseModel):
     # el miembro lista de la unión porque sobre la unión entera Pydantic no
     # lo aplica de forma fiable. Las respuestas devuelven `checkin_payload`
     # como `dict`, así que no afecta a lo ya guardado.
-    focus: (
-        Annotated[
-            list[Literal["Academico", "Social", "Familiar", "Pareja", "Salud", "Economico", "Futuro", "Otro"]],
-            Field(max_length=8),
-        ]
-        | Literal["Academico", "Social", "Familiar", "Pareja", "Salud", "Economico", "Futuro", "Otro"]
-        | None
-    ) = None
+    focus: Annotated[list[FocoDelCheckin], Field(max_length=8)] | FocoDelCheckin | None = None
     focus_other: str | None = Field(default=None, max_length=80)
     note: str | None = Field(default=None, max_length=500)
 
@@ -169,9 +165,9 @@ class SendMessageRequest(BaseModel):
     ultima_respuesta_conocida: str | None = Field(default=None, max_length=64)
 
 
-class MessageResponse(BaseModel):
+class MessageResponse(Respuesta):
     id: uuid.UUID
-    role: str
+    role: RolDeMensaje
     content: str
     created_at: datetime
     safety_flags: dict | None = None
@@ -182,7 +178,7 @@ class MessageResponse(BaseModel):
 # --- Greeting schemas ---
 
 
-class GreetingMessage(BaseModel):
+class GreetingMessage(Respuesta):
     """El saludo de Mabel al abrir una conversación con el check-in hecho.
 
     `id` es nulo cuando no se guardó: con el historial apagado el saludo solo
@@ -202,7 +198,7 @@ class GreetingMessage(BaseModel):
     firma: str | None = None
 
 
-class GreetingResponse(BaseModel):
+class GreetingResponse(Respuesta):
     """Respuesta de `POST /sessions/{id}/greeting`: el saludo, o `null` si no hay saludo que dar."""
 
     greeting: GreetingMessage | None
@@ -220,28 +216,118 @@ class FalloDelSaludo(BaseModel):
     error: str | None
 
 
+# --- Los eventos del chat (A-1, cambio `contratos-en-las-fronteras`) ---
+#
+# El stream de `POST /sessions/{id}/messages` emite cinco formas, que se distinguen por
+# sus claves: no hay un campo `tipo`, ni el `event:` de SSE. Sería un cambio de
+# protocolo, y la PWA guarda clientes viejos en caché que tienen que seguir leyendo el
+# sobre (y uno nuevo, a un servidor revertido). El servicio construye estos modelos y
+# el router es el único que los serializa (`session_router.serializar_evento`), con los
+# mismos bytes que cuando el servicio los escribía a mano: las claves en este orden, las
+# que solo a veces viajan, solo cuando alguien les dio valor.
+
+
+class FirmaEvent(RespuestaConClavesOpcionales):
+    """Sin historial, lo primero del stream: la firma del mensaje del estudiante (2026-11-01).
+
+    Si la conexión se corta después, el turno queda firmado igual, y «Reintentar» no
+    cuenta como un mensaje nuevo.
+    """
+
+    firma_usuario: str
+
+
+class RiskEvent(RespuestaConClavesOpcionales):
+    """El prefiltro detectó riesgo en el mensaje: el cliente abre el panel SOS antes de la respuesta."""
+
+    risk_detected: Literal[True]
+    severity: int
+
+
+class TokenEvent(RespuestaConClavesOpcionales):
+    """Un trozo de la respuesta de Mabel, ya pasado por las guardas de salida."""
+
+    token: str
+
+
+class ErrorEvent(RespuestaConClavesOpcionales):
+    """Un turno que termina sin respuesta: el aviso, con el recordatorio del SOS.
+
+    Sin historial lleva la firma del mensaje (`null` si el servidor no tiene con qué
+    firmar), para que vuelva como contexto en el siguiente.
+    """
+
+    error: str
+    firma_usuario: str | None = None
+
+
+class DoneEvent(RespuestaConClavesOpcionales):
+    """El cierre del turno. `message_id` es nulo sin historial; lo demás, solo cuando aplica.
+
+    `risk_detected` (la respuesta pidió el panel SOS), `topic_hint` (el nombre que Mabel
+    le puso a la conversación), `aviso` (lo que pasó si la respuesta se cortó o el
+    proveedor falló tras el texto) y, sin historial, las dos firmas del turno.
+    """
+
+    done: Literal[True]
+    message_id: uuid.UUID | None
+    latency_ms: int
+    risk_detected: bool = False
+    topic_hint: str | None = None
+    aviso: str | None = None
+    firma_usuario: str | None = None
+    firma_respuesta: str | None = None
+
+
+def _forma_del_evento(evento: object) -> str | None:
+    """Qué evento es, por sus claves, en el orden en que las mira el cliente (`chatStore`)."""
+    claves = set(evento) if isinstance(evento, dict) else set(getattr(evento, "model_fields_set", ()))
+    if "done" in claves:
+        return "cierre"
+    if "error" in claves:
+        return "error"
+    if "token" in claves:
+        return "token"
+    if "risk_detected" in claves:
+        return "riesgo"
+    if "firma_usuario" in claves:
+        return "firma"
+    return None
+
+
+ChatEvent = Annotated[
+    Annotated[DoneEvent, Tag("cierre")]
+    | Annotated[ErrorEvent, Tag("error")]
+    | Annotated[TokenEvent, Tag("token")]
+    | Annotated[RiskEvent, Tag("riesgo")]
+    | Annotated[FirmaEvent, Tag("firma")],
+    Discriminator(_forma_del_evento),
+]
+"""Cualquiera de los cinco eventos del chat. El discriminador decide por las claves."""
+
+
 # --- Report schemas ---
 
 
 class CreateReportRequest(BaseModel):
-    reason: Literal["hallucination", "harmful", "privacy", "low_empathy", "other"]
+    reason: MotivoDeReporte
     severity: int | None = Field(default=None, ge=1, le=5)
     details: str | None = Field(default=None, max_length=1000)
 
 
-class ReportResponse(BaseModel):
+class ReportResponse(Respuesta):
     id: uuid.UUID
     message_id: uuid.UUID
-    reason: str
+    reason: MotivoDeReporte
     severity: int | None = None
     details: str | None = None
-    status: str
+    status: EstadoDeReporte
     created_at: datetime
 
     model_config = {"from_attributes": True}
 
 
-class ReportCheckResponse(BaseModel):
+class ReportCheckResponse(Respuesta):
     already_reported: bool
 
 
@@ -256,7 +342,7 @@ class SessionRatingUpsertRequest(BaseModel):
     rating: int = Field(ge=1, le=5)
 
 
-class SessionRatingResponse(BaseModel):
+class SessionRatingResponse(Respuesta):
     rating: int
     created_at: datetime
     updated_at: datetime

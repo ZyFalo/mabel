@@ -10,37 +10,29 @@ All endpoints require admin role. NEVER returns `messages.content` (D-03).
 
 from __future__ import annotations
 
-import csv
-import io
 import uuid
 from datetime import date
-from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.anonimizacion import exigir_clave
 from app.core.database import get_db
 from app.middleware.auth import require_admin
 from app.models.user import User
+from app.routers.client_ip import client_ip
+from app.routers.exportacion_csv import ExportacionCsv
 from app.schemas.admin import PaginatedResponse, ReportAdminItem, ReportStatusUpdate
+from app.schemas.vocabularios import EstadoDeReporte, MotivoDeReporte
 from app.services.admin.reports_service import AdminReportsService
 
 router = APIRouter(prefix="/admin/reports", tags=["admin"])
 
 
-def _client_ip(request: Request) -> str | None:
-    if request.client is None:
-        return None
-    return request.client.host
-
-
 @router.get("", response_model=PaginatedResponse[ReportAdminItem])
 async def list_admin_reports(
-    reason: Literal["hallucination", "harmful", "privacy", "low_empathy", "other"] | None = Query(default=None),
+    reason: MotivoDeReporte | None = Query(default=None),
     severity: int | None = Query(default=None, ge=1, le=5),
-    status_filter: Literal["open", "triaged", "resolved", "dismissed"] | None = Query(default=None, alias="status"),
+    status_filter: EstadoDeReporte | None = Query(default=None, alias="status"),
     from_: date | None = Query(default=None, alias="from"),
     to: date | None = Query(default=None),
     page: int = Query(default=1, ge=1),
@@ -69,9 +61,9 @@ async def list_admin_reports(
 @router.get("/export.csv")
 async def export_reports_csv(
     request: Request,
-    reason: Literal["hallucination", "harmful", "privacy", "low_empathy", "other"] | None = Query(default=None),
+    reason: MotivoDeReporte | None = Query(default=None),
     severity: int | None = Query(default=None, ge=1, le=5),
-    status_filter: Literal["open", "triaged", "resolved", "dismissed"] | None = Query(default=None, alias="status"),
+    status_filter: EstadoDeReporte | None = Query(default=None, alias="status"),
     from_: date | None = Query(default=None, alias="from"),
     to: date | None = Query(default=None),
     current_user: User = Depends(require_admin),
@@ -80,27 +72,19 @@ async def export_reports_csv(
     service = AdminReportsService(db)
 
     # Antes de abrir el flujo: sin clave, un 500 limpio en vez de un CSV que
-    # se corta a media descarga bajo un HTTP 200. Ver `exigir_clave`.
-    exigir_clave()
+    # se corta a media descarga bajo un HTTP 200 (`ExportacionCsv.abrir`).
+    exportacion = ExportacionCsv.abrir("reports.csv")
 
-    async def row_generator():
-        async for row in service.export_csv_rows(
+    return exportacion.responder(
+        service.export_csv_rows(
             reason=reason,
             severity=severity,
             status=status_filter,
             from_date=from_,
             to_date=to,
             admin_id=current_user.id,
-            ip=_client_ip(request),
-        ):
-            buf = io.StringIO()
-            csv.writer(buf).writerow(row)
-            yield buf.getvalue()
-
-    return StreamingResponse(
-        row_generator(),
-        media_type="text/csv",
-        headers={"Content-Disposition": 'attachment; filename="reports.csv"'},
+            ip=client_ip(request),
+        )
     )
 
 
@@ -119,7 +103,7 @@ async def patch_admin_report(
             new_status=body.status,
             notes=body.notes,
             admin_id=current_user.id,
-            ip=_client_ip(request),
+            ip=client_ip(request),
         )
     except ValueError as e:
         msg = str(e)

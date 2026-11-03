@@ -33,6 +33,7 @@ from app.routers.safety_event_router import router as safety_event_router
 from app.routers.session_router import router as session_router
 from app.routers.system_config_router import router as system_config_router
 from app.routers.users_router import router as users_router
+from app.schemas.salud import SaludDelServidor
 from app.services.admin.config_service import mark_process_started
 
 # Se ejecuta DESPUÉS de los imports, y no entre ellos, porque estar en
@@ -263,7 +264,7 @@ app.include_router(admin_config_router, prefix="/api/v1")
 app.include_router(admin_audit_logs_router, prefix="/api/v1")
 
 
-@app.get("/api/v1/health")
+@app.get("/api/v1/health", response_model=SaludDelServidor)
 async def health_check():
     return {"status": "ok", "version": APP_VERSION}
 

@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Trash2, X } from 'lucide-react'
-import apiClient from '../../api/client'
+import { borrarTodasLasConversaciones } from '../../api/controlDeDatos'
 import { useChatStore } from '../../stores/chatStore'
 import { useToastStore } from '../../stores/toastStore'
 import { useDialogoModal } from '../../hooks/useDialogoModal'
@@ -74,11 +74,9 @@ export default function DeleteHistoryModal({ open, onClose, onDeleted }: DeleteH
     if (!puedeBorrar) return
     setDeleting(true)
     try {
-      const { data } = await apiClient.delete('/users/me/messages', {
-        data: { confirmation },
-      })
+      const borrado = await borrarTodasLasConversaciones(confirmation)
       const borradas =
-        typeof data?.affected_sessions === 'number' ? (data.affected_sessions as number) : 0
+        typeof borrado?.affected_sessions === 'number' ? borrado.affected_sessions : 0
       // Lo que el navegador guardó del historial se va con él: la caché del
       // service worker y lo que el chat y la barra lateral tienen en memoria.
       await purgarCachesDeLaApi()

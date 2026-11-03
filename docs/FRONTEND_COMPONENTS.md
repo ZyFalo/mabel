@@ -21,6 +21,9 @@ Este documento describe **todos** los componentes React del frontend de Mabel IA
 
 ### Layout (`components/layout/`)
 
+#### `StudentSidebarV3.tsx` y `barraLateral/` (2026-11-03, cambio `archivos-grandes`, A-7)
+La barra lateral del estudiante tenía 1 138 líneas; hoy `StudentSidebarV3.tsx` (unas 480) lleva el estado —la lista de conversaciones, el renombrado en la propia fila, el borrado, la búsqueda— y compone lo que se sacó a `components/layout/barraLateral/`, con el código movido tal cual: `ListaDeSesiones.tsx` (la lista agrupada por fecha, con el aviso de historial desactivado, el esqueleto y el vacío), `SessionRow.tsx` (una fila y su menú), `PieDeLaBarra.tsx` (la píldora del perfil), `SidebarItem.tsx`, `Label.tsx`, `Avatar.tsx`, `ayudas.ts` (agrupar por fecha, nombres por defecto, iniciales) y `constantes.ts` (los anchos y la duración del pliegue). Los repintados que vigila `layout/__pruebas__/barra-lateral-sin-repintados.test.tsx` no cambian: cada pieza recibe las mismas props que antes tenía a su alcance.
+
 #### `StudentLayout.tsx`
 Layout maestro del estudiante: sidebar fija/colapsable a la izquierda (220 px expand / 60 px collapse, drawer 272 px en mobile), `<Outlet />` en el centro y dos modales globales (`SosPanel`, `Settings`) anclados al layout.
 
@@ -78,6 +81,9 @@ interface UserMenuProps {
 Lista hardcoded `ENTRIES`: Configuración (default tab, atajo `⌘,`), Perfil (`account`), Privacidad (`privacy`), Ayuda y soporte (disabled), divider, Cerrar sesión (color `mabel-700`). Consume `useAuthStore`. **Prop drilling intencional** de `onOpenSettings` porque el sidebar es hermano del `<Outlet />` y `useOutletContext` no llega aquí.
 
 ### Chat (`components/chat/`)
+
+#### Las piezas de `pages/Chat.tsx` (2026-11-03, cambio `archivos-grandes`, A-7)
+`Chat.tsx` bajó de 1 541 a unas 960 líneas sacando lo que tenía frontera clara, con el código movido tal cual: `HiloDelChat.tsx` (el hilo: esqueleto, espera de la primera respuesta, saludo vacío, turnos con sus acciones, respuesta en curso, aviso de turno sin respuesta e «Ir al final»), `PieDelChat.tsx` (aviso de sin historial, cuadro de escribir o tarjeta de conversación terminada, aviso legal), `PanelDeMabel.tsx` (la figura y el estado, solo en escritorio) y `AssistantAvatar.tsx`. El estado y los manejadores siguen en la página, que se los pasa por props; `utils/mensajesDelHilo.ts` guarda `formatTime`, `estaGuardado` y `loadReportedIds`. Tres hooks de `hooks/` salen también: `useSeguimientoDelHilo` (el hilo sigue a Mabel sin secuestrar al estudiante), `useCopiarMensaje` y `useFinalizarYRenombrar`, que comparte con el modo voz. Lo que queda en la página es la orquestación del turno: abrir la conversación (saludo, mensaje pendiente, borrador), enviar, reintentar y la voz.
 
 #### `Composer.tsx`
 
@@ -281,7 +287,15 @@ interface SuggestionChipProps {
 }
 ```
 
+### Check-in (`components/checkin/`)
+
+#### Las piezas de `pages/CheckIn.tsx` (2026-11-03, cambio `archivos-grandes`, A-7)
+`CheckIn.tsx` bajó de 991 a unas 590 líneas. Sigue siendo quien guarda: lleva el estado de las siete preguntas, el envío, el salto y el borrador. Salen con el código movido tal cual `Section.tsx` y `Segmented.tsx` (los átomos de pregunta que vivían al final del archivo), `PreguntaDeSueno.tsx` (la calidad y, plegadas, las horas), `PreguntaDeFocos.tsx` (las opciones de marcado múltiple y el campo de «Otro», con su tope en `focos.ts`) y `PieDelCheckIn.tsx` (el pie de acciones fijo al borde, P03).
+
 ### Voice (`components/voice/`)
+
+#### Las piezas de `pages/Voice.tsx` (2026-11-03, cambio `archivos-grandes`, A-7)
+`Voice.tsx` bajó de 1 503 a unas 1 010 líneas: `ZonaDeMabel.tsx` (la figura, el nombre y el estado), `ZonaDeLaConversacion.tsx` (los turnos recientes, el aviso de turno sin respuesta y el de sin historial, con scroll propio), `ZonaDeControles.tsx` (la barra de controles), y los dos componentes que vivían al final del archivo, `VoiceBubble.tsx` (con `ATENUADO`, que vigila `tokens-de-color.test.ts`) y `ControlButton.tsx`. `utils/stripMarkdown.ts` guarda la limpieza del markdown para los subtítulos. La orquestación del turno de voz (escucha continua, interrumpir a Mabel, subtítulos, SOS) sigue en la página.
 
 #### `LayeredMabelAvatar.tsx` (+ `LayeredMabelAvatar.css`)
 Avatar 2D por **capas SVG** exportadas de Figma (`/avatar/capasAvatar/`): `bata`, `cara`, `ojoIzq/Der`, `cejaIzq/Der`, `pelo`, `nariz` + una capa de **boca swappable**. Todas las capas comparten `aspect-ratio 912/1173` y se apilan con `position:absolute`. Integrado desde el trabajo del equipo el 2026-09-06; sustituyó a `MabelAvatar`.
@@ -387,7 +401,7 @@ Sistema:         Configuración · Bitácora
 
 «Cargar datos del estudio», el tercero de «Datos» desde la fase 5, se retiró el 2026-10-18 (decisión 63): los cuestionarios del estudio se pasan y se analizan fuera de la aplicación.
 
-Badges leen `pendingReports` y `activeSafetyEvents` del `useAdminStore`. Active item: `bg mabel-600`, border-left `mabel-300` 3 px, padding-left 7. Footer: profile pill con email enmascarado (`enmascararCorreo` de `utils/enmascaradoDeCorreo.ts`, la regla del backend, desde el 2026-10-17; antes una `maskEmail` propia que reconstruía un correo de una letra), el rol real y dos acciones (`AccountAction`): «Cambiar contraseña» (2026-10-13, llama a `onChangePassword`; el diálogo lo pinta `AdminLayout`) y «Cerrar sesión». Las ven los dos roles de personal. Debajo, la versión para los dos roles: «Mabel IA 1.0.0 · d0beb8f» (`versionDeLaApp`). Los contadores llevan `role="img"` con su frase por nombre, y el de reportes va sobre `--warn-700` (4,5:1). Tests: `components/admin/__pruebas__/barra-lateral.test.tsx`.
+Badges leen `pendingReports` y `activeSafetyEvents` del `useAdminStore`. Active item: `bg mabel-600`, border-left `mabel-300` 3 px, padding-left 7. Footer: profile pill con email enmascarado (`enmascararCorreo` de `utils/enmascaradoDeCorreo.ts`, la regla del backend, desde el 2026-10-17; antes una `maskEmail` propia que reconstruía un correo de una letra), el rol real y dos acciones (`AccountAction`): «Cambiar contraseña» (2026-10-13, llama a `onChangePassword`; el diálogo lo pinta `AdminLayout`) y «Cerrar sesión». Las ven los dos roles de personal. Debajo, la versión para los dos roles: «Mabel IA 1.1.0 · d0beb8f» (`versionDeLaApp`). Los contadores llevan `role="img"` con su frase por nombre, y el de reportes va sobre `--warn-700` (4,5:1). Tests: `components/admin/__pruebas__/barra-lateral.test.tsx`.
 
 **Inerte mientras es un cajón cerrado** (2026-10-13): `inert={isDrawer && !mobileNavOpen}`, con `useMediaQuery('(max-width: 768px)')`, la misma consulta de la hoja de estilos que lo vuelve cajón. Cerrado solo se desplazaba fuera de la pantalla y seguía recibiendo el foco del teclado. Tests: `e2e/panel-estados.spec.ts` («el menú cerrado no recibe el foco del teclado, y abierto sí»).
 
@@ -437,11 +451,11 @@ El hueco donde iría una gráfica sin datos. Diez usos en Métricas. `altura` no
 ##### `components/admin/AvisoDeDesplazamiento.tsx`
 «Hay más columnas a la derecha», dentro de `DataTable`. A 768 px Usuarios esconde 349 px y Bitácora 113: se alcanzan desplazando, pero nada lo decía. **Sin `aria-live`**: quien usa un lector navega la tabla por celdas y el `<caption>` y los `scope` ya le dicen qué columnas hay.
 
-##### `utils/formatoDeFechas.ts` · `utils/plural.ts` · `types/admin.ts`
-Formateo de fechas (`fechaYHora`, `fechaYHoraConSegundos`, `fechaCorta`, `soloFecha`, desde el 2026-09-26 `fechaDelEstudiante`, y desde el 2026-10-13 `diaSinHora` y `fechaConLoQueHaya`), concordancia de número, y los tipos compartidos. `diaSinHora` pinta un día que ya llega sin hora («2026-10-13» → «13/10/2026») **sin pasar por `Date`**: `new Date('2026-10-13')` es la medianoche de UTC, y en Bogotá eso es todavía el día 12. Lo usan la cola de eventos y el Resumen para el administrador, que recibe el día de un evento y no su hora. Los tres declaran en su cabecera qué copias siguen vivas. `fechaDelEstudiante` es la única que usa el lado del estudiante: día, mes abreviado, año y hora, el formato de siempre de la ficha de una conversación terminada (`SessionDetail`), que tenía su propia copia sin guarda y pintaba «Sesión del Invalid Date» ante una fecha que no se pudiera interpretar (C-3a). Ahora pinta «—», y la duración también, en vez de «NaN h NaN min». Test: `src/pages/__pruebas__/vistas-de-sesion.test.tsx`.
+##### `utils/formatoDeFechas.ts` · `utils/plural.ts`
+Formateo de fechas (`fechaYHora`, `fechaYHoraConSegundos`, `fechaCorta`, `soloFecha`, desde el 2026-09-26 `fechaDelEstudiante`, y desde el 2026-10-13 `diaSinHora` y `fechaConLoQueHaya`), concordancia de número. Los tipos de las respuestas del panel ya no viven en `types/admin.ts` (se retiró el 2026-11-03): son los alias de `api/tipos.ts`. `diaSinHora` pinta un día que ya llega sin hora («2026-10-13» → «13/10/2026») **sin pasar por `Date`**: `new Date('2026-10-13')` es la medianoche de UTC, y en Bogotá eso es todavía el día 12. Lo usan la cola de eventos y el Resumen para el administrador, que recibe el día de un evento y no su hora. Los tres declaran en su cabecera qué copias siguen vivas. `fechaDelEstudiante` es la única que usa el lado del estudiante: día, mes abreviado, año y hora, el formato de siempre de la ficha de una conversación terminada (`SessionDetail`), que tenía su propia copia sin guarda y pintaba «Sesión del Invalid Date» ante una fecha que no se pudiera interpretar (C-3a). Ahora pinta «—», y la duración también, en vez de «NaN h NaN min». Test: `src/pages/__pruebas__/vistas-de-sesion.test.tsx`.
 
 ##### `utils/versionDeLaApp.ts`
-La versión de la app como la enseña el panel —la fila «Versión de la app» de Configuración y el pie del menú—: «1.0.0 · d0beb8f». La versión sale de `package.json`, que `vite.config.js` (y `vitest.config.ts`, para las pruebas) inyecta como `__APP_VERSION__` (decisión 26, 2026-10-17); el hash corto, del commit que el `Dockerfile` pasa al build como `VITE_APP_VERSION` (`hashDeLaCompilacion`), o «compilación local» sin hash (tarea 7.4 de `limpieza-previa`, 2026-09-27; antes, siempre «0.1.0»). Pruebas: `utils/__pruebas__/version-de-la-app.test.ts` (también que `__APP_VERSION__` es la de `package.json`), `pages/admin/__pruebas__/version-en-configuracion.test.tsx` y `components/admin/__pruebas__/barra-lateral.test.tsx`; en el backend, `tests/test_version_de_la_app.py` ata `package.json` a `APP_VERSION`.
+La versión de la app como la enseña el panel —la fila «Versión de la app» de Configuración y el pie del menú—: «1.1.0 · d0beb8f». La versión sale de `package.json`, que `vite.config.js` (y `vitest.config.ts`, para las pruebas) inyecta como `__APP_VERSION__` (decisión 26, 2026-10-17); el hash corto, del commit que el `Dockerfile` pasa al build como `VITE_APP_VERSION` (`hashDeLaCompilacion`), o «compilación local» sin hash (tarea 7.4 de `limpieza-previa`, 2026-09-27; antes, siempre «0.1.0»). Pruebas: `utils/__pruebas__/version-de-la-app.test.ts` (también que `__APP_VERSION__` es la de `package.json`), `pages/admin/__pruebas__/version-en-configuracion.test.tsx` y `components/admin/__pruebas__/barra-lateral.test.tsx`; en el backend, `tests/test_version_de_la_app.py` ata `package.json` a `APP_VERSION`.
 
 #### Capa compartida, completa (2026-10-17, cambio `repaso-del-panel`)
 
@@ -473,6 +487,21 @@ Desde el 2026-10-17, `Chip` acepta un `color` de paleta además del `tono`, y `t
 - `DataTable`: pasa a tarjetas según el **ancho de su contenedor** (`ResizeObserver`), no el de la ventana; cada columna dice qué es en la tarjeta (`enTarjeta`: `titulo`, `seleccion` u `oculta`), y la tabla declara el ancho en que se lee (`anchoMinimoDeTabla`). El botón de desplegar es un chevrón que gira.
 - `Pagination`: `unidad` («eventos», «cuentas») y el selector de tamaño opcional.
 - `BannerDeError`: `titulo` («No se pudo abrir la ficha») además del mensaje. `PanelVacio`: `titulo`; absorbe `EmptyChart` y los huecos propios de Métricas.
+
+##### `components/admin/usuarios/` — el listado de cuentas (2026-11-03, cambio `archivos-grandes`, A-7)
+`pages/admin/Users.tsx` tenía 1 017 líneas; la página (unas 540) conserva el estado —filtros, paginación, selección múltiple, grupos, la ficha del panel lateral y los diálogos de lote— y monta `FiltrosDeUsuarios.tsx` (búsqueda, estado, consentimiento, grupo y fecha de registro), `BarraDeAccionesEnLote.tsx` (la barra pegada arriba cuando hay filas seleccionadas) y las columnas de `columnas.tsx` (`columnasDeUsuarios`, que recibe la selección porque las casillas la capturan y la página recalcula las columnas cuando cambia). Al lado, `ConsentChip.tsx`, `StatusBadge.tsx`, `truncateId.ts` y `tipos.ts`. Código movido tal cual. `capa-compartida-del-panel.test.ts` mira la página junto con su carpeta para comprobar que la lista sigue usando `FilterBar`, `RangoDeFechas` y el resto de las piezas comunes.
+
+##### `components/admin/metricas/` — las pestañas de Métricas (2026-11-03, cambio `archivos-grandes`, A-7)
+`pages/admin/Metrics.tsx` tenía 1 205 líneas; la página (333) conserva el rango de fechas, el grupo, la pestaña activa y el CSV, y monta `TabUsage.tsx`, `TabWellbeing.tsx`, `TabTechnical.tsx` («Rendimiento») y `TabSafety.tsx`, cada una con su respuesta tipada y sus avisos propios. Las piezas que comparten están al lado: `ChartCard.tsx`, `EstadoDeLaPestana.tsx`, `SectionHeading.tsx`, `useTabFetch.ts` y `tipos.ts`. Código movido tal cual: no cambia lo que se pide a la API ni lo que se ve; el contrato de las respuestas es de T-2 (`contratos-en-las-fronteras`).
+
+##### `components/admin/config/` — las secciones de Configuración (2026-11-03, cambio `archivos-grandes`, A-7)
+`pages/admin/Config.tsx` tenía 2 564 líneas con cinco secciones que no comparten estado. Hoy la página (134 líneas) solo carga `/admin/config`, calcula los valores iniciales con los lectores de `lectores.ts` y compone las secciones, a las que pasa `onChanged={loadConfig}`. Cada sección guarda solo sus claves y avisa a la página al terminar. Archivos: `ConsentSection.tsx` (versiones del consentimiento, con su visor del texto), `GuardrailsSection.tsx` (la detección de riesgo: lleva el estado y los guardados, y compone `AvisoDeteccionApagada`, `BloqueoDeEstudio`, `InterruptorDeDeteccion`, `UmbralDeSeveridad` y `PalabrasClave`, que solo pintan y reciben sus manejadores por props), `HotlinesSection.tsx` (líneas de crisis), `SystemStatusSection.tsx` (estado del sistema), más `SectionCard.tsx` y `SaveButton.tsx` (las piezas comunes), `tipos.ts` y `lectores.ts`. El motor del modelo sigue siendo `SeccionDelModelo.tsx`. Prueba de caracterización: `pages/admin/__pruebas__/configuracion-por-secciones.test.tsx` (qué clave sale de cada sección, que la página relee, el bloqueo del estudio con su cabecera `X-Study-Lock-Override`, publicar una versión y el aviso del estado del sistema), escrita sobre el código sin partir.
+
+##### `components/admin/FormularioDeEstado.tsx` (2026-11-03, cambio `archivos-grandes`, MUE2-06)
+El cambio de estado de un evento de la cola de crisis y de un reporte, con su cuadro de notas. Estaba escrito dos veces (`ActionsForm` en `SafetyEvents.tsx` y en `Reports.tsx`) y las copias habían divergido. Lleva lo que es de los dos —elegir a qué estado pasar, escribir la nota con su tope (`NOTA_DE_REVISION_MAX`) y su recorte, confirmar y no enviar dos veces— y cada pantalla pone su vocabulario por props: `permitidos`, `etiquetaDeAccion`, `cerrado` (lo que dice cuando no queda nada por hacer), `rotuloDeLasNotas`, `marcaDeLaNota`, `ayuda` (la línea bajo el cuadro, con `describirConLaAyuda` si se ata al campo), `textoDeGuardando` y `guardar` (la petición, el aviso de éxito y el de fallo, que son de la pantalla). No fusiona los vocabularios («Sin revisar / Revisado / Resuelto» frente al de Reportes) ni cambia nada de lo que se ve: la cola sigue diciendo «Guardando...» y Reportes «Guardando…», porque unificarlos es una decisión de coherencia del panel, no de este cambio. Prueba: `pages/admin/__pruebas__/cambio-de-estado.test.tsx`.
+
+##### `components/admin/eventos/` — la cola de crisis (2026-11-03, cambio `archivos-grandes`, A-7)
+`pages/admin/SafetyEvents.tsx` tenía 1 879 líneas; hoy la página (unas 550) lleva los filtros, la carga y las dos vistas, y compone: `ActionsForm.tsx` (el vocabulario de la cola sobre `FormularioDeEstado`), `ExpandedDetail.tsx` (la ficha de un evento), `StudentIdentityBlock.tsx` (la identidad del estudiante, solo para revisión clínica), `SessionGroupCard.tsx` (la tarjeta de una sesión con su línea de tiempo), `ResumenDelEvento.tsx`, `EstadoDeLaCola.tsx` (el contador de pendientes), `EventTypeChip.tsx` y `columnas.tsx` (las columnas de la lista). Lo que no pinta vive en `.ts`: `tipos.ts`, `vocabulario.ts` (las etiquetas del detalle, las transiciones y la lista de claves que nunca se pintan), `ayudas.ts` (el momento de un evento, la nota retirada, `sanitizePayload`) y `agrupar.ts` (agrupar los eventos por sesión).
 
 ##### `components/admin/DisableGuardrailsModal.tsx` y `OverrideConfirmModal.tsx`
 Los dos diálogos de la detección de riesgo, salidos de `Config.tsx` y con el contrato de `useDialogoModal` (C-4): el foco empieza en la opción segura, Escape no cierra mientras se aplica, y al cancelar el foco vuelve al interruptor. Pruebas: `dialogos-de-configuracion.test.tsx` y `modales-son-dialogos.test.tsx`; con el teclado, en `e2e/panel-estados.spec.ts`.
@@ -600,21 +629,12 @@ interface BulkActionUser {
   disabled_at: string | null
 }
 
-interface BulkActionResponse {
-  action: 'disable' | 'enable' | 'delete'
-  applied: number
-  skipped_admin: string[]
-  skipped_already_state: string[]
-  skipped_must_disable_first: string[]
-  not_found: string[]
-}
-
 interface BulkActionModalProps {
   open: boolean
-  action: 'disable' | 'enable' | 'delete'
+  action: AccionEnLote                       // 'disable' | 'enable' | 'delete', del contrato
   selected: BulkActionUser[]
   onClose: () => void
-  onApplied: (response: BulkActionResponse) => void
+  onApplied: (response: ResultadoDeAccionEnLote) => void   // BulkUserActionResponse, del contrato
 }
 ```
 
@@ -652,6 +672,8 @@ interface EnableUserModalProps {
 ```
 
 ##### `UserDetailDrawer.tsx`
+*Partido el 2026-11-03 (cambio `archivos-grandes`, A-7), de 1 005 a unas 590 líneas.* El cajón conserva la carga de la ficha, los cinco diálogos de acción, el menú del pie y la cabecera; el cuerpo de la ficha es `usuario/FichaDeLaCuenta.tsx`, y los átomos que vivían al final del archivo, `usuario/Section.tsx`, `Row.tsx`, `ActionButton.tsx`, `CohortField.tsx` y `siNo.tsx`. Código movido tal cual. (`RawUserDetail` se quedaba exportado desde el cajón; desde el 2026-11-03 la ficha es `FichaDeUsuario`, de `api/tipos.ts`, y el cajón no exporta ningún tipo.)
+
 Ficha **única** del usuario (desde 2026-09-13; antes convivía con la página `/admin/users/:id`, retirada). Side panel deslizable que carga `GET /admin/users/:id` y no saca al admin de la tabla (preserva scroll/filtros/selección). Contiene:
 
 - Lectura: identidad, estado, consentimiento (`consentLabels`), actividad y banderas de preferencias.
@@ -684,11 +706,11 @@ interface ChangeRoleModalProps {
   userLabel: string        // nombre o email enmascarado
   currentRole: string      // decide si concede o retira
   onClose: () => void
-  onChanged: (detail: RawUserDetail) => void
+  onChanged: (detail: FichaDeUsuario) => void
 }
 ```
 
-Importa `RawUserDetail` de `UserDetailDrawer` con `import type` — se borra al compilar, así que no arrastra en tiempo de ejecución al panel que lo renderiza. Convertirlo en un import normal **sí** crearía un ciclo.
+`FichaDeUsuario` es el alias de `api/tipos.ts` de la ficha del contrato (`UserAdminDetail`). Hasta el 2026-11-03 se llamaba `RawUserDetail`, se escribía a mano en `UserDetailDrawer` y el modal la importaba de allí con `import type` para no crear un ciclo; con el tipo en `api/`, ya no hay nada que esquivar, y la ficha de solo lectura de revisión clínica (`StudentFilePanel`) usa el mismo tipo en vez de su propia copia.
 
 Al conceder, un recuadro avisa de que el rol solo se le da a una cuenta que ya existe, y remite a «Dar de alta a revisión clínica» para quien no la tiene (2026-10-17). Antes decía que había que pedir que se abriera el dominio del correo antes de que la persona se registrara. Desde ese día el servidor le avisa por correo a la cuenta de cada cambio.
 
@@ -801,6 +823,9 @@ interface DonutChartWrapperProps {
 Constantes compartidas (`CHART_PALETTE`, `CHART_AXIS_STROKE`, `CHART_GRID_STROKE`, `AXIS_TICK_STYLE`, `TOOLTIP_*_STYLE`) + `formatDateTick(date)`.
 
 ### Settings overlay (`components/settings/` + `primitives/`)
+
+#### `Settings.tsx` y sus cuatro pestañas (2026-11-03, cambio `archivos-grandes`, A-10)
+El diálogo de Ajustes no es una ruta (`/settings` redirige a `/home`): lo abre `StudentLayout` con `openSettings(tab?)`. Vivía en la carpeta `pages/` con sus cuatro pestañas dentro (1 174 líneas); ahora `Settings.tsx` es el marco —estado de los interruptores, guardado automático, trampa de foco, Escape y sub-modales— y cada pestaña es un archivo hermano: `PrivacidadSection.tsx`, `VoiceSection.tsx`, `CuentaSection.tsx` y `ArcoSection.tsx`, más `CloseButton.tsx`. Tres hooks de `hooks/` sacan lo que tenía un recorrido propio: `useHistorialYAlcance` (el interruptor «Guardar historial», el diálogo de confirmación y el alcance del consentimiento que lee), `useVistaPreviaDeLaVoz` («Probar voz») y `useDesplazamientoDeAvisos` (aparta los avisos de la tira de pestañas en móvil). Nada de lo que se ve cambió.
 
 #### `ChangePasswordModal.tsx`
 Modal con campos current/new/confirm y las reglas a la vista (`PasswordRules`: las cuatro del backend —8+ chars, mayúscula, dígito, símbolo— más «Distinta de tu contraseña actual», propia de este diálogo). Toast + `useAuthStore` no se desloguea (cambio in-place). Lo montan `Settings`, para el estudiante, y `AdminLayout`, para el personal (2026-10-13).
@@ -1018,6 +1043,12 @@ Consumido por:
 - `Voice.tsx`, con `activa: state === 'thinking'`. **El micrófono espera al saludo** (decisión del PO del 2026-09-26) desde que se abre la pantalla: mientras se carga la conversación para saber si habrá saludo (`comprobandoSaludo`), «Hablar» está deshabilitado y la píldora ya muestra una espera; y mientras se pide el saludo, Voz pasa a `thinking`, así que la píldora cuenta la espera y «Hablar» sigue sin habilitarse. El `finally` del saludo solo devuelve a reposo la espera que él mismo marcó (`saludoEnCurso`), no la de un mensaje. Si el saludo falla —la conexión se cae, el proxy responde con un error o el stream termina sin el saludo; hasta el 2026-10-17, todo saludo en frío, que Cloudflare cortaba a los 125 s porque viajaba sin latido—, la espera termina y se avisa como en el chat; antes ese fallo era silencioso en Voz.
 
 Pruebas: `utils/__pruebas__/espera-en-frio.test.tsx` (con reloj falso, segundo a segundo) y `e2e/espera-en-frio.spec.ts`.
+
+### `useFinalizarYRenombrar` (2026-11-03, cambio `archivos-grandes`, MUE2-06)
+`useFinalizarYRenombrar({ id, antesDeFinalizar? })` — finalizar y renombrar la conversación abierta, que `Chat` y `Voice` tenían copiado. Devuelve `abrirFinalizar`, `onRenombrar` (`undefined` sin conversación abierta, para que el lápiz no exista) y `dialogoDeFinalizar`, las props del `ConfirmModal`, cuyo texto dice según `save_history` si la conversación se guardará. Al confirmar termina la conversación y lleva a `/session/{id}/end`; si falla, avisa y no navega. `antesDeFinalizar` es lo que una pantalla hace antes de terminar: el modo voz calla a Mabel y suelta el micrófono. Prueba: `pages/__pruebas__/finalizar-y-renombrar.test.tsx`.
+
+### `useSeguimientoDelHilo`, `useCopiarMensaje`, `useHistorialYAlcance`, `useVistaPreviaDeLaVoz` y `useDesplazamientoDeAvisos` (2026-11-03)
+Salieron de `Chat.tsx` y de `Settings.tsx` al partirlos (`archivos-grandes`), con el código tal cual. `useSeguimientoDelHilo({ messages, streamingText, messagesEndRef })` devuelve la referencia del contenedor que se desplaza, si el estudiante está cerca del final y sus manejadores de gesto y de scroll; `useCopiarMensaje()`, `copiedId` y `handleCopy`. Los otros tres son de Ajustes y están descritos en su sección.
 
 ### `useConversacionEnPantalla`
 
@@ -1511,7 +1542,7 @@ Vocabulario de roles del panel — **una sola fuente** (nuevo el 2026-09-14, D-2
 
 Por qué existe: al nacer `clinical_reviewer` aparecieron cuatro mapas de etiquetas casi iguales en cuatro archivos, y ya diferían entre sí — «Admin» en el menú lateral y en la bitácora, «Administración» en la ficha de usuario. La misma cuenta se llamaba de dos formas en dos pantallas contiguas. Vive en `constants/` y no en `components/admin/` porque `guards/` también necesita saber qué es una cuenta de personal, y un guardia de rutas no debe importar de un modal.
 
-Dos criterios heredados de `consentLabels.ts`: un rol **desconocido** se muestra en crudo en lugar de disfrazarse de «Estudiante» (mejor un identificador raro en pantalla que una etiqueta bonita que miente sobre el privilegio de una cuenta), e `ROLE_LABEL` incluye `system`, que **no** es un valor de `users.role` sino de `audit_logs.actor_role`, para que la bitácora no necesite su propio mapa. `STAFF_ROLES` debe coincidir con `_STAFF_ROLES` en `backend/app/services/admin/users_service.py`: son el mismo contrato escrito dos veces y, si divergen, el panel ofrece un botón que el servidor rechaza. `src/constants/__pruebas__/roles.test.ts` lee ese archivo y falla si divergen. Desde el 2026-09-26 `isStaffRole` sale de `STAFF_ROLES` (antes repetía el literal, y la lista no la importaba nadie): un rol de personal nuevo se añade en un solo sitio.
+Dos criterios heredados de `consentLabels.ts`: un rol **desconocido** se muestra en crudo en lugar de disfrazarse de «Estudiante» (mejor un identificador raro en pantalla que una etiqueta bonita que miente sobre el privilegio de una cuenta), e `ROLE_LABEL` incluye `system`, que **no** es un valor de `users.role` sino de `audit_logs.actor_role`, para que la bitácora no necesite su propio mapa. `STAFF_ROLES` debe coincidir con `RolDelPersonal` en `backend/app/schemas/vocabularios.py` (la única declaración del servidor desde el 2026-11-03; antes, `_STAFF_ROLES` en `users_service.py`, que ahora la importa): son el mismo contrato escrito dos veces y, si divergen, el panel ofrece un botón que el servidor rechaza. `src/constants/__pruebas__/roles.test.ts` lee ese archivo y falla si divergen. Desde el 2026-09-26 `isStaffRole` sale de `STAFF_ROLES` (antes repetía el literal, y la lista no la importaba nadie): un rol de personal nuevo se añade en un solo sitio.
 
 ### `constants/institucion.ts` (2026-10-18, cambio `institucion-en-un-sitio`)
 La institución a la que sirve esta instalación, **en un solo sitio** y con el nombre de la universidad escrito solo aquí. Exporta `INSTITUCION` (`nombreCorto`, `nombreLargo`, `articulo` `'la' | 'el'`, `oficinaDeBienestar`, `dominiosDeCorreo`, `colorDeMarca` `#rrggbb` en minúsculas, `lineasDeRespaldo`, `escudo` —las rutas de las dos imágenes desde `public/`— y `pieDeLaPortada`), las formas con artículo `conArticulo`, `de` y `en` («la UMB», «de la UMB», «del ITM», nunca «de el ITM»), y `nombreDeLaApp()`, `descripcionDeLaApp()` (el nombre y la descripción de la PWA) y `textoAlternativoDelEscudo()` («Escudo <nombre largo>»). Hermano de `backend/app/core/institucion.py` con los mismos campos en camelCase (menos `nombre_corto_hablado`, que solo usa el servidor). `constants/__pruebas__/institucion.test.ts` lee el archivo del servidor como texto y falla si los campos que comparten divergen, ata `--mabel-600`, `--color-primary` y `--color-accent` de `index.css` al tono de marca (la escala `--mabel-*` es del producto y no se genera) y comprueba que las dos imágenes del escudo existen. Quién lo lee: el panel (el marcador del filtro «Actor» de la bitácora, el rojo de las gráficas en `components/admin/charts/chartTheme.ts`), `index.html` y el manifiesto de la PWA (abajo), `institucionStore` y, desde la segunda fase (2026-11-02), todas las pantallas del estudiante: `AuthShell` (etiqueta, firma y franja del móvil), la portada (`Bienestar emocional <sigla>`, «en la <nombre largo>» y su pie), el inicio («en la <sigla>»), el rechazo del consentimiento («canales institucionales de la <sigla>»), el lateral (`<sigla> · Bienestar`), `components/sos/lineasDeRespaldo.ts` y el escudo (`components/ui/EscudoDeLaInstitucion.tsx`) que pintan la cabecera del chat, cada grupo de mensajes de Mabel, el inicio, el check-in y el detalle de una conversación. Los dominios del correo ya no se escriben en el cliente: `constants/auth.ts` se retiró y el registro, el inicio de sesión, la recuperación y la portada usan `useCorreoInstitucional`. `constants/__pruebas__/institucion-en-las-pantallas.test.tsx` sustituye el archivo por el de otra institución y monta cada una de esas pantallas: ninguna puede decir ya la universidad de hoy.
@@ -1539,7 +1570,7 @@ interface StudentOutletContext {
   openSettings: (tab?: TabId) => void
 }
 ```
-Tipo para `useOutletContext<StudentOutletContext>()` desde cualquier page bajo `StudentLayout`. `TabId = 'privacy' | 'accessibility' | 'voice' | 'account' | 'arco'` viene de `pages/Settings`.
+Tipo para `useOutletContext<StudentOutletContext>()` desde cualquier page bajo `StudentLayout`. `TabId = 'privacy' | 'voice' | 'account' | 'arco'` se declara en este mismo archivo (hasta el 2026-11-03 salía del archivo del diálogo, que estaba en `pages/`, y la barra lateral, el menú de la cuenta y el contexto importaban de una página; `paginas-son-rutas.test.ts` lo impide).
 
 ## API client (`api/client.ts`)
 
@@ -1564,6 +1595,51 @@ export function setOnSessionExpired(cb: () => void): void
 **`atenderErrorDeSesion`** (A-6, 2026-09-26): lo que la aplicación hace ante un error de sesión, venga de donde venga. Con **401** guarda `borrador` en `localStorage.mabel_draft` **a nombre de la cuenta cuya sesión caducó** (sin cuenta no lo guarda), borra las cachés de la API del service worker, limpia `mabel_token`/`mabel_user` y dispara `onSessionExpired()` (si está seteado por `App.tsx`) o redirige duro a `/login`. Con **403 y `consent_status`** manda a `/consent-required`, una sola vez aunque lleguen varios (`consentRedirecting`, que se rearma a los 5 s), sin limpiar el token. Lo demás no lo toca. La comparten el interceptor y la ruta `fetch` del chat (`chatStore.sendMessage`, que no pasa por axios porque consume el stream), que le pasa el texto que intentaba enviar y después sigue lanzando `MensajeNoEnviado` para que la pantalla lo devuelva al cuadro. Hasta esa fecha la lógica vivía solo en el interceptor: si el token caducaba justo al enviar, el estudiante perdía lo escrito y no veía el aviso. Tests: `src/stores/__pruebas__/chatStore.test.ts` (401 en chat y en voz, 403 de consentimiento y de otro tipo) y `src/api/__pruebas__/errores-de-sesion.test.ts` (el interceptor, por axios). El interceptor encuentra el cuadro del chat por su nombre accesible (`textarea[aria-label="Mensaje para Mabel"]`, el de `Composer`) desde el 2026-10-17 (`pulido-del-estudiante`): hasta entonces buscaba un `placeholder` con «mensaje», que solo tenía el de la espera del primer mensaje, y con el de siempre («Cuéntame qué necesitas hoy…») el borrador se perdía. Lo destapó acortar ese texto a «Mabel está escribiendo…» (DEF-07).
 
 Callback set por `App.tsx` para mostrar `SessionExpiredModal` en lugar de redirect duro.
+
+## Los tipos de la API (`api/tipos.ts`, `api/generado/`; cambio `contratos-en-las-fronteras`, 2026-11-03)
+
+El cliente ya no escribe a mano la forma de lo que responde el servidor: la toma del contrato que el servidor publica.
+
+- **`api/generado/openapi.json`**: el documento OpenAPI de la aplicación, que escribe `python -m scripts.exportar_openapi` desde `backend/` (y que `backend/tests/test_contrato_publicado.py` exige al día).
+- **`api/generado/esquema.d.ts`**: los tipos generados de ese documento con `openapi-typescript` (`npm run api:tipos`). Solo tipos: es un `.d.ts` y nada de él llega al bundle. `--default-non-nullable false`, para que un campo con valor por defecto que puede faltar (el `risk_detected` del cierre del chat, el `safety_hidden_for_cohort` del Resumen) no se genere como si llegara siempre. El CI corre `npm run api:comprobar` (lo mismo con `--check`) antes de `tsc`. ESLint y Prettier no miran `api/generado/`.
+- **`api/tipos.ts`**: los tipos con nombre propio, alias de los generados: los vocabularios cerrados (`Rol`, `RolDeActor`, `EstadoDeEvento`, `EstadoDeReporte`, `MotivoDeReporte`, `EstadoDeConsentimiento`, `EstadoDelModelo`), las respuestas de todas las llamadas de `api/*.ts` (sesiones, mensajes, cuenta, consentimiento, preferencias, la ficha y el listado de cuentas, reportes, eventos, bitácora, configuración, el modelo, el Resumen y las cuatro pestañas de Métricas, `/llm/health`) y los cinco eventos del chat. El resto del cliente importa de aquí y no toca `components['schemas'][…]`.
+- **`api/eventosDelChat.ts`**: `leerEvento(dato)`, que reconoce cada evento del stream del chat por sus claves y lo devuelve con su tipo y una etiqueta (`riesgo`, `texto`, `cierre`, `error` o `firma`). Las mismas reglas con que `chatStore` despachaba antes de tener tipos, en el mismo orden; tolerante como antes (un cierre parcial es un cierre, lo que no reconoce se ignora). `chatStore.sendMessage` despacha sobre esa etiqueta y no ha movido el `fetch`, la lectura con `pendiente` ni el trato de los errores de sesión.
+
+**Qué rompe `tsc` desde ahora.** Un campo que el servidor renombra o quita, donde se use con su tipo generado. Un rol nuevo sin etiqueta (`ROLE_LABEL` y `ROLE_LABEL_COMPACT` llevan `satisfies Record<RolDeActor, string>`), sin casa (`ROLE_HOME`) o sin reconocer al hidratar la sesión (`ROLES_RECONOCIDOS` en `authStore`). Un motivo de reporte nuevo sin etiqueta (`satisfies Record<MotivoDeReporte, string>`). Un estado de evento nuevo sin nombre ni tono (`EstadoDeEvento` es el alias generado). Los mapas siguen indexándose con cualquier texto, porque lo que llega de una fila antigua o de un servidor más nuevo cae en su función de respaldo (`formatRole`, `nombreDelEstado`…).
+
+Pruebas: `api/__pruebas__/eventos-del-chat.test.ts` (lee el casete del servidor, `backend/tests/datos/sobre_del_chat.json`, y cada evento sale con la forma que le da el discriminador del servidor; más los cierres con riesgo, los parciales y lo que se ignora) y `api/__pruebas__/capa-de-api.test.ts` (lo generado son solo tipos; no vuelve a declararse ningún tipo de respuesta de los retirados; los mapas usan los alias generados; nadie fuera de `api/` importa el cliente) y `api/__pruebas__/llamadas-del-estudiante.test.ts` y `llamadas-del-panel.test.ts` (método, ruta, cuerpo, opciones y retorno de cada función, y que su ruta es una del contrato: `contrato.ts` lee `generado/openapi.json`).
+
+## Las llamadas a la API, por dominio (`api/*.ts`; cambio `contratos-en-las-fronteras`, 2026-11-03)
+
+Una página, un componente, un almacén o un hook **no escriben rutas ni importan `apiClient`**: llaman a una función del módulo de su dominio, que usa el cliente y devuelve los datos con el tipo del contrato (`api/tipos.ts`). Las rutas, los parámetros y las cabeceras son los de siempre; quien llama sigue decidiendo qué hace con un error (los módulos no lo capturan, para que el 401, el 403 de consentimiento y el 409 lleguen intactos). Una función cuya respuesta nadie lee devuelve `void` y no toca `res.data`.
+
+| Módulo | Qué recoge |
+|---|---|
+| `sesiones.ts` | `GET/POST /sessions`, `GET /sessions/{id}`, los mensajes, renombrar, terminar, guardar el check-in, ocultar, eliminar, la valoración. Las usan `chatStore`, `CheckIn`, `HeartRating`, la barra lateral y `SessionDetail` |
+| `saludo.ts` | `POST /sessions/{id}/greeting`: `pedirSaludo`, `leerSaludoDelFlujo`, `SaludoSinRespuesta` y `avisoDelSaludoFallido` (salieron de `chatStore`; `Chat`, `Voice` y su prueba importan de aquí) |
+| `reportes.ts` | reportar un mensaje y consultar si ya se reportó |
+| `cuenta.ts` | iniciar sesión, registrarse, recuperar y cambiar la contraseña, cambiar el nombre |
+| `consentimiento.ts` | la versión vigente, la situación de la cuenta, aceptar, reaceptar, reducir el alcance, revocar |
+| `preferencias.ts` | leer y guardar las preferencias |
+| `controlDeDatos.ts` | apagar y reactivar el historial, borrar las conversaciones, eliminar la cuenta, la exportación ARCO (JSON y CSV) |
+| `sos.ts` | las líneas de ayuda y el registro de que se mostró el panel |
+| `salud.ts` | `/llm/health`, para el chip del chat |
+| `institucion.ts` | `GET /system-config/institution`, pública |
+| `admin/listados.ts` | `leerListado<T>(ruta, parámetros)`: el `GET` paginado de los cuatro listados del panel, que lee `useListadoAdmin` (conserva su firma: cada página le pasa su ruta y el tipo generado de su listado) |
+| `admin/reportes.ts` | la cola de reportes del panel: la página suelta que piden las tarjetas y el cambio de estado; y las rutas del listado y del CSV, que pasan las páginas al hook y al botón de exportar |
+| `admin/eventos.ts` | la cola de crisis: el cambio de estado, el recuento de pendientes de revisión clínica y las rutas del listado y del CSV |
+| `admin/bitacora.ts` | las rutas del listado y del CSV de la bitácora, que no tiene más llamada que esas |
+| `admin/exportaciones.ts` | `descargarCsv(ruta, parámetros)`: el archivo CSV de las cuatro exportaciones, que sigue siendo una descarga |
+| `admin/configuracion.ts` | todas las claves de `system_config` y guardar una (con o sin la cabecera `X-Study-Lock-Override`), las versiones del consentimiento (leer, crear el borrador, publicar, eliminar), el estado de los servicios, la información y la prueba del modelo y elegir el motor activo |
+| `admin/metricas.ts` | el Resumen (`/admin/dashboard`), `leerMetricas<T>(ruta, parámetros)` —las cuatro pestañas de Métricas, que lee `useTabFetch` con el tipo generado de cada una— y las rutas de las pestañas y del CSV |
+| `admin/usuarios.ts` | los grupos, la ficha de una cuenta, deshabilitar, reactivar, cambiar el rol, el correo y el grupo, el grupo en lote, las acciones en lote y el alta de revisión clínica |
+
+Lo único que se importa de `api/client` fuera de `api/` son sus dos funciones de sesión, `atenderErrorDeSesion` (la usa `chatStore`, cuyo `fetch` del stream no pasa por axios) y `setOnSessionExpired` (la usa `App`). Lo vigilan dos guardas que no dependen una de otra:
+
+- **ESLint**, `no-restricted-imports` en `eslint.config.js`: prohíbe importar de `**/api/client` todo salvo esas dos funciones —el cliente por defecto y el `import *` incluidos— en cualquier archivo de `src/` que no sea de `api/`, de las pruebas (`__pruebas__`, `*.test.*`, `test/`). Las pruebas quedan fuera porque importan el cliente para simularlo.
+- **`api/__pruebas__/capa-de-api.test.ts`** recorre el código y falla, nombrando el archivo, si otro importa el cliente; sin lista de excepciones desde el 2026-11-03 (hasta entonces nombraba los 49 archivos que todavía lo hacían, y solo podía bajar).
+
+**Para añadir una llamada**: una función en el módulo de su dominio (`async`, con el tipo del contrato en el retorno y `void` si nadie lee la respuesta), una línea en `api/__pruebas__/llamadas-del-estudiante.test.ts` o `llamadas-del-panel.test.ts` con su método, ruta, cuerpo y retorno —la prueba comprueba además que la ruta existe en `generado/openapi.json`—, y el alias que falte en `api/tipos.ts`. Si la ruta es nueva en el servidor, primero se exporta el contrato (`python -m scripts.exportar_openapi`) y se regeneran los tipos (`npm run api:tipos`).
 
 ## Diagrama de dependencias (alto nivel)
 

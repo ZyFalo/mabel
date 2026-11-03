@@ -19,7 +19,7 @@ Qué saca
 --------
 Un CSV por la salida estándar, con una fila por check-in de quien entra en la
 investigación en el momento de lanzarlo
-(`consent_eligibility.get_research_eligible_user_ids`, que además exige rol de
+(`ResearchEligibilityRepository.eligible_user_ids`, que además exige rol de
 estudiante):
 
     participante, orden, animo, energia, agobio, compania,
@@ -80,7 +80,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.models.session import Session as SessionModel
-from app.services.consent_eligibility import get_research_eligible_user_ids
+from app.repositories.research_eligibility_repository import ResearchEligibilityRepository
 
 COLUMNAS = (
     "participante",
@@ -171,7 +171,7 @@ async def checkins_de_la_tesis(db: AsyncSession, sorteo: random.Random | None = 
     `sorteo` existe para las pruebas. Sin él, las etiquetas se sortean con
     `secrets.SystemRandom`, que no se puede repetir.
     """
-    elegibles = await get_research_eligible_user_ids(db)
+    elegibles = await ResearchEligibilityRepository(db).eligible_user_ids()
     if not elegibles:
         return []
     consulta = (

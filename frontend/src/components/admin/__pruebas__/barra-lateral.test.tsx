@@ -126,7 +126,7 @@ describe('La barra lateral del panel', () => {
       vi.stubEnv('VITE_APP_VERSION', 'd0beb8f')
       como(rol)
       montarBarra(rol === 'admin' ? '/admin' : '/admin/safety-events')
-      expect(screen.getByText('Mabel IA 1.0.0 · d0beb8f')).toBeInTheDocument()
+      expect(screen.getByText('Mabel IA 1.1.0 · d0beb8f')).toBeInTheDocument()
       // El rol, entero, sin la versión escrita a mano al lado.
       expect(screen.queryByText(/V1\.0/i)).not.toBeInTheDocument()
     },

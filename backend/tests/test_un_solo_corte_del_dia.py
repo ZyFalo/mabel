@@ -18,21 +18,23 @@ import pytest
 
 from app.core.fechas import fin_del_dia_en_bogota, inicio_del_dia_en_bogota
 from app.services.admin import metrics_service
+from app.services.admin.metricas import fechas
 
-SERVICIO = Path(metrics_service.__file__)
+# El servicio y sus superficies (`metricas/`, desde el 2026-11-03, cambio `archivos-grandes`).
+SERVICIOS = [Path(metrics_service.__file__), *sorted(Path(fechas.__file__).parent.glob("*.py"))]
 
 
 @pytest.mark.parametrize("dia", [date(2026, 10, 13), date(2026, 1, 1), date(2026, 12, 31)])
 def test_las_cotas_de_metricas_son_las_comunes(dia):
-    assert metrics_service._to_dt(dia) == inicio_del_dia_en_bogota(dia)
-    assert metrics_service._to_dt(dia, end=True) == fin_del_dia_en_bogota(dia)
+    assert fechas._to_dt(dia) == inicio_del_dia_en_bogota(dia)
+    assert fechas._to_dt(dia, end=True) == fin_del_dia_en_bogota(dia)
 
 
 def test_metricas_no_construye_sus_propias_cotas():
-    arbol = ast.parse(SERVICIO.read_text(encoding="utf-8"))
     copias = [
-        nodo.lineno
-        for nodo in ast.walk(arbol)
+        f"{ruta.name}:{nodo.lineno}"
+        for ruta in SERVICIOS
+        for nodo in ast.walk(ast.parse(ruta.read_text(encoding="utf-8")))
         if isinstance(nodo, ast.Call)
         and isinstance(nodo.func, ast.Attribute)
         and nodo.func.attr == "combine"
@@ -40,6 +42,6 @@ def test_metricas_no_construye_sus_propias_cotas():
         and nodo.func.value.id == "datetime"
     ]
     assert copias == [], (
-        f"metrics_service.py construye cotas del día con datetime.combine (líneas {copias}): "
+        f"Métricas construye cotas del día con datetime.combine ({copias}): "
         "usa inicio_del_dia_en_bogota y fin_del_dia_en_bogota de app/core/fechas.py"
     )

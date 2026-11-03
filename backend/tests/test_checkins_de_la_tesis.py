@@ -24,6 +24,7 @@ import uuid
 import pytest
 from sqlalchemy.dialects import postgresql
 
+from app.repositories.research_eligibility_repository import ResearchEligibilityRepository
 from scripts import checkins_de_la_tesis as checkins
 from tests.support import FakeResult
 
@@ -63,7 +64,7 @@ async def _lanzar(monkeypatch, filas: list[tuple], elegibles: list[uuid.UUID], s
     async def conjunto(db):
         return elegibles
 
-    monkeypatch.setattr(checkins, "get_research_eligible_user_ids", conjunto)
+    monkeypatch.setattr(ResearchEligibilityRepository, "eligible_user_ids", conjunto)
     base = _Base(filas)
     return await checkins.checkins_de_la_tesis(base, sorteo=sorteo or _AlReves()), base
 
@@ -128,7 +129,7 @@ async def test_sin_sorteo_de_prueba_usa_systemrandom(monkeypatch):
     async def conjunto(db):
         return [ANA, BETO]
 
-    monkeypatch.setattr(checkins, "get_research_eligible_user_ids", conjunto)
+    monkeypatch.setattr(ResearchEligibilityRepository, "eligible_user_ids", conjunto)
     await checkins.checkins_de_la_tesis(_Base([(ANA, _respuesta()), (BETO, _respuesta())]))
 
     assert usados == [[ANA, BETO]], "las etiquetas no se sortearon con secrets.SystemRandom"

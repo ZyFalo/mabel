@@ -1,11 +1,11 @@
 import uuid
-from typing import Literal
 
 from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.audit_log import AuditLog
 from app.repositories.audit_log_repository import AuditLogRepository
+from app.schemas.vocabularios import RolDeActor
 
 # Allowed actions across all actor roles.
 # Validation of (actor_role + action) coherence is intentionally NOT enforced
@@ -97,7 +97,7 @@ async def audit_log_action(
     db: AsyncSession,
     *,
     actor_id: uuid.UUID | None,
-    actor_role: Literal["admin", "student", "system", "clinical_reviewer"],
+    actor_role: RolDeActor,
     action: str,
     target_type: str | None = None,
     target_id: uuid.UUID | None = None,

@@ -1,0 +1,110 @@
+{
+  "ruta": "GET /api/v1/admin/metrics/wellbeing",
+  "casos": [
+    {
+      "caso": "estudiante",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/metrics/wellbeing"
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "admin",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/metrics/wellbeing"
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "session_rating_summary": {
+            "count": 2,
+            "distribution": [
+              {
+                "count": 1,
+                "rating": 2
+              },
+              {
+                "count": 1,
+                "rating": 4
+              }
+            ],
+            "mean": 3.0
+          }
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "revisión clínica",
+      "quien": "revisor (revisora)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/metrics/wellbeing"
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "sin sesión",
+      "quien": "anónimo",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/metrics/wellbeing"
+      },
+      "respuesta": {
+        "estado": 401,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "No autenticado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "por grupo",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/metrics/wellbeing",
+        "consulta": {
+          "cohort": "grupo-b"
+        }
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "session_rating_summary": {
+            "count": 1,
+            "distribution": [
+              {
+                "count": 1,
+                "rating": 2
+              }
+            ],
+            "mean": 2.0
+          }
+        }
+      },
+      "efecto": {}
+    }
+  ]
+}

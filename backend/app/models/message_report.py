@@ -5,10 +5,10 @@ from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, Integer, St
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.models.base import Base
+from app.models.base import Base, UUIDMixin
 
 
-class MessageReport(Base):
+class MessageReport(UUIDMixin, Base):
     __tablename__ = "message_reports"
     __table_args__ = (
         CheckConstraint(
@@ -29,9 +29,6 @@ class MessageReport(Base):
         Index("idx_message_reports_reporter", "reporter_id"),
     )
 
-    id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
-    )
     message_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("messages.id", ondelete="CASCADE"), nullable=False
     )

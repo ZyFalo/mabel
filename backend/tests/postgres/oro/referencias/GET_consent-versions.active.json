@@ -1,0 +1,87 @@
+{
+  "ruta": "GET /api/v1/consent-versions/active",
+  "casos": [
+    {
+      "caso": "estudiante",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/consent-versions/active"
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "body": "CONSENTIMIENTO INFORMADO PARA PARTICIPACION EN PROYECTO DE INVESTIGACION\n\nProyecto: Mabel IA — Asistente Virtual de Apoyo Psicoeducativo\nInstitucion: Universidad Manuela Beltran (UMB), Bogota, Colombia\nInvestigadores: Equipo de Tesis — Ingenieria de Software, 2026\n\nDe acuerdo con la Ley 1581 de 2012 (Proteccion de Datos Personales) y el Decreto 1377 de 2013, se le informa que:\n\n1. PROPOSITO: Este proyecto desarrolla un asistente virtual con inteligencia artificial para brindar apoyo psicoeducativo a estudiantes universitarios. NO reemplaza atencion profesional en salud mental.\n\n2. DATOS RECOPILADOS: Correo electronico institucional, nombre, preferencias de uso, historial de conversaciones (opcional), y respuestas a instrumentos de evaluacion (SUS, rubrica de empatia, bienestar percibido).\n\n3. USO DE DATOS:\n   - Solo uso: Sus datos se utilizan unicamente para el funcionamiento del sistema.\n   - Uso + mejora anonima: Adicionalmente, datos anonimizados podran usarse para mejorar el servicio.\n\n4. DERECHOS ARCO: Usted tiene derecho a Acceder, Rectificar, Cancelar y Oponerse al tratamiento de sus datos personales en cualquier momento.\n\n5. PARTICIPACION VOLUNTARIA: Su participacion es completamente voluntaria. Puede revocar este consentimiento en cualquier momento sin consecuencias academicas.\n\n6. CONFIDENCIALIDAD: Los datos seran tratados de forma confidencial y almacenados con medidas de seguridad apropiadas.\n\n7. RIESGO: Esta investigacion se clasifica como de riesgo minimo segun la Resolucion 8430 de 1993.\n\n8. CONTACTO: Para consultas sobre el tratamiento de sus datos, contacte al equipo de investigacion a traves de los canales institucionales de la UMB.",
+          "created_at": "<t:-100d 12:00:00|9999-99-99T99:99:99Z>",
+          "id": "<version:1.0>",
+          "published_at": "<t:-100d 12:00:00|9999-99-99T99:99:99Z>",
+          "status": "active",
+          "title": "Consentimiento Informado — Mabel IA",
+          "version": "1.0"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "admin",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/consent-versions/active"
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "body": "CONSENTIMIENTO INFORMADO PARA PARTICIPACION EN PROYECTO DE INVESTIGACION\n\nProyecto: Mabel IA — Asistente Virtual de Apoyo Psicoeducativo\nInstitucion: Universidad Manuela Beltran (UMB), Bogota, Colombia\nInvestigadores: Equipo de Tesis — Ingenieria de Software, 2026\n\nDe acuerdo con la Ley 1581 de 2012 (Proteccion de Datos Personales) y el Decreto 1377 de 2013, se le informa que:\n\n1. PROPOSITO: Este proyecto desarrolla un asistente virtual con inteligencia artificial para brindar apoyo psicoeducativo a estudiantes universitarios. NO reemplaza atencion profesional en salud mental.\n\n2. DATOS RECOPILADOS: Correo electronico institucional, nombre, preferencias de uso, historial de conversaciones (opcional), y respuestas a instrumentos de evaluacion (SUS, rubrica de empatia, bienestar percibido).\n\n3. USO DE DATOS:\n   - Solo uso: Sus datos se utilizan unicamente para el funcionamiento del sistema.\n   - Uso + mejora anonima: Adicionalmente, datos anonimizados podran usarse para mejorar el servicio.\n\n4. DERECHOS ARCO: Usted tiene derecho a Acceder, Rectificar, Cancelar y Oponerse al tratamiento de sus datos personales en cualquier momento.\n\n5. PARTICIPACION VOLUNTARIA: Su participacion es completamente voluntaria. Puede revocar este consentimiento en cualquier momento sin consecuencias academicas.\n\n6. CONFIDENCIALIDAD: Los datos seran tratados de forma confidencial y almacenados con medidas de seguridad apropiadas.\n\n7. RIESGO: Esta investigacion se clasifica como de riesgo minimo segun la Resolucion 8430 de 1993.\n\n8. CONTACTO: Para consultas sobre el tratamiento de sus datos, contacte al equipo de investigacion a traves de los canales institucionales de la UMB.",
+          "created_at": "<t:-100d 12:00:00|9999-99-99T99:99:99Z>",
+          "id": "<version:1.0>",
+          "published_at": "<t:-100d 12:00:00|9999-99-99T99:99:99Z>",
+          "status": "active",
+          "title": "Consentimiento Informado — Mabel IA",
+          "version": "1.0"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "revisión clínica",
+      "quien": "revisor (revisora)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/consent-versions/active"
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "body": "CONSENTIMIENTO INFORMADO PARA PARTICIPACION EN PROYECTO DE INVESTIGACION\n\nProyecto: Mabel IA — Asistente Virtual de Apoyo Psicoeducativo\nInstitucion: Universidad Manuela Beltran (UMB), Bogota, Colombia\nInvestigadores: Equipo de Tesis — Ingenieria de Software, 2026\n\nDe acuerdo con la Ley 1581 de 2012 (Proteccion de Datos Personales) y el Decreto 1377 de 2013, se le informa que:\n\n1. PROPOSITO: Este proyecto desarrolla un asistente virtual con inteligencia artificial para brindar apoyo psicoeducativo a estudiantes universitarios. NO reemplaza atencion profesional en salud mental.\n\n2. DATOS RECOPILADOS: Correo electronico institucional, nombre, preferencias de uso, historial de conversaciones (opcional), y respuestas a instrumentos de evaluacion (SUS, rubrica de empatia, bienestar percibido).\n\n3. USO DE DATOS:\n   - Solo uso: Sus datos se utilizan unicamente para el funcionamiento del sistema.\n   - Uso + mejora anonima: Adicionalmente, datos anonimizados podran usarse para mejorar el servicio.\n\n4. DERECHOS ARCO: Usted tiene derecho a Acceder, Rectificar, Cancelar y Oponerse al tratamiento de sus datos personales en cualquier momento.\n\n5. PARTICIPACION VOLUNTARIA: Su participacion es completamente voluntaria. Puede revocar este consentimiento en cualquier momento sin consecuencias academicas.\n\n6. CONFIDENCIALIDAD: Los datos seran tratados de forma confidencial y almacenados con medidas de seguridad apropiadas.\n\n7. RIESGO: Esta investigacion se clasifica como de riesgo minimo segun la Resolucion 8430 de 1993.\n\n8. CONTACTO: Para consultas sobre el tratamiento de sus datos, contacte al equipo de investigacion a traves de los canales institucionales de la UMB.",
+          "created_at": "<t:-100d 12:00:00|9999-99-99T99:99:99Z>",
+          "id": "<version:1.0>",
+          "published_at": "<t:-100d 12:00:00|9999-99-99T99:99:99Z>",
+          "status": "active",
+          "title": "Consentimiento Informado — Mabel IA",
+          "version": "1.0"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "sin sesión",
+      "quien": "anónimo",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/consent-versions/active"
+      },
+      "respuesta": {
+        "estado": 401,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "No autenticado"
+        }
+      },
+      "efecto": {}
+    }
+  ]
+}

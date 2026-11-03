@@ -20,10 +20,12 @@ import uuid
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.centinelas import VERSION_ALREADY_EXISTS
 from app.core.database import get_db
 from app.middleware.auth import require_admin
 from app.models.user import User
 from app.repositories.system_config_repository import SystemConfigRepository
+from app.routers.client_ip import client_ip
 from app.schemas.admin import (
     ConfigUpdateRequest,
     ConsentVersionCreate,
@@ -40,12 +42,6 @@ from app.services.audit_service import audit_log_action
 STUDY_LOCKED_KEYS = frozenset({"safety_keywords", "sos_severity_threshold", "guardrails_enabled"})
 
 router = APIRouter(tags=["admin"])
-
-
-def _client_ip(request: Request) -> str | None:
-    if request.client is None:
-        return None
-    return request.client.host
 
 
 @router.get("/admin/config", response_model=list[SystemConfigItem])
@@ -127,7 +123,7 @@ async def patch_admin_config(
         target_type="system_config",
         target_id=None,
         details=audit_details,
-        ip=_client_ip(request),
+        ip=client_ip(request),
     )
     await db.commit()
     await db.refresh(row)
@@ -166,7 +162,15 @@ async def create_admin_consent_version(
     db: AsyncSession = Depends(get_db),
 ) -> ConsentVersionItem:
     service = AdminConfigService(db)
-    row = await service.create_consent_version(body.version, body.title, body.body)
+    try:
+        row = await service.create_consent_version(body.version, body.title, body.body)
+    except ValueError as e:
+        if str(e) == VERSION_ALREADY_EXISTS:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Ya existe una versión de consentimiento con el número «{body.version}». Elige otro número.",
+            ) from e
+        raise
 
     await audit_log_action(
         db,
@@ -181,7 +185,7 @@ async def create_admin_consent_version(
             "title": body.title,
             "status": "draft",
         },
-        ip=_client_ip(request),
+        ip=client_ip(request),
     )
     await db.commit()
     await db.refresh(row)
@@ -226,8 +230,8 @@ async def publish_admin_consent_version(
                     "terminas: solo se bloquea la publicación."
                 ),
             )
-        if msg.startswith("HAS_PLACEHOLDERS"):
-            encontrados = msg.split(":", 1)[1].strip() if ":" in msg else ""
+        if msg.startswith("HAS_PLACEHOLDERS:"):
+            encontrados = msg.partition(":")[2].strip()
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail=(
@@ -254,7 +258,7 @@ async def publish_admin_consent_version(
             "version": row.version,
             "new_status": "active",
         },
-        ip=_client_ip(request),
+        ip=client_ip(request),
     )
     await db.commit()
     await db.refresh(row)
@@ -323,7 +327,7 @@ async def delete_admin_consent_version_draft(
             "version": snapshot.version,
             "title": snapshot.title,
         },
-        ip=_client_ip(request),
+        ip=client_ip(request),
     )
     await db.commit()
     # 204 No Content — no body returned.
@@ -405,7 +409,7 @@ async def test_admin_llm(
             "model": result["model"],
             "error": result["error"],
         },
-        ip=_client_ip(request),
+        ip=client_ip(request),
     )
     await db.commit()
     # F8: response carries `last_test` so the frontend can hydrate the

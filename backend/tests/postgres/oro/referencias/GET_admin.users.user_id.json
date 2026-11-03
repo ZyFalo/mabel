@@ -1,0 +1,325 @@
+{
+  "ruta": "GET /api/v1/admin/users/{user_id}",
+  "casos": [
+    {
+      "caso": "estudiante",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/users/<usuario:ana>"
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "admin",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/users/<usuario:ana>"
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "asr_enabled": true,
+          "cohort": "grupo-a",
+          "consent_accepted_at": "<t:-30d 12:05:00|9999-99-99T99:99:99Z>",
+          "consent_revoked_at": null,
+          "consent_scope": "uso_mejora_anon",
+          "consent_status": "ok",
+          "consent_version": "1.0",
+          "created_at": "<t:-30d 12:00:00|9999-99-99T99:99:99Z>",
+          "disabled_at": null,
+          "disabled_reason": null,
+          "display_name": "Ana Ruiz",
+          "email": null,
+          "email_masked": "a***@academia.umb.edu.co",
+          "id": "<usuario:ana>",
+          "last_session_at": "<t:+0d 00:00:10|9999-99-99T99:99:99Z>",
+          "notifications_email": null,
+          "role": "student",
+          "save_history": true,
+          "total_messages": 9,
+          "total_reports_filed": 1,
+          "total_safety_events": null,
+          "total_sessions": 4,
+          "tts_enabled": false
+        }
+      },
+      "efecto": {
+        "audit_logs": {
+          "añadidas": [
+            {
+              "action": "view_user",
+              "actor_id": "<usuario:admin>",
+              "actor_role": "admin",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "detail": null,
+              "id": "<nuevo:1>",
+              "ip_address": "127.0.0.1",
+              "target_id": "<usuario:ana>",
+              "target_type": "user"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "revisión clínica",
+      "quien": "revisor (revisora)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/users/<usuario:ana>"
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "asr_enabled": true,
+          "cohort": "grupo-a",
+          "consent_accepted_at": "<t:-30d 12:05:00|9999-99-99T99:99:99Z>",
+          "consent_revoked_at": null,
+          "consent_scope": "uso_mejora_anon",
+          "consent_status": "ok",
+          "consent_version": "1.0",
+          "created_at": "<t:-30d 12:00:00|9999-99-99T99:99:99Z>",
+          "disabled_at": null,
+          "disabled_reason": null,
+          "display_name": "Ana Ruiz",
+          "email": "ana.ruiz@academia.umb.edu.co",
+          "email_masked": "a***@academia.umb.edu.co",
+          "id": "<usuario:ana>",
+          "last_session_at": "<t:+0d 00:00:10|9999-99-99T99:99:99Z>",
+          "notifications_email": null,
+          "role": "student",
+          "save_history": true,
+          "total_messages": 9,
+          "total_reports_filed": 1,
+          "total_safety_events": 3,
+          "total_sessions": 4,
+          "tts_enabled": false
+        }
+      },
+      "efecto": {
+        "audit_logs": {
+          "añadidas": [
+            {
+              "action": "view_student_identity",
+              "actor_id": "<usuario:revisora>",
+              "actor_role": "clinical_reviewer",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "detail": {
+                "source": "user_detail"
+              },
+              "id": "<nuevo:1>",
+              "ip_address": "127.0.0.1",
+              "target_id": "<usuario:ana>",
+              "target_type": "user"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "sin sesión",
+      "quien": "anónimo",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/users/<usuario:ana>"
+      },
+      "respuesta": {
+        "estado": 401,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "No autenticado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "revisión clínica en una cuenta de personal",
+      "quien": "revisor (revisora)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/users/<usuario:admin>"
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "asr_enabled": null,
+          "cohort": null,
+          "consent_accepted_at": null,
+          "consent_revoked_at": null,
+          "consent_scope": null,
+          "consent_status": "no_consent",
+          "consent_version": null,
+          "created_at": "<t:-90d 12:00:00|9999-99-99T99:99:99Z>",
+          "disabled_at": null,
+          "disabled_reason": null,
+          "display_name": "Administración Mabel",
+          "email": null,
+          "email_masked": "a***@academia.umb.edu.co",
+          "id": "<usuario:admin>",
+          "last_session_at": null,
+          "notifications_email": null,
+          "role": "admin",
+          "save_history": null,
+          "total_messages": 0,
+          "total_reports_filed": 0,
+          "total_safety_events": null,
+          "total_sessions": 0,
+          "tts_enabled": null
+        }
+      },
+      "efecto": {
+        "audit_logs": {
+          "añadidas": [
+            {
+              "action": "view_user",
+              "actor_id": "<usuario:revisora>",
+              "actor_role": "clinical_reviewer",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "detail": null,
+              "id": "<nuevo:1>",
+              "ip_address": "127.0.0.1",
+              "target_id": "<usuario:admin>",
+              "target_type": "user"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "admin en la de revisión clínica",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/users/<usuario:revisora>"
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "asr_enabled": null,
+          "cohort": null,
+          "consent_accepted_at": null,
+          "consent_revoked_at": null,
+          "consent_scope": null,
+          "consent_status": "no_consent",
+          "consent_version": null,
+          "created_at": "<t:-60d 12:00:00|9999-99-99T99:99:99Z>",
+          "disabled_at": null,
+          "disabled_reason": null,
+          "display_name": "Revisión Bienestar",
+          "email": null,
+          "email_masked": "r***@academia.umb.edu.co",
+          "id": "<usuario:revisora>",
+          "last_session_at": null,
+          "notifications_email": null,
+          "role": "clinical_reviewer",
+          "save_history": null,
+          "total_messages": 0,
+          "total_reports_filed": 0,
+          "total_safety_events": null,
+          "total_sessions": 0,
+          "tts_enabled": null
+        }
+      },
+      "efecto": {
+        "audit_logs": {
+          "añadidas": [
+            {
+              "action": "view_user",
+              "actor_id": "<usuario:admin>",
+              "actor_role": "admin",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "detail": null,
+              "id": "<nuevo:1>",
+              "ip_address": "127.0.0.1",
+              "target_id": "<usuario:revisora>",
+              "target_type": "user"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "admin en una sin historial (Beto)",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/users/<usuario:beto>"
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "asr_enabled": true,
+          "cohort": "grupo-a",
+          "consent_accepted_at": "<t:-5d 12:05:00|9999-99-99T99:99:99Z>",
+          "consent_revoked_at": null,
+          "consent_scope": "solo_uso",
+          "consent_status": "ok",
+          "consent_version": "1.0",
+          "created_at": "<t:-5d 12:00:00|9999-99-99T99:99:99Z>",
+          "disabled_at": null,
+          "disabled_reason": null,
+          "display_name": "Beto Díaz",
+          "email": null,
+          "email_masked": "b***@academia.umb.edu.co",
+          "id": "<usuario:beto>",
+          "last_session_at": "<t:+0d 00:00:20|9999-99-99T99:99:99Z>",
+          "notifications_email": null,
+          "role": "student",
+          "save_history": false,
+          "total_messages": 0,
+          "total_reports_filed": 0,
+          "total_safety_events": null,
+          "total_sessions": 2,
+          "tts_enabled": false
+        }
+      },
+      "efecto": {
+        "audit_logs": {
+          "añadidas": [
+            {
+              "action": "view_user",
+              "actor_id": "<usuario:admin>",
+              "actor_role": "admin",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "detail": null,
+              "id": "<nuevo:1>",
+              "ip_address": "127.0.0.1",
+              "target_id": "<usuario:beto>",
+              "target_type": "user"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "inexistente",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/users/<inexistente>"
+      },
+      "respuesta": {
+        "estado": 404,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Usuario no encontrado"
+        }
+      },
+      "efecto": {}
+    }
+  ]
+}

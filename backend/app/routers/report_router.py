@@ -1,6 +1,6 @@
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, status
 
 from app.core.database import get_db
 from app.middleware.auth import require_consent
@@ -9,6 +9,7 @@ from app.repositories.message_report_repository import MessageReportRepository
 from app.repositories.message_repository import MessageRepository
 from app.repositories.safety_event_repository import SafetyEventRepository
 from app.repositories.session_repository import SessionRepository
+from app.routers.centinelas_http import REPORTES, traducir_centinela
 from app.schemas.chat import CreateReportRequest, ReportCheckResponse, ReportResponse
 from app.services.report_service import ReportService
 
@@ -40,15 +41,7 @@ async def create_report(
             details=body.details,
         )
     except ValueError as e:
-        msg = str(e)
-        if "NOT_FOUND" in msg:
-            raise HTTPException(status_code=404, detail="Mensaje no encontrado")
-        if "ACCESS_DENIED" in msg:
-            raise HTTPException(status_code=403, detail="Acceso denegado")
-        if "CANNOT_REPORT" in msg:
-            raise HTTPException(status_code=400, detail="Solo puedes reportar mensajes del asistente")
-        if "DUPLICATE" in msg:
-            raise HTTPException(status_code=409, detail="Ya reportaste este mensaje")
+        traducir_centinela(e, REPORTES)
         raise
     return ReportResponse.model_validate(report)
 

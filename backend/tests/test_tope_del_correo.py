@@ -48,9 +48,9 @@ class _Servicio:
         self.llamadas.append(email)
         raise CredencialesInvalidas(None)
 
-    async def forgot_password(self, email):
+    async def forgot_password(self, email, *, ip=None):
         self.llamadas.append(email)
-        return ForgotPasswordResponse(message="ok"), None
+        return ForgotPasswordResponse(message="ok")
 
 
 class _Captura:

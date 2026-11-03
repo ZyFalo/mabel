@@ -5,7 +5,7 @@ from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, String, tex
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.models.base import Base
+from app.models.base import Base, UUIDMixin
 
 # El tipo del evento que `report_service` crea junto a cada reporte de una
 # respuesta. Tiene nombre propio porque quien lo lee lo trata distinto: Reportes
@@ -34,7 +34,7 @@ FILTRO_DE_LA_DERIVACION = "derivacion"
 ESTADO_SIN_REVISAR = "active"
 
 
-class SafetyEvent(Base):
+class SafetyEvent(UUIDMixin, Base):
     __tablename__ = "safety_events"
     __table_args__ = (
         CheckConstraint("status IN ('active', 'reviewed', 'resolved')", name="chk_safety_events_status"),
@@ -43,9 +43,6 @@ class SafetyEvent(Base):
         Index("idx_safety_events_status", "status"),
     )
 
-    id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
-    )
     user_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )

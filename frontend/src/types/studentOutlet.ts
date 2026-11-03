@@ -1,4 +1,9 @@
-import type { TabId } from '../pages/Settings'
+/**
+ * Las pestañas del diálogo de Ajustes (`components/settings/Settings.tsx`).
+ * Vive aquí, y no en el diálogo, porque la barra lateral, el menú de la cuenta
+ * y el contexto del `Outlet` la necesitan sin importar el diálogo entero.
+ */
+export type TabId = 'privacy' | 'voice' | 'account' | 'arco'
 
 /**
  * Shape of the Outlet context exposed by `StudentLayout` to its children.

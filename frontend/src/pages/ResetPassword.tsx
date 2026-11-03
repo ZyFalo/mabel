@@ -1,7 +1,7 @@
 import { FormEvent, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { AlertTriangle, Lock, ArrowRight } from 'lucide-react'
-import apiClient from '../api/client'
+import { comprobarEnlaceDeRecuperacion, restablecerContrasena } from '../api/cuenta'
 import { formatApiError } from '../utils/apiError'
 import AuthShell from '../components/auth/AuthShell'
 import Input from '../components/settings/primitives/Input'
@@ -22,17 +22,18 @@ export default function ResetPassword() {
 
   useEffect(() => {
     if (!token) return
-    apiClient
-      .get(`/auth/reset-password/${token}`)
-      .then((res) => {
-        setValid(res.data.valid)
-        if (!res.data.valid) setReason(res.data.reason || 'invalid')
+    comprobarEnlaceDeRecuperacion(token)
+      .then((enlace) => {
+        setValid(enlace.valid)
+        if (!enlace.valid) setReason(enlace.reason || 'invalid')
       })
       .catch(() => setValid(false))
   }, [token])
 
   async function handleSubmit(ev: FormEvent) {
     ev.preventDefault()
+    // Sin token el formulario no se pinta (`valid` se queda en `null`): esto solo lo dice a TypeScript.
+    if (!token) return
     setTriedSubmit(true)
     // Se comprueba aquí lo mismo que valida el backend. Antes solo se
     // miraba que coincidieran: una contraseña sin mayúscula viajaba al
@@ -49,7 +50,7 @@ export default function ResetPassword() {
     setLoading(true)
     setError('')
     try {
-      await apiClient.post('/auth/reset-password', { token, new_password: form.password })
+      await restablecerContrasena(token, form.password)
       navigate('/login', {
         state: { toast: 'Contraseña actualizada. Inicia sesión con la nueva.' },
       })

@@ -1,0 +1,443 @@
+{
+  "ruta": "POST /api/v1/admin/users/bulk-action",
+  "casos": [
+    {
+      "caso": "estudiante",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/admin/users/bulk-action",
+        "cuerpo": {
+          "action": "disable",
+          "reason": "Pausa de prueba de la red de contratos",
+          "user_ids": [
+            "<usuario:beto>",
+            "<usuario:elena>"
+          ]
+        }
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "admin",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/admin/users/bulk-action",
+        "cuerpo": {
+          "action": "disable",
+          "reason": "Pausa de prueba de la red de contratos",
+          "user_ids": [
+            "<usuario:beto>",
+            "<usuario:elena>"
+          ]
+        }
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "action": "disable",
+          "applied": 2,
+          "not_found": [],
+          "skipped_admin": [],
+          "skipped_already_state": [],
+          "skipped_must_disable_first": []
+        }
+      },
+      "efecto": {
+        "users": {
+          "cambiadas": [
+            {
+              "fila": "<usuario:beto>",
+              "columnas": {
+                "disabled_at": [
+                  null,
+                  "<t:ahora|9999-99-99T99:99:99+99:99>"
+                ],
+                "disabled_reason": [
+                  null,
+                  "Pausa de prueba de la red de contratos"
+                ]
+              }
+            },
+            {
+              "fila": "<usuario:elena>",
+              "columnas": {
+                "disabled_at": [
+                  null,
+                  "<t:ahora|9999-99-99T99:99:99+99:99>"
+                ],
+                "disabled_reason": [
+                  null,
+                  "Pausa de prueba de la red de contratos"
+                ]
+              }
+            }
+          ]
+        },
+        "audit_logs": {
+          "añadidas": [
+            {
+              "action": "disable_user",
+              "actor_id": "<usuario:admin>",
+              "actor_role": "admin",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "detail": {
+                "bulk": true,
+                "reason": "Pausa de prueba de la red de contratos"
+              },
+              "id": "<nuevo:1>",
+              "ip_address": "127.0.0.1",
+              "target_id": "<usuario:beto>",
+              "target_type": "user"
+            },
+            {
+              "action": "disable_user",
+              "actor_id": "<usuario:admin>",
+              "actor_role": "admin",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "detail": {
+                "bulk": true,
+                "reason": "Pausa de prueba de la red de contratos"
+              },
+              "id": "<nuevo:2>",
+              "ip_address": "127.0.0.1",
+              "target_id": "<usuario:elena>",
+              "target_type": "user"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "revisión clínica",
+      "quien": "revisor (revisora)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/admin/users/bulk-action",
+        "cuerpo": {
+          "action": "disable",
+          "reason": "Pausa de prueba de la red de contratos",
+          "user_ids": [
+            "<usuario:beto>",
+            "<usuario:elena>"
+          ]
+        }
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "sin sesión",
+      "quien": "anónimo",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/admin/users/bulk-action",
+        "cuerpo": {
+          "action": "disable",
+          "reason": "Pausa de prueba de la red de contratos",
+          "user_ids": [
+            "<usuario:beto>",
+            "<usuario:elena>"
+          ]
+        }
+      },
+      "respuesta": {
+        "estado": 401,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "No autenticado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "habilitar (Darío)",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/admin/users/bulk-action",
+        "cuerpo": {
+          "action": "enable",
+          "user_ids": [
+            "<usuario:dario>"
+          ]
+        }
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "action": "enable",
+          "applied": 1,
+          "not_found": [],
+          "skipped_admin": [],
+          "skipped_already_state": [],
+          "skipped_must_disable_first": []
+        }
+      },
+      "efecto": {
+        "users": {
+          "cambiadas": [
+            {
+              "fila": "<usuario:dario>",
+              "columnas": {
+                "disabled_at": [
+                  "<t:-2d 09:00:00|9999-99-99T99:99:99+99:99>",
+                  null
+                ],
+                "disabled_reason": [
+                  "Cuenta duplicada de prueba",
+                  null
+                ]
+              }
+            }
+          ]
+        },
+        "audit_logs": {
+          "añadidas": [
+            {
+              "action": "enable_user",
+              "actor_id": "<usuario:admin>",
+              "actor_role": "admin",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "detail": {
+                "bulk": true,
+                "previous_reason": "Cuenta duplicada de prueba"
+              },
+              "id": "<nuevo:1>",
+              "ip_address": "127.0.0.1",
+              "target_id": "<usuario:dario>",
+              "target_type": "user"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "borrar (Darío, deshabilitado)",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/admin/users/bulk-action",
+        "cuerpo": {
+          "action": "delete",
+          "reason": "Cuenta de prueba sin uso",
+          "user_ids": [
+            "<usuario:dario>"
+          ]
+        }
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "action": "delete",
+          "applied": 1,
+          "not_found": [],
+          "skipped_admin": [],
+          "skipped_already_state": [],
+          "skipped_must_disable_first": []
+        }
+      },
+      "efecto": {
+        "users": {
+          "borradas": [
+            "<usuario:dario>"
+          ]
+        },
+        "consents": {
+          "borradas": [
+            "<consentimiento:dario>"
+          ]
+        },
+        "preferences": {
+          "borradas": [
+            "<usuario:dario>"
+          ]
+        },
+        "sessions": {
+          "borradas": [
+            "<sesion:dario-1>"
+          ]
+        },
+        "messages": {
+          "borradas": [
+            "<mensaje:dario-1-a1>",
+            "<mensaje:dario-1-u1>"
+          ]
+        },
+        "audit_logs": {
+          "añadidas": [
+            {
+              "action": "delete_user",
+              "actor_id": "<usuario:admin>",
+              "actor_role": "admin",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "detail": {
+                "bulk": true,
+                "disabled_reason": "Cuenta duplicada de prueba",
+                "email_masked": "d***@academia.umb.edu.co",
+                "was_disabled_at": "<t:-2d 09:00:00|9999-99-99T99:99:99+99:99>"
+              },
+              "id": "<nuevo:1>",
+              "ip_address": "127.0.0.1",
+              "target_id": "<usuario:dario>",
+              "target_type": "user"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "borrar sin deshabilitar (Carla)",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/admin/users/bulk-action",
+        "cuerpo": {
+          "action": "delete",
+          "reason": "Cuenta de prueba sin uso",
+          "user_ids": [
+            "<usuario:carla>"
+          ]
+        }
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "action": "delete",
+          "applied": 0,
+          "not_found": [],
+          "skipped_admin": [],
+          "skipped_already_state": [],
+          "skipped_must_disable_first": [
+            "<usuario:carla>"
+          ]
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "con una cuenta de personal",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/admin/users/bulk-action",
+        "cuerpo": {
+          "action": "disable",
+          "reason": "Pausa de prueba de la red de contratos",
+          "user_ids": [
+            "<usuario:revisora>",
+            "<usuario:beto>"
+          ]
+        }
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "action": "disable",
+          "applied": 1,
+          "not_found": [],
+          "skipped_admin": [
+            "<usuario:revisora>"
+          ],
+          "skipped_already_state": [],
+          "skipped_must_disable_first": []
+        }
+      },
+      "efecto": {
+        "users": {
+          "cambiadas": [
+            {
+              "fila": "<usuario:beto>",
+              "columnas": {
+                "disabled_at": [
+                  null,
+                  "<t:ahora|9999-99-99T99:99:99+99:99>"
+                ],
+                "disabled_reason": [
+                  null,
+                  "Pausa de prueba de la red de contratos"
+                ]
+              }
+            }
+          ]
+        },
+        "audit_logs": {
+          "añadidas": [
+            {
+              "action": "disable_user",
+              "actor_id": "<usuario:admin>",
+              "actor_role": "admin",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "detail": {
+                "bulk": true,
+                "reason": "Pausa de prueba de la red de contratos"
+              },
+              "id": "<nuevo:1>",
+              "ip_address": "127.0.0.1",
+              "target_id": "<usuario:beto>",
+              "target_type": "user"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "deshabilitar sin motivo",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/admin/users/bulk-action",
+        "cuerpo": {
+          "action": "disable",
+          "user_ids": [
+            "<usuario:beto>"
+          ]
+        }
+      },
+      "respuesta": {
+        "estado": 422,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": [
+            {
+              "ctx": {
+                "error": {}
+              },
+              "input": {
+                "action": "disable",
+                "user_ids": [
+                  "<usuario:beto>"
+                ]
+              },
+              "loc": [
+                "body"
+              ],
+              "msg": "Value error, reason es requerido para action='disable' (min 10 caracteres)",
+              "type": "value_error"
+            }
+          ]
+        }
+      },
+      "efecto": {}
+    }
+  ]
+}

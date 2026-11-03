@@ -136,7 +136,7 @@ class TestLosTextosNoCambian:
         )
 
     def test_el_sufijo_del_modo_voz_es_el_de_hoy(self):
-        from app.services.chat_service import _voice_mode_system_suffix
+        from app.services.chat.entrada_del_modelo import _voice_mode_system_suffix
 
         esperado = json.loads((DATOS / "textos_de_hoy.json").read_text("utf-8"))["sufijo_del_modo_voz"]
         assert _voice_mode_system_suffix() == esperado
@@ -184,7 +184,8 @@ def _correr_con_otra_institucion() -> dict:
         institucion.INSTITUCION = replace(institucion.INSTITUCION, **{{**otra, "lineas_de_respaldo": lineas}})
 
         from app.core.config import Settings
-        from app.services import chat_service, derivacion, email_templates
+        from app.services import derivacion, email_templates
+        from app.services.chat.lineas_de_crisis import _LINEAS_DE_CRISIS_POR_DEFECTO
         from app.services.llm import vigilancia
         from tests.datos.textos_de_la_institucion import textos_que_nombran_a_la_universidad
 
@@ -197,7 +198,7 @@ def _correr_con_otra_institucion() -> dict:
             "textos": textos_que_nombran_a_la_universidad(),
             "dominio_por_defecto": Settings(_env_file=None).INSTITUTIONAL_EMAIL_DOMAINS,
             "rojo_de_los_correos": email_templates.ROJO,
-            "respaldo": chat_service._LINEAS_DE_CRISIS_POR_DEFECTO,
+            "respaldo": _LINEAS_DE_CRISIS_POR_DEFECTO,
             "pide_un_recurso_de_la_nueva": derivacion.es_pregunta_informativa("¿Cuál es el teléfono de la UNAL?", []),
             "pide_un_recurso_de_la_vieja": derivacion.es_pregunta_informativa("¿Cuál es el teléfono de la UMB?", []),
             "identidad_de_la_nueva": corta("Fui adaptada por el equipo de la UNAL a partir de Gemma 4."),
@@ -326,7 +327,7 @@ class TestUnaInstitucionDistinta:
 
 class TestLasLineasDeRespaldo:
     def test_el_chat_toma_su_respaldo_de_la_institucion(self):
-        from app.services.chat_service import _LINEAS_DE_CRISIS_POR_DEFECTO, _lineas_reconocidas
+        from app.services.chat.lineas_de_crisis import _LINEAS_DE_CRISIS_POR_DEFECTO, _lineas_reconocidas
 
         assert _LINEAS_DE_CRISIS_POR_DEFECTO == [
             {"name": linea.nombre, "number": linea.numero} for linea in INSTITUCION.lineas_de_respaldo
@@ -336,7 +337,7 @@ class TestLasLineasDeRespaldo:
 
     def test_la_guarda_de_numeros_sigue_dejando_pasar_la_106_la_123_y_la_155(self):
         """Decisión 68: las configuradas más las tres del prompt fijo, aunque el panel no las tenga."""
-        from app.services.chat_service import _lineas_reconocidas
+        from app.services.chat.lineas_de_crisis import _lineas_reconocidas
 
         configuradas = [{"name": "Bienestar UMB", "number": "6015460600"}]
         reconocidas = {linea["number"] for linea in _lineas_reconocidas(configuradas)}
@@ -345,7 +346,7 @@ class TestLasLineasDeRespaldo:
 
     def test_el_respaldo_no_es_una_lista_que_el_chat_pueda_estropear(self):
         """El chat guarda copias: cambiar una no cambia la declaración de la institución."""
-        from app.services.chat_service import _LINEAS_DE_CRISIS_POR_DEFECTO
+        from app.services.chat.lineas_de_crisis import _LINEAS_DE_CRISIS_POR_DEFECTO
 
         _LINEAS_DE_CRISIS_POR_DEFECTO[0]["name"] = "tocada"
         try:

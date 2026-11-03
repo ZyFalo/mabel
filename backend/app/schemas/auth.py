@@ -5,6 +5,8 @@ from datetime import datetime
 from pydantic import BaseModel, field_validator
 
 from app.core.config import settings
+from app.schemas.contrato import Respuesta
+from app.schemas.vocabularios import MotivoDeEnlaceInvalido, Rol
 
 
 def validar_nombre_visible(v: str) -> str:
@@ -145,7 +147,7 @@ class LoginRequest(BaseModel):
         return correo_de_acceso(v)
 
 
-class LoginResponse(BaseModel):
+class LoginResponse(Respuesta):
     access_token: str
     token_type: str = "bearer"
     user: "UserResponse"
@@ -160,11 +162,17 @@ class ForgotPasswordRequest(BaseModel):
         return correo_de_acceso(v)
 
 
-class ForgotPasswordResponse(BaseModel):
+class ForgotPasswordResponse(Respuesta):
     # Sin `reset_link`: se eliminó el 2026-09-19. Nunca se rellenaba, y
     # exponerlo permitía que cualquiera que conociese el correo de otra
     # persona pidiese el endpoint y recibiera un token válido para
     # tomarle la cuenta. El enlace viaja por correo y por ningún otro sitio.
+    message: str
+
+
+class ResetPasswordResponse(Respuesta):
+    """Lo que devuelve `POST /auth/reset-password` cuando la contraseña nueva quedó guardada."""
+
     message: str
 
 
@@ -204,7 +212,7 @@ class ChangePasswordRequest(BaseModel):
         return v
 
 
-class ChangePasswordResponse(BaseModel):
+class ChangePasswordResponse(Respuesta):
     """Lo que devuelve `PUT /auth/change-password` (SEG-07, 2026-10-17).
 
     Cambiar la contraseña cierra todas las sesiones, también la del token con
@@ -219,16 +227,16 @@ class ChangePasswordResponse(BaseModel):
     token_type: str = "bearer"
 
 
-class TokenValidationResponse(BaseModel):
+class TokenValidationResponse(Respuesta):
     valid: bool
-    reason: str | None = None
+    reason: MotivoDeEnlaceInvalido | None = None
 
 
-class UserResponse(BaseModel):
+class UserResponse(Respuesta):
     id: uuid.UUID
     email: str
     display_name: str | None
-    role: str
+    role: Rol
     created_at: datetime
 
     model_config = {"from_attributes": True}

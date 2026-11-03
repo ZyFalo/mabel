@@ -56,6 +56,7 @@ const FUENTES = import.meta.glob(
     '!../test/**',
     '!../pages/admin/**',
     '!../components/admin/**',
+    '!../api/admin/**',
     '!../stores/adminStore.ts',
   ],
   { query: '?raw', import: 'default', eager: true },

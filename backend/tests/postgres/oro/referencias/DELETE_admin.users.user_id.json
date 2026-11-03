@@ -1,0 +1,164 @@
+{
+  "ruta": "DELETE /api/v1/admin/users/{user_id}",
+  "casos": [
+    {
+      "caso": "estudiante",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "DELETE",
+        "ruta": "/api/v1/admin/users/<usuario:dario>"
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "admin",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "DELETE",
+        "ruta": "/api/v1/admin/users/<usuario:dario>"
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "status": "deleted",
+          "user_id": "<usuario:dario>"
+        }
+      },
+      "efecto": {
+        "users": {
+          "borradas": [
+            "<usuario:dario>"
+          ]
+        },
+        "consents": {
+          "borradas": [
+            "<consentimiento:dario>"
+          ]
+        },
+        "preferences": {
+          "borradas": [
+            "<usuario:dario>"
+          ]
+        },
+        "sessions": {
+          "borradas": [
+            "<sesion:dario-1>"
+          ]
+        },
+        "messages": {
+          "borradas": [
+            "<mensaje:dario-1-a1>",
+            "<mensaje:dario-1-u1>"
+          ]
+        },
+        "audit_logs": {
+          "añadidas": [
+            {
+              "action": "delete_user",
+              "actor_id": "<usuario:admin>",
+              "actor_role": "admin",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "detail": {
+                "disabled_reason": "Cuenta duplicada de prueba",
+                "email_masked": "d***@academia.umb.edu.co",
+                "was_disabled_at": "<t:-2d 09:00:00|9999-99-99T99:99:99+99:99>"
+              },
+              "id": "<nuevo:1>",
+              "ip_address": "127.0.0.1",
+              "target_id": "<usuario:dario>",
+              "target_type": "user"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "revisión clínica",
+      "quien": "revisor (revisora)",
+      "peticion": {
+        "metodo": "DELETE",
+        "ruta": "/api/v1/admin/users/<usuario:dario>"
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "sin sesión",
+      "quien": "anónimo",
+      "peticion": {
+        "metodo": "DELETE",
+        "ruta": "/api/v1/admin/users/<usuario:dario>"
+      },
+      "respuesta": {
+        "estado": 401,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "No autenticado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "sin deshabilitar (Elena)",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "DELETE",
+        "ruta": "/api/v1/admin/users/<usuario:elena>"
+      },
+      "respuesta": {
+        "estado": 409,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "El usuario debe estar deshabilitado antes de eliminarlo"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "cuenta de personal",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "DELETE",
+        "ruta": "/api/v1/admin/users/<usuario:revisora>"
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "No se puede eliminar una cuenta de personal"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "inexistente",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "DELETE",
+        "ruta": "/api/v1/admin/users/<inexistente>"
+      },
+      "respuesta": {
+        "estado": 404,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Usuario no encontrado"
+        }
+      },
+      "efecto": {}
+    }
+  ]
+}

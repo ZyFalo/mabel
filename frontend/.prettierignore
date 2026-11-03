@@ -1,0 +1,5 @@
+# Lo generado no se formatea a mano: lo escriben sus herramientas, y una prueba
+# compara byte a byte lo que escriben (cambio `contratos-en-las-fronteras`, D9).
+# - openapi.json: `python -m scripts.exportar_openapi`, desde backend/.
+# - esquema.d.ts: `npm run api:tipos`, desde frontend/ (y `npm run api:comprobar` en el CI).
+src/api/generado/

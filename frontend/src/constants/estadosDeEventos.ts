@@ -11,9 +11,15 @@
  * Reportes conserva su propio vocabulario a propósito: allí `triaged` sí es
  * «En revisión».
  */
+import type { EstadoDeEvento } from '../api/tipos'
 import type { TonoDeChip } from '../components/admin/paletaDeChip'
 
-export type EstadoDeEvento = 'active' | 'reviewed' | 'resolved'
+/**
+ * Los estados, del contrato de la API (`chk_safety_events_status` en el servidor).
+ * Hasta el 2026-11-03 la unión se escribía aquí a mano; ahora un estado nuevo en el
+ * servidor rompe `tsc` en los mapas de abajo, que tienen que nombrarlos todos.
+ */
+export type { EstadoDeEvento }
 
 export const NOMBRE_DEL_ESTADO: Record<EstadoDeEvento, string> = {
   active: 'Sin revisar',

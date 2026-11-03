@@ -90,6 +90,7 @@ Versiones reales según `frontend/package.json` (al 2026-05-24):
 | TypeScript | `^5.9.3` | Tipado del frontend. |
 | eslint | `^9.39.1` | Linter (flat config). |
 | prettier | `^3.8.1` | Formatter. |
+| openapi-typescript | `^7.13.0` | Genera `src/api/generado/esquema.d.ts`, solo tipos, del contrato que publica el servidor (`npm run api:tipos`; el CI corre `npm run api:comprobar`). Dependencia de desarrollo: no llega a la imagen (cambio `contratos-en-las-fronteras`, 2026-11-03). |
 
 Páginas (`frontend/src/pages/`) — **17 archivos student** (`Landing`, `Login`, `Register`, `ForgotPassword`, `ResetPassword`, `Consent`, `ConsentRejected`, `ConsentRequired`, `Onboarding`, `Home`, `CheckIn`, `Chat`, `Voice`, `SessionDetail`, `SessionEnd`, `Settings`, `AccessDenied`) + subdirectorio `admin/` con **7 páginas** (`Dashboard`, `Users`, `Reports`, `SafetyEvents`, `Metrics`, `Config`, `AuditLogs`). `EmpathyRatings` y `UserDetail` se retiraron el 2026-09-13 — ver `docs/ADMIN_PANEL.md` §7 y §8.3 (la ficha del usuario vive ahora en el panel lateral de `/admin/users`).
 
@@ -205,7 +206,7 @@ Dos implementaciones activas, cada una construida con su ficha:
 
 - `mood` (0–10), `energy` (1–4), `stress` (1–4), `sleep_quality` (str), `sleep` (float opcional), `loneliness` (1–4), `focus` (str|list), `focus_other` (str), `note` (str).
 
-El check-in **no** se concatena al system prompt con ningún motor. `chat_service.send_message` lo prefija al **primer turno del usuario** de la ventana (`_inject_context_into_first_user_turn`), y lo que se guarda en `messages.content` es el texto original. Hasta el 2026-09-17 esa inyección vivía solo en la rama del fine-tune, así que con el motor genérico el check-in llegaba al saludo y se perdía en el resto de la conversación.
+El check-in **no** se concatena al system prompt con ningún motor. `chat_service.send_message` lo prefija al **primer turno del usuario** de la ventana (`_inject_context_into_first_user_turn`, en `services/chat/entrada_del_modelo.py`), y lo que se guarda en `messages.content` es el texto original. Hasta el 2026-09-17 esa inyección vivía solo en la rama del fine-tune, así que con el motor genérico el check-in llegaba al saludo y se perdía en el resto de la conversación.
 
 Las líneas de crisis (`system_config.sos_hotline_numbers`) sí dependen del motor, por su ficha. Con prompt fijo (Mabel-Gemma4 v1) viajan en ese mismo prefijo, para no tocar el prompt, y solo las que ese prompt no nombra ya (decisión 82, 2026-11-02): el de Mabel v1 nombra la 123, la 106 y la 155, así que con el respaldo nacional no viaja ningún bloque de líneas, y con Bienestar configurado viajaría solo esa (`docs/BACKEND_SERVICES.md`, paso 5 de `send_message`). Sin él (Gemini) se anexan todas al system prompt, igual que el sufijo del modo voz.
 
@@ -502,7 +503,7 @@ Hallazgos del proceso de consolidación que NO se corrigieron en este doc y qued
 1. **PWA (D-15)**: resuelto, `vite-plugin-pwa` instalado y activo.
 2. **Playwright (ADR #8)**: resuelto, `@playwright/test` instalado.
 3. **structlog**: documentado en Notion como logging oficial. No está en `backend/requirements.txt`. El backend usa `logging` stdlib. Considerar añadirlo o bajar la promesa "structured logs".
-4. **Vitest**: resuelto, instalado; 1239 pruebas al cierre del 2026-11-02.
+4. **Vitest**: resuelto, instalado; 1459 pruebas el 2026-11-03, tras los refactors de la decisión 88.
 5. **httpx**: documentado en Notion como cliente HTTP test. Sí se importa en `llm_health_router.py` pero NO está en `requirements.txt` — viene transitivamente vía `openai>=1.50`. Considerar pinearlo explícito.
 6. **`db/schema_postgresql.sql`** vs Alembic: el DDL en `db/` ha divergido del estado real. Alembic tiene 10 archivos en `backend/alembic/versions/` (1 initial + 2 seeds + 7 evolutivas: `006_research_instrumentation`, `007_timestamptz_conversion`, `008_audit_logs_actor`, `009_greeting_unique_empathy_updated`, `010_safety_keywords_structured`, `011_session_ratings`, `012_sessions_hidden`). El DDL declarativo solo refleja 14 CREATE TABLE — falta `session_ratings` (Evo 011) y `sessions.hidden_at/hidden_reason` (Evo 012). Recomendado regenerar el DDL desde `pg_dump --schema-only` post `alembic upgrade head`.
 7. **Node version**: Notion dice Node 22 LTS; Dockerfile usa Node 20-alpine en Stage 1. No es bug (Vite 7 corre en Node ≥18) pero hay drift documental.

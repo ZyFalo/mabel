@@ -118,22 +118,16 @@ async def main() -> int:
             f"email_masked mismatch: {row.detail.get('email_masked')} != {disabled_email_masked}"
         )
         assert row.detail.get("bulk") is True
-        assert row.detail.get("disabled_reason") == (
-            "smoke fixture - disabled for delete test"
-        )
+        assert row.detail.get("disabled_reason") == ("smoke fixture - disabled for delete test")
         assert row.ip_address == "127.0.0.1"
 
         after_count = await _count_audit(session)
         print(f"audit_logs count AFTER:  {after_count}")
         print(f"audit_logs delta:        {after_count - before_count} (expected 1)")
-        assert after_count - before_count == 1, (
-            f"expected exactly 1 new audit row, got {after_count - before_count}"
-        )
+        assert after_count - before_count == 1, f"expected exactly 1 new audit row, got {after_count - before_count}"
 
         # Cleanup -------------------------------------------------------------
-        await session.execute(
-            delete(User).where(User.id.in_([active_id, admin_id]))
-        )
+        await session.execute(delete(User).where(User.id.in_([active_id, admin_id])))
         await session.commit()
         print("[OK] smoke_admin_bulk_action passed")
         return 0

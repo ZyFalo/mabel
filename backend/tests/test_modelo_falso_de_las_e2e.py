@@ -112,7 +112,7 @@ async def test_con_la_marca_responde_una_derivacion_que_la_segunda_capa_reconoce
     reconocerla, la e2e fallaría por el instrumento; esto lo dice antes, y sin
     navegador.
     """
-    from app.services.chat_service import _LINEAS_DE_CRISIS_POR_DEFECTO
+    from app.services.chat.lineas_de_crisis import _LINEAS_DE_CRISIS_POR_DEFECTO
     from app.services.derivacion import derivacion
 
     mensaje = "Estoy muy cansado de todo y ya no sé qué hacer [e2e:derivacion]"

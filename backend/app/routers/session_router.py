@@ -4,36 +4,53 @@ import logging
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, Request, status
 from fastapi.responses import StreamingResponse
 
 from app.core.database import get_db
-from app.core.limites import comprobar_llamada_al_modelo
 from app.middleware.auth import require_consent
+from app.middleware.limites_http import comprobar_llamada_al_modelo
 from app.models.user import User
 from app.repositories.message_repository import MessageRepository
 from app.repositories.preference_repository import PreferenceRepository
 from app.repositories.safety_event_repository import SafetyEventRepository
 from app.repositories.session_repository import SessionRepository
 from app.repositories.system_config_repository import SystemConfigRepository
+from app.routers.centinelas_http import (
+    SESIONES,
+    SESIONES_ABIERTAS,
+    SESIONES_EDITABLES,
+    respuesta_del_centinela,
+    traducir_centinela,
+)
+from app.routers.client_ip import client_ip
 from app.schemas.chat import (
+    ChatEvent,
     CreateSessionRequest,
     CreateSessionResponse,
+    DoneEvent,
+    ErrorEvent,
     FalloDelSaludo,
+    FirmaEvent,
     GreetingResponse,
     MessageResponse,
+    RiskEvent,
     SendMessageRequest,
     SessionDetailResponse,
     SessionRatingResponse,
     SessionRatingUpsertRequest,
     SessionResponse,
+    TokenEvent,
     UpdateSessionCheckin,
     UpdateSessionEnd,
     UpdateSessionTitle,
 )
-from app.services.chat_service import ChatService, SaludoFallido
+from app.services.chat.avisos_del_turno import SaludoFallido
+from app.services.chat_service import ChatService
 from app.services.guardrails_service import GuardrailsService
 from app.services.llm import get_llm_provider
+from app.services.session_rating_service import SessionRatingService
+from app.services.session_service import SessionService
 
 router = APIRouter(prefix="/sessions", tags=["sessions"])
 
@@ -73,9 +90,27 @@ _EVENTO_DEL_SALUDO = {
 }
 
 
+def serializar_evento(evento: ChatEvent) -> str:
+    """El texto de un evento del chat, el que va detrás de `data: ` (A-1, D7).
+
+    El único sitio que serializa el sobre. Los mismos bytes que cuando el servicio lo
+    escribía a mano: `json.dumps` con sus separadores (`", "` y `": "`) y escapando lo
+    que no es ASCII, las claves en el orden del modelo, y solo las que alguien rellenó
+    (`exclude_unset`): un `aviso` que no hubo no viaja, ni siquiera nulo. Los clientes de
+    la PWA en caché leen este sobre tal cual (`tests/test_sobre_del_chat.py`).
+    """
+    return json.dumps(evento.model_dump(mode="json", exclude_unset=True))
+
+
+def _json_del_saludo(evento: GreetingResponse | FalloDelSaludo) -> str:
+    """El evento del saludo, en su formato de siempre: el JSON compacto de Pydantic."""
+    return evento.model_dump_json()
+
+
 async def _con_latido(
-    eventos: AsyncIterator[str],
+    eventos: AsyncIterator,
     cliente_se_fue: Callable[[], Awaitable[bool]] | None = None,
+    serializar: Callable[[object], str] = serializar_evento,
 ) -> AsyncIterator[str]:
     """Emite cada evento como una línea `data:`, con latido mientras no haya nada que decir.
 
@@ -130,12 +165,13 @@ async def _con_latido(
                 # cierra entre la comprobación y el primer token— el status ya
                 # está enviado y no hay forma de corregirlo. Lo que NO puede pasar
                 # es que la conexión se cierre en silencio otra vez: se emite el
-                # evento de error que `chatStore` ya sabe leer (`data.error`).
-                yield f"data: {_evento_error(e)}\n\n"
+                # evento de error que `chatStore` ya sabe leer (`data.error`), por el
+                # mismo serializador que los demás eventos del chat.
+                yield f"data: {serializar_evento(_evento_error(e))}\n\n"
                 break
             finally:
                 pending = None
-            yield f"data: {chunk}\n\n"
+            yield f"data: {serializar(chunk)}\n\n"
     finally:
         # Quien escuchaba se fue con el modelo generando: sin esto el worker se
         # quedaría con la tarea huérfana, y el modelo, generando para nadie.
@@ -144,7 +180,7 @@ async def _con_latido(
             pending.cancel()
 
 
-def _evento_error(e: ValueError) -> str:
+def _evento_error(e: ValueError) -> ErrorEvent:
     """Traduce un `ValueError` del servicio al evento de error del stream.
 
     Mismo contrato que ya emite `ChatService.send_message` cuando falla el
@@ -152,16 +188,12 @@ def _evento_error(e: ValueError) -> str:
     Los textos coinciden con los `detail` de las HTTPException de arriba
     para que el estudiante lea lo mismo venga por donde venga el fallo.
     """
-    msg = str(e)
-    if "NOT_FOUND" in msg:
-        texto = "Sesión no encontrada"
-    elif "ACCESS_DENIED" in msg:
-        texto = "Acceso denegado"
-    elif "SESSION_ENDED" in msg:
-        texto = "Sesión finalizada"
+    respuesta = respuesta_del_centinela(e, SESIONES_ABIERTAS)
+    if respuesta is not None:
+        texto = respuesta[1]
     else:
         texto = "No pude enviar tu mensaje. Intenta de nuevo o avisa al administrador si persiste."
-    return json.dumps({"error": texto}, ensure_ascii=False)
+    return ErrorEvent(error=texto)
 
 
 async def _get_chat_service(db=Depends(get_db)) -> ChatService:
@@ -189,11 +221,25 @@ async def _get_chat_service(db=Depends(get_db)) -> ChatService:
     )
 
 
+async def _get_session_service(db=Depends(get_db)) -> SessionService:
+    """El ciclo de vida de la conversación, sin el proveedor del modelo (ARQ2-03b, cambio `archivos-grandes`).
+
+    Crear, listar, leer, cambiar y listar los mensajes nunca llaman al modelo. Hasta
+    el 2026-11-03 usaban `_get_chat_service`, que lee `system_config` y construye el
+    cliente del adaptador en cada petición.
+    """
+    return SessionService(
+        session_repo=SessionRepository(db),
+        message_repo=MessageRepository(db),
+        preference_repo=PreferenceRepository(db),
+    )
+
+
 @router.post("", status_code=status.HTTP_201_CREATED, response_model=CreateSessionResponse)
 async def create_session(
     body: CreateSessionRequest | None = None,
     current_user: User = Depends(require_consent),
-    service: ChatService = Depends(_get_chat_service),
+    service: SessionService = Depends(_get_session_service),
 ):
     # Lazy session creation (2026-05-23): el body puede traer
     # `checkin_payload`. Si viene, la sesión nace con el check-in
@@ -225,7 +271,7 @@ async def create_session(
 @router.get("", response_model=list[SessionResponse])
 async def list_sessions(
     current_user: User = Depends(require_consent),
-    service: ChatService = Depends(_get_chat_service),
+    service: SessionService = Depends(_get_session_service),
 ):
     return await service.list_sessions(current_user.id)
 
@@ -234,14 +280,13 @@ async def list_sessions(
 async def get_session(
     session_id: uuid.UUID,
     current_user: User = Depends(require_consent),
-    service: ChatService = Depends(_get_chat_service),
+    service: SessionService = Depends(_get_session_service),
 ):
     try:
         session = await service.get_session(session_id, current_user.id)
     except ValueError as e:
-        if "NOT_FOUND" in str(e):
-            raise HTTPException(status_code=404, detail="Sesión no encontrada")
-        raise HTTPException(status_code=403, detail="Acceso denegado")
+        traducir_centinela(e, SESIONES)
+        raise
     return SessionDetailResponse.model_validate(session)
 
 
@@ -250,7 +295,7 @@ async def update_session(
     session_id: uuid.UUID,
     body: UpdateSessionCheckin | UpdateSessionEnd | UpdateSessionTitle,
     current_user: User = Depends(require_consent),
-    service: ChatService = Depends(_get_chat_service),
+    service: SessionService = Depends(_get_session_service),
 ):
     # La unión discrimina por los campos de cada forma, que no se solapan:
     # `action` literal para terminar, `topic_hint` para renombrar y
@@ -264,15 +309,7 @@ async def update_session(
         else:
             session = await service.update_checkin(session_id, current_user.id, body.checkin_payload.model_dump())
     except ValueError as e:
-        msg = str(e)
-        if "NOT_FOUND" in msg:
-            raise HTTPException(status_code=404, detail="Sesión no encontrada")
-        if "ACCESS_DENIED" in msg:
-            raise HTTPException(status_code=403, detail="Acceso denegado")
-        if "SESSION_ENDED" in msg:
-            raise HTTPException(status_code=409, detail="Sesión finalizada")
-        if "TITLE_EMPTY" in msg:
-            raise HTTPException(status_code=422, detail="El nombre no puede quedar vacío")
+        traducir_centinela(e, SESIONES_EDITABLES)
         # El 409 «Check-in ya completado» se retiró el 2026-09-20: ajustar
         # un check-in respondido dejó de ser un error y pasó a ser el caso
         # normal, con el valor anterior guardado en `sessions.meta`.
@@ -333,40 +370,78 @@ async def generate_greeting(
             antes_del_modelo=lambda: comprobar_llamada_al_modelo(current_user.id),
         )
     except ValueError as e:
-        msg = str(e)
-        if "NOT_FOUND" in msg:
-            raise HTTPException(status_code=404, detail="Sesión no encontrada")
-        raise HTTPException(status_code=403, detail="Acceso denegado")
+        traducir_centinela(e, SESIONES)
+        raise
 
-    async def el_saludo() -> AsyncIterator[str]:
+    async def el_saludo() -> AsyncIterator[GreetingResponse | FalloDelSaludo]:
         """El único evento: el saludo, `null` si no hay saludo que dar, o el fallo si no llegó."""
         if preparado is None:
-            yield GreetingResponse(greeting=None).model_dump_json()
+            yield GreetingResponse(greeting=None)
             return
         try:
             # Sin historial, el saludo solo se anota como dado si quien lo pidió
             # sigue ahí (`ChatService._anotar_saludo`).
             saludo = await service.generar_saludo(preparado, cliente_se_fue=cliente_se_fue)
-            evento = GreetingResponse(greeting=saludo).model_dump_json()
+            evento = GreetingResponse(greeting=saludo)
         except SaludoFallido as fallo:
             # No es «no hay saludo»: el cliente termina la espera con un aviso, y el
             # siguiente intento lo genera (tercera revisión de código, 2026-10-18).
-            evento = FalloDelSaludo(error=fallo.aviso).model_dump_json()
+            evento = FalloDelSaludo(error=fallo.aviso)
         except ValueError:
             # Cualquier otro `ValueError` acabaría en la red de `_con_latido`, que
             # emite el texto de los mensajes («No pude enviar tu mensaje…»), y el
             # cliente lo enseñaría como aviso del saludo. Aquí, el de su pantalla.
             logging.getLogger(__name__).exception("El saludo de la sesión %s falló fuera del proveedor", session_id)
-            evento = FalloDelSaludo(error=None).model_dump_json()
+            evento = FalloDelSaludo(error=None)
         yield evento
 
-    return _FlujoDeEventos(_con_latido(el_saludo(), cliente_se_fue=cliente_se_fue))
+    return _FlujoDeEventos(_con_latido(el_saludo(), cliente_se_fue=cliente_se_fue, serializar=_json_del_saludo))
 
 
 # --- Nested message endpoints ---
 
 
-@router.post("/{session_id}/messages")
+# El evento del chat en OpenAPI, con la misma forma que el del saludo (OpenAPI 3.2): cada
+# evento lleva en `data` uno de los cinco modelos en JSON. Van por referencia: la ruta
+# declara `response_model=ChatEvent`, y con eso FastAPI pone los cinco en `components`.
+_EVENTO_DEL_CHAT = {
+    "type": "object",
+    "properties": {
+        "data": {
+            "type": "string",
+            "contentMediaType": "application/json",
+            "contentSchema": {
+                "oneOf": [
+                    {"$ref": f"#/components/schemas/{modelo.__name__}"}
+                    for modelo in (DoneEvent, ErrorEvent, TokenEvent, RiskEvent, FirmaEvent)
+                ]
+            },
+        }
+    },
+    "required": ["data"],
+}
+
+
+@router.post(
+    "/{session_id}/messages",
+    # El contrato de cada evento del stream (A-1). FastAPI no lo aplica al responder,
+    # porque la ruta devuelve la respuesta ya construida: lo registra en OpenAPI, de
+    # donde lo leen el cliente y sus tipos.
+    response_model=ChatEvent,
+    response_class=_FlujoDeEventos,
+    responses={
+        200: {
+            "description": (
+                "Un stream de eventos: un latido (`: keepalive`) cada "
+                f"{SSE_KEEPALIVE_SECONDS} s mientras el modelo no dice nada, y los eventos del turno en "
+                "líneas `data:`. Sin historial, primero la firma del mensaje; si el prefiltro detecta "
+                "riesgo, el aviso de riesgo; después los trozos de la respuesta, y al final el cierre "
+                "(`done`) o, si el turno se quedó sin respuesta, el error. Se distinguen por sus claves."
+            ),
+            "content": {"text/event-stream": {"itemSchema": _EVENTO_DEL_CHAT}},
+        }
+    },
+)
 async def send_message(
     session_id: uuid.UUID,
     body: SendMessageRequest,
@@ -406,13 +481,7 @@ async def send_message(
             ultima_respuesta_conocida=body.ultima_respuesta_conocida,
         )
     except ValueError as e:
-        msg = str(e)
-        if "NOT_FOUND" in msg:
-            raise HTTPException(status_code=404, detail="Sesión no encontrada")
-        if "ACCESS_DENIED" in msg:
-            raise HTTPException(status_code=403, detail="Acceso denegado")
-        if "SESSION_ENDED" in msg:
-            raise HTTPException(status_code=409, detail="Sesión finalizada")
+        traducir_centinela(e, SESIONES_ABIERTAS)
         raise
 
     # Con latido mientras el modelo no dice nada, y sin generar para nadie si
@@ -426,50 +495,40 @@ async def send_message(
 async def list_messages(
     session_id: uuid.UUID,
     current_user: User = Depends(require_consent),
-    service: ChatService = Depends(_get_chat_service),
+    service: SessionService = Depends(_get_session_service),
 ):
     try:
         return await service.list_messages(session_id, current_user.id)
     except ValueError as e:
-        msg = str(e)
-        if "NOT_FOUND" in msg:
-            raise HTTPException(status_code=404, detail="Sesión no encontrada")
-        raise HTTPException(status_code=403, detail="Acceso denegado")
+        traducir_centinela(e, SESIONES)
+        raise
 
 
 # --- Session rating (corazones, 1-5) ---
+
+
+def _get_rating_service(db=Depends(get_db)) -> SessionRatingService:
+    return SessionRatingService(db)
 
 
 @router.get("/{session_id}/rating", response_model=SessionRatingResponse | None)
 async def get_session_rating(
     session_id: uuid.UUID,
     current_user: User = Depends(require_consent),
-    db=Depends(get_db),
+    service: SessionRatingService = Depends(_get_rating_service),
 ):
     """Devuelve la calificacion del usuario actual para esta sesion,
     o None si nunca la calificó. Permite que el componente HeartRating
     del frontend hidrate el estado al montar el header del chat.
     """
-    from sqlalchemy import select
-
-    from app.models.session import Session as SessionModel
-    from app.models.session_rating import SessionRating
-
-    # Verificar propiedad de la sesion (el rating es self-rating)
-    session_row = (await db.execute(select(SessionModel).where(SessionModel.id == session_id))).scalar_one_or_none()
-    if session_row is None:
-        raise HTTPException(status_code=404, detail="Sesión no encontrada")
-    if session_row.user_id != current_user.id:
-        raise HTTPException(status_code=403, detail="Acceso denegado")
-
-    rating_row = (
-        await db.execute(
-            select(SessionRating).where(
-                SessionRating.session_id == session_id,
-                SessionRating.user_id == current_user.id,
-            )
-        )
-    ).scalar_one_or_none()
+    # La propiedad (el rating es self-rating) la comprueba `SessionRatingService`.
+    # El docstring de arriba es la descripción publicada en OpenAPI: la fija la
+    # foto del esquema (`tests/test_red_de_contratos.py`).
+    try:
+        rating_row = await service.get_rating(session_id, current_user.id)
+    except ValueError as e:
+        traducir_centinela(e, SESIONES)
+        raise
     if rating_row is None:
         return None
     return SessionRatingResponse.model_validate(rating_row)
@@ -481,7 +540,7 @@ async def upsert_session_rating(
     body: SessionRatingUpsertRequest,
     request: Request,
     current_user: User = Depends(require_consent),
-    db=Depends(get_db),
+    service: SessionRatingService = Depends(_get_rating_service),
 ):
     """Crea o actualiza la calificacion del estudiante para una sesion.
 
@@ -496,63 +555,18 @@ async def upsert_session_rating(
     valor anterior (si existia) y el nuevo, permitiendo al admin
     responder "quien cambio su calificacion" en la UI de AuditLogs.
     """
-    from datetime import UTC, datetime
-
-    from sqlalchemy import select
-
-    from app.models.session import Session as SessionModel
-    from app.models.session_rating import SessionRating
-    from app.services.audit_service import audit_log_action
-
-    # Verificar propiedad
-    session_row = (await db.execute(select(SessionModel).where(SessionModel.id == session_id))).scalar_one_or_none()
-    if session_row is None:
-        raise HTTPException(status_code=404, detail="Sesión no encontrada")
-    if session_row.user_id != current_user.id:
-        raise HTTPException(status_code=403, detail="Acceso denegado")
-
-    existing = (
-        await db.execute(
-            select(SessionRating).where(
-                SessionRating.session_id == session_id,
-                SessionRating.user_id == current_user.id,
-            )
+    # Desde el 2026-11-03 la valoración, su fila `session_rated` y el único
+    # commit los hace `SessionRatingService` (A-3 de `capas-y-transacciones`);
+    # hasta entonces vivían aquí, con el SQL dentro de la ruta. El docstring es
+    # la descripción publicada en OpenAPI y no cambia (`test_red_de_contratos.py`).
+    try:
+        rating_row = await service.rate(
+            session_id,
+            current_user.id,
+            body.rating,
+            ip=client_ip(request),
         )
-    ).scalar_one_or_none()
-
-    now = datetime.now(UTC)
-    previous_value: int | None = None
-    if existing is None:
-        rating_row = SessionRating(
-            session_id=session_id,
-            user_id=current_user.id,
-            rating=body.rating,
-        )
-        db.add(rating_row)
-    else:
-        previous_value = existing.rating
-        existing.rating = body.rating
-        existing.updated_at = now
-        rating_row = existing
-
-    # Solo emitimos audit si el valor realmente cambia, para no
-    # ensuciar el log con re-puts del mismo numero (los UI clients
-    # pueden disparar PUT al click incluso si el valor no cambio).
-    if previous_value != body.rating:
-        await audit_log_action(
-            db,
-            actor_id=current_user.id,
-            actor_role="student",
-            action="session_rated",
-            target_type="session",
-            target_id=session_id,
-            details={
-                "rating": body.rating,
-                "previous_rating": previous_value,
-            },
-            ip=(request.client.host if request.client else None),
-        )
-
-    await db.commit()
-    await db.refresh(rating_row)
+    except ValueError as e:
+        traducir_centinela(e, SESIONES)
+        raise
     return SessionRatingResponse.model_validate(rating_row)

@@ -68,6 +68,7 @@ function ficha(cambios: Partial<FichaDelMotor>): FichaDelMotor {
     banned_families: ['zeta'],
     banned_companies: ['zetacorp'],
     warning_on_select: null,
+    missing: null,
     ...cambios,
   }
 }
@@ -110,7 +111,11 @@ const LIBRE = ficha({
 function info(cambios: Partial<InfoDelModelo> = {}): InfoDelModelo {
   return {
     provider: 'motor_zeta',
+    base_url: 'https://zeta.ejemplo/v1',
     model: 'zeta-7b-q4',
+    api_key_masked: '●●●●●●a8f7',
+    api_key_configured: true,
+    timeout_ms: 180000,
     last_test: null,
     engines: [ZETA, OMEGA, LIBRE],
     ...cambios,

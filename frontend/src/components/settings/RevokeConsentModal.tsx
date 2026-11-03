@@ -1,7 +1,7 @@
 import { useId, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { X } from 'lucide-react'
-import apiClient from '../../api/client'
+import { reducirAlcanceDelConsentimiento, revocarConsentimiento } from '../../api/consentimiento'
 import { useToastStore } from '../../stores/toastStore'
 import { useDialogoModal } from '../../hooks/useDialogoModal'
 import Scrollable from '../ui/Scrollable'
@@ -41,7 +41,7 @@ export default function RevokeConsentModal({
   async function handleReduceScope() {
     setLoading(true)
     try {
-      await apiClient.patch('/consents/current', { action: 'reduce-scope' })
+      await reducirAlcanceDelConsentimiento()
       addToast({
         type: 'success',
         message: `Tu consentimiento quedó en «${ALCANCE_DEL_ESTUDIANTE.solo_uso}»`,
@@ -61,7 +61,7 @@ export default function RevokeConsentModal({
   async function handleRevoke() {
     setLoading(true)
     try {
-      await apiClient.patch('/consents/current', { action: 'revoke' })
+      await revocarConsentimiento()
       // NO borramos el token: el JWT sigue siendo válido tras revocar
       // (la sesión sigue siendo del mismo usuario, solo cambia el
       // estado del consent). Borrar el token + navigate provocaba un

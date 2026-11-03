@@ -46,7 +46,8 @@ from app.repositories.system_config_repository import SystemConfigRepository
 from app.services import derivacion as segunda_capa
 from app.services import telefonos
 from app.services.admin.safety_events_service import item_para_el_administrador
-from app.services.chat_service import _LINEAS_DE_CRISIS_POR_DEFECTO, ChatService
+from app.services.chat.lineas_de_crisis import _LINEAS_DE_CRISIS_POR_DEFECTO
+from app.services.chat_service import ChatService
 from app.services.derivacion import derivacion, es_pregunta_informativa, lineas_nombradas
 from app.services.guardrails_service import FILTRO_DE_LA_DERIVACION, SEVERIDAD_DE_LA_DERIVACION, GuardrailsService
 from app.services.llm.vigilancia import FRASE_DE_NUMEROS

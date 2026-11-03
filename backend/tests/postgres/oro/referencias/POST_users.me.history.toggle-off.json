@@ -1,0 +1,215 @@
+{
+  "ruta": "POST /api/v1/users/me/history/toggle-off",
+  "casos": [
+    {
+      "caso": "estudiante",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/users/me/history/toggle-off"
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "affected_sessions": 3,
+          "behavior": "soft_hide",
+          "deleted_messages": 0
+        }
+      },
+      "efecto": {
+        "preferences": {
+          "cambiadas": [
+            {
+              "fila": "<usuario:ana>",
+              "columnas": {
+                "save_history": [
+                  true,
+                  false
+                ]
+              }
+            }
+          ]
+        },
+        "sessions": {
+          "cambiadas": [
+            {
+              "fila": "<sesion:ana-1>",
+              "columnas": {
+                "hidden_at": [
+                  null,
+                  "<t:ahora|9999-99-99T99:99:99+99:99>"
+                ],
+                "hidden_reason": [
+                  null,
+                  "user_toggle_off"
+                ]
+              }
+            },
+            {
+              "fila": "<sesion:ana-2>",
+              "columnas": {
+                "hidden_at": [
+                  null,
+                  "<t:ahora|9999-99-99T99:99:99+99:99>"
+                ],
+                "hidden_reason": [
+                  null,
+                  "user_toggle_off"
+                ]
+              }
+            },
+            {
+              "fila": "<sesion:ana-abierta>",
+              "columnas": {
+                "hidden_at": [
+                  null,
+                  "<t:ahora|9999-99-99T99:99:99+99:99>"
+                ],
+                "hidden_reason": [
+                  null,
+                  "user_toggle_off"
+                ]
+              }
+            }
+          ]
+        },
+        "audit_logs": {
+          "añadidas": [
+            {
+              "action": "history_toggle_off",
+              "actor_id": "<usuario:ana>",
+              "actor_role": "student",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "detail": {
+                "affected_sessions": 3,
+                "behavior": "soft_hide",
+                "deleted_messages": 0,
+                "scope": "uso_mejora_anon"
+              },
+              "id": "<nuevo:1>",
+              "ip_address": "127.0.0.1",
+              "target_id": "<usuario:ana>",
+              "target_type": "user"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "admin",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/users/me/history/toggle-off"
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "revisión clínica",
+      "quien": "revisor (revisora)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/users/me/history/toggle-off"
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "sin sesión",
+      "quien": "anónimo",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/users/me/history/toggle-off"
+      },
+      "respuesta": {
+        "estado": 401,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "No autenticado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "solo uso (Beto)",
+      "quien": "estudiante (beto)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/users/me/history/toggle-off"
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "affected_sessions": 2,
+          "behavior": "hard_delete",
+          "deleted_messages": 0
+        }
+      },
+      "efecto": {
+        "sessions": {
+          "borradas": [
+            "<sesion:beto-abierta>",
+            "<sesion:beto-vieja>"
+          ]
+        },
+        "safety_events": {
+          "cambiadas": [
+            {
+              "fila": "<evento:capa1>",
+              "columnas": {
+                "session_id": [
+                  "<sesion:beto-vieja>",
+                  null
+                ]
+              }
+            },
+            {
+              "fila": "<evento:capa2>",
+              "columnas": {
+                "session_id": [
+                  "<sesion:beto-vieja>",
+                  null
+                ]
+              }
+            }
+          ]
+        },
+        "audit_logs": {
+          "añadidas": [
+            {
+              "action": "history_toggle_off",
+              "actor_id": "<usuario:beto>",
+              "actor_role": "student",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "detail": {
+                "affected_sessions": 2,
+                "behavior": "hard_delete",
+                "deleted_messages": 0,
+                "scope": "solo_uso"
+              },
+              "id": "<nuevo:1>",
+              "ip_address": "127.0.0.1",
+              "target_id": "<usuario:beto>",
+              "target_type": "user"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -1,4 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
+import { RUTA_DE_LA_BITACORA, RUTA_DEL_CSV_DE_LA_BITACORA } from '../../api/admin/bitacora'
+import type { FilaDeBitacora, ListadoDeBitacora, RolDeActor } from '../../api/tipos'
 import DataTable, { DataTableColumn } from '../../components/admin/DataTable'
 import FilterBar from '../../components/admin/FilterBar'
 import Pagination from '../../components/admin/Pagination'
@@ -64,30 +66,13 @@ type ClinicalAction =
 
 type AuditAction = AdminAction | StudentAction | ClinicalAction | SystemAction
 type ActionFilter = 'todos' | AuditAction
-type RoleFilter = 'todos' | 'admin' | 'student' | 'clinical_reviewer' | 'system'
+type RoleFilter = 'todos' | RolDeActor
 
-interface AuditLogItem {
-  id: string
-  actor_id: string | null
-  actor_role: 'admin' | 'student' | 'clinical_reviewer' | 'system' | string
-  actor_email_masked: string | null
-  action: AuditAction | string
-  target_type: string | null
-  target_id: string | null
-  // R-1 (2026-09-22): la fila tiene destino, pero no se enseña —la ficha de
-  // un estudiante abierta por la revisión clínica—. `target_id` llega en null.
-  target_hidden: boolean
-  details: Record<string, unknown> | null
-  ip: string | null
-  created_at: string
-}
-
-interface AuditLogsResponse {
-  items: AuditLogItem[]
-  total: number
-  page: number
-  page_size: number
-}
+// R-1 (2026-09-22): la fila tiene destino, pero no se enseña —la ficha de un
+// estudiante abierta por la revisión clínica—, y `target_id` llega en null
+// (`target_hidden`). La fila y el listado son los del contrato.
+type AuditLogItem = FilaDeBitacora
+type AuditLogsResponse = ListadoDeBitacora
 
 interface FiltersState {
   actor: string
@@ -375,7 +360,7 @@ export default function AuditLogs() {
     error: errorMsg,
     recargar: fetchLogs,
   } = useListadoAdmin<AuditLogsResponse>({
-    ruta: '/admin/logs',
+    ruta: RUTA_DE_LA_BITACORA,
     construirParametros,
     mensajeDeError: 'No se pudo cargar el registro de auditoría.',
   })
@@ -483,7 +468,7 @@ export default function AuditLogs() {
         descripcion="Quién hizo qué y cuándo. Solo se añade: nada de lo registrado aquí se puede modificar ni borrar."
         acciones={
           <ExportCsvButton
-            url="/admin/logs/export.csv"
+            url={RUTA_DEL_CSV_DE_LA_BITACORA}
             params={exportParams}
             filename={`audit-logs-${new Date().toISOString().slice(0, 10)}.csv`}
             onError={(msg) => addToast({ type: 'error', message: msg })}

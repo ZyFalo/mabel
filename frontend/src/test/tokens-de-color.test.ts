@@ -34,7 +34,11 @@ function leerTokens(): Record<string, string> {
 
 function aRgb(hex: string): [number, number, number] {
   let h = hex.replace('#', '')
-  if (h.length === 3) h = h.split('').map((c) => c + c).join('')
+  if (h.length === 3)
+    h = h
+      .split('')
+      .map((c) => c + c)
+      .join('')
   return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)) as [number, number, number]
 }
 
@@ -70,7 +74,10 @@ describe('Contraste de los tokens', () => {
       '%s sirve para texto normal (≥ 4.5:1)',
       (token) => {
         const c = contraste(T[token], fondo)
-        expect(c, `${token} (${T[token]}) sobre ${fondo} da ${c.toFixed(2)}:1`).toBeGreaterThanOrEqual(4.5)
+        expect(
+          c,
+          `${token} (${T[token]}) sobre ${fondo} da ${c.toFixed(2)}:1`,
+        ).toBeGreaterThanOrEqual(4.5)
       },
     )
   })
@@ -134,6 +141,7 @@ const FUENTES = import.meta.glob(
     '../**/*.{ts,tsx,js,jsx,css}',
     '!../pages/admin/**',
     '!../components/admin/**',
+    '!../api/admin/**',
     '!../**/__pruebas__/**',
     '!../**/*.test.{ts,tsx}',
     '!../test/**',
@@ -305,7 +313,7 @@ const EXCEPCIONES: Excepcion[] = [
     motivo: CIERRE,
   },
   {
-    archivo: 'components/layout/StudentSidebarV3.tsx',
+    archivo: 'components/layout/barraLateral/PieDeLaBarra.tsx',
     fragmento: '<ChevronUp size={14}',
     tipo: 'icono',
     motivo: 'la flecha del menú de la cuenta; decorativa',
@@ -367,7 +375,7 @@ const EXCEPCIONES: Excepcion[] = [
     motivo: 'la «i» de `InfoHint` (`.pista-info__circulo`); la ayuda se lee al abrirla',
   },
   {
-    archivo: 'pages/Chat.tsx',
+    archivo: 'components/chat/HiloDelChat.tsx',
     fragmento: '<Check size={13} style=',
     tipo: 'icono',
     motivo: 'la marca de «copiado» en el botón, que cambia también su nombre accesible',
@@ -385,7 +393,7 @@ const EXCEPCIONES: Excepcion[] = [
     motivo: 'el separador de la miga de pan: un glifo decorativo entre dos enlaces',
   },
   {
-    archivo: 'pages/Settings.tsx',
+    archivo: 'components/settings/Settings.tsx',
     fragmento: '}}>/</span>',
     tipo: 'icono',
     motivo: 'el separador de la miga de pan: un glifo decorativo entre dos textos',
@@ -566,9 +574,9 @@ describe('Contraste de los usos en el código del estudiante', () => {
   it('el turno anterior del modo voz se lee aunque se atenúe', () => {
     // En móvil el modo voz atenúa el turno anterior. Con `opacity: 0.55` el
     // blanco sobre el rojo del estudiante quedaba en 3:1; ahora se atenúa con
-    // colores (`ATENUADO` en `pages/Voice.tsx`), y aquí se miden sus dos pares.
+    // colores (`ATENUADO` en `components/voice/VoiceBubble.tsx`), y aquí se miden sus dos pares.
     // El detector de usos no los ve: no van en una línea con `color`.
-    const fuente = FUENTES['../pages/Voice.tsx'] ?? ''
+    const fuente = FUENTES['../components/voice/VoiceBubble.tsx'] ?? ''
     const token = (clave: string) =>
       new RegExp(`${clave}:\\s*'var\\((--[\\w-]+)\\)'`).exec(fuente)?.[1] ?? ''
     const fondoDelEstudiante = token('fondoDelEstudiante')
@@ -601,7 +609,10 @@ describe('Los avisos (toasts) se leen', () => {
   for (const [tipo, { fondo, texto }] of Object.entries(ESTILOS_DE_AVISO)) {
     it(`el aviso de tipo ${tipo}`, () => {
       const [f, t] = [resolver(fondo), resolver(texto)]
-      expect(f && t, `no se encontraron los tokens de ${fondo} o ${texto} en index.css`).toBeTruthy()
+      expect(
+        f && t,
+        `no se encontraron los tokens de ${fondo} o ${texto} en index.css`,
+      ).toBeTruthy()
       const c = contraste(t, f)
       expect(c, `${texto} sobre ${fondo} da ${c.toFixed(2)}:1`).toBeGreaterThanOrEqual(4.5)
     })

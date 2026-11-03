@@ -1,0 +1,297 @@
+{
+  "ruta": "PATCH /api/v1/consents/current",
+  "casos": [
+    {
+      "caso": "estudiante",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "PATCH",
+        "ruta": "/api/v1/consents/current",
+        "cuerpo": {
+          "action": "reduce-scope"
+        }
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "accepted_at": "<t:-30d 12:05:00|9999-99-99T99:99:99Z>",
+          "consent_version_id": "<version:1.0>",
+          "id": "<consentimiento:ana>",
+          "revoked_at": null,
+          "scope": "solo_uso",
+          "user_id": "<usuario:ana>"
+        }
+      },
+      "efecto": {
+        "consents": {
+          "cambiadas": [
+            {
+              "fila": "<consentimiento:ana>",
+              "columnas": {
+                "scope": [
+                  "uso_mejora_anon",
+                  "solo_uso"
+                ]
+              }
+            }
+          ]
+        },
+        "audit_logs": {
+          "añadidas": [
+            {
+              "action": "consent_granted",
+              "actor_id": "<usuario:ana>",
+              "actor_role": "student",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "detail": {
+                "operation": "reduce-scope",
+                "scope": "solo_uso",
+                "version_id": "<version:1.0>"
+              },
+              "id": "<nuevo:1>",
+              "ip_address": "127.0.0.1",
+              "target_id": "<consentimiento:ana>",
+              "target_type": "consent"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "admin",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "PATCH",
+        "ruta": "/api/v1/consents/current",
+        "cuerpo": {
+          "action": "reduce-scope"
+        }
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "revisión clínica",
+      "quien": "revisor (revisora)",
+      "peticion": {
+        "metodo": "PATCH",
+        "ruta": "/api/v1/consents/current",
+        "cuerpo": {
+          "action": "reduce-scope"
+        }
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "sin sesión",
+      "quien": "anónimo",
+      "peticion": {
+        "metodo": "PATCH",
+        "ruta": "/api/v1/consents/current",
+        "cuerpo": {
+          "action": "reduce-scope"
+        }
+      },
+      "respuesta": {
+        "estado": 401,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "No autenticado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "revocar (Beto)",
+      "quien": "estudiante (beto)",
+      "peticion": {
+        "metodo": "PATCH",
+        "ruta": "/api/v1/consents/current",
+        "cuerpo": {
+          "action": "revoke"
+        }
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "accepted_at": "<t:-5d 12:05:00|9999-99-99T99:99:99Z>",
+          "consent_version_id": "<version:1.0>",
+          "id": "<consentimiento:beto>",
+          "revoked_at": "<t:ahora|9999-99-99T99:99:99Z>",
+          "scope": "solo_uso",
+          "user_id": "<usuario:beto>"
+        }
+      },
+      "efecto": {
+        "consents": {
+          "cambiadas": [
+            {
+              "fila": "<consentimiento:beto>",
+              "columnas": {
+                "revoked_at": [
+                  null,
+                  "<t:ahora|9999-99-99T99:99:99+99:99>"
+                ]
+              }
+            }
+          ]
+        },
+        "audit_logs": {
+          "añadidas": [
+            {
+              "action": "consent_revoked",
+              "actor_id": "<usuario:beto>",
+              "actor_role": "student",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "detail": {
+                "version_id": "<version:1.0>"
+              },
+              "id": "<nuevo:1>",
+              "ip_address": "127.0.0.1",
+              "target_id": "<consentimiento:beto>",
+              "target_type": "consent"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "volver a aceptar (Elena, revocado)",
+      "quien": "estudiante (elena)",
+      "peticion": {
+        "metodo": "PATCH",
+        "ruta": "/api/v1/consents/current",
+        "cuerpo": {
+          "action": "re-accept",
+          "scope": "solo_uso"
+        }
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "accepted_at": "<t:ahora|9999-99-99T99:99:99Z>",
+          "consent_version_id": "<version:1.0>",
+          "id": "<consentimiento:elena>",
+          "revoked_at": null,
+          "scope": "solo_uso",
+          "user_id": "<usuario:elena>"
+        }
+      },
+      "efecto": {
+        "consents": {
+          "cambiadas": [
+            {
+              "fila": "<consentimiento:elena>",
+              "columnas": {
+                "accepted_at": [
+                  "<t:-40d 12:05:00|9999-99-99T99:99:99+99:99>",
+                  "<t:ahora|9999-99-99T99:99:99+99:99>"
+                ],
+                "revoked_at": [
+                  "<t:-15d 12:00:00|9999-99-99T99:99:99+99:99>",
+                  null
+                ],
+                "scope": [
+                  "uso_mejora_anon",
+                  "solo_uso"
+                ]
+              }
+            }
+          ]
+        },
+        "audit_logs": {
+          "añadidas": [
+            {
+              "action": "consent_granted",
+              "actor_id": "<usuario:elena>",
+              "actor_role": "student",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "detail": {
+                "operation": "re-accept",
+                "scope": "solo_uso",
+                "version_id": "<version:1.0>"
+              },
+              "id": "<nuevo:1>",
+              "ip_address": "127.0.0.1",
+              "target_id": "<consentimiento:elena>",
+              "target_type": "consent"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "volver a aceptar sin alcance (Elena)",
+      "quien": "estudiante (elena)",
+      "peticion": {
+        "metodo": "PATCH",
+        "ruta": "/api/v1/consents/current",
+        "cuerpo": {
+          "action": "re-accept"
+        }
+      },
+      "respuesta": {
+        "estado": 422,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "El scope es requerido para re-aceptar"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "revocar sin consentimiento (Carla)",
+      "quien": "estudiante (carla)",
+      "peticion": {
+        "metodo": "PATCH",
+        "ruta": "/api/v1/consents/current",
+        "cuerpo": {
+          "action": "revoke"
+        }
+      },
+      "respuesta": {
+        "estado": 404,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "No existe consentimiento para la versión activa. Usa POST para aceptar."
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "reducir lo que ya es solo uso (Beto)",
+      "quien": "estudiante (beto)",
+      "peticion": {
+        "metodo": "PATCH",
+        "ruta": "/api/v1/consents/current",
+        "cuerpo": {
+          "action": "reduce-scope"
+        }
+      },
+      "respuesta": {
+        "estado": 409,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "El scope ya es solo_uso"
+        }
+      },
+      "efecto": {}
+    }
+  ]
+}

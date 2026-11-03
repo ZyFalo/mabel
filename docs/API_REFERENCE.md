@@ -19,13 +19,33 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
   - `require_consent` (middleware/auth.py:170): exige `consent_status == "ok"`; las cuentas de **personal** (`admin` y `clinical_reviewer`) pasan siempre. Nombrar al revisor aquí no es cosmético: una cuenta de estudiante promovida conserva sus consentimientos viejos, y si el suyo quedó obsoleto o revocado se quedaría rebotada en `/consent-required` sin manera de salir.
 - **Content-Type**: `application/json` por defecto. Excepciones: `text/event-stream` (SSE) para `POST /sessions/{id}/messages` y, desde el 2026-10-17, `POST /sessions/{id}/greeting`. Sus errores previos al stream (404, 403, 409, 429) siguen en JSON.
 - **Errores estándar**: `{"detail": "string"}` con el status code apropiado.
+- **El contrato publicado** (desde el 2026-11-03, cambio `contratos-en-las-fronteras`): el documento OpenAPI de la aplicación está en `frontend/src/api/generado/openapi.json`, y es la referencia exacta de cada respuesta; este catálogo explica el porqué. Se regenera con `python -m scripts.exportar_openapi` (desde `backend/`) y una prueba falla si se olvida. En él, **un campo requerido es un campo que llega siempre**, con su valor o con `null`; las únicas claves que pueden faltar son las de las respuestas que lo dicen (el Resumen, `/llm/health` y los eventos del chat).
+- **Vocabularios cerrados** (`backend/app/schemas/vocabularios.py`): el contrato publica sus valores como `enum`, y son los mismos en peticiones, respuestas y filtros.
+
+  | Campo | Valores |
+  |---|---|
+  | `role` (cuentas) | `student`, `admin`, `clinical_reviewer`; al cambiar el rol desde el panel, solo `student` o `clinical_reviewer` |
+  | `actor_role` (bitácora) | `admin`, `student`, `system`, `clinical_reviewer` |
+  | `status` de un evento de seguridad | `active`, `reviewed`, `resolved`; las transiciones del panel, `reviewed` o `resolved` |
+  | `status` de un reporte | `open`, `triaged`, `resolved`, `dismissed`; las transiciones del panel, sin `open` |
+  | `reason` de un reporte | `hallucination`, `harmful`, `privacy`, `low_empathy`, `other` |
+  | `status` de una versión del consentimiento | `draft`, `active`, `archived` |
+  | `role` de un mensaje | `system`, `user`, `assistant` |
+  | `preferred_chat_mode` | `chat`, `avatar` |
+  | `consent_status` / `status` del estado del consentimiento | `ok`, `no_consent`, `revoked`, `new_version_required` |
+  | `al_apagar_historial`, y `behavior` de apagar el historial | `soft_hide`, `hard_delete` |
+  | `reason` de un enlace de recuperación inválido | `invalid`, `expired` |
+  | `status` de «Estado del sistema» | `ok`, `fail`, `warn`, `na` |
+  | `action` de las acciones masivas | `disable`, `enable`, `delete` |
+
+  Siguen como texto, a propósito: `event_type` de los eventos, `action` de la bitácora, el estado y el rol de las notas, el id del motor (`provider`) y el alcance del consentimiento en las respuestas (`docs/BACKEND_SERVICES.md` §1.bis).
 - **JWT**: emitido por `AuthService.login` y, desde el 2026-10-17, por `PUT /auth/change-password` (el token nuevo del dispositivo que cambia la contraseña). Firmado con HS256 y `JWT_SECRET`. Claims: `sub = user.id` (UUID string), `role`, `ver` (versión de sesión de la cuenta, `users.token_version`; obligatoria en `AuthService.create_jwt`) y `exp` (24 h, o 7 días con «recordarme»).
 - **CORS**: orígenes permitidos vía `settings.cors_origins_list` (env `CORS_ORIGINS`, default `http://localhost:5173`).
 - **Cabeceras de seguridad (SEG-08a, 2026-10-17)**: toda respuesta —la API, el documento de la SPA, `sw.js`, los errores y las redirecciones— lleva `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, `X-Frame-Options: DENY` y una `Content-Security-Policy`; con `CANONICAL_HOST` configurado, también `Strict-Transport-Security`. Las pone `CabecerasDeSeguridadMiddleware` (`docs/BACKEND_SERVICES.md` §6; cómo comprobarlas, `docs/DEPLOY_RUNBOOK.md` §3.9). Queda fuera el 500 de una excepción no controlada.
 - **Tope al cuerpo de las peticiones (D16 de `sesion-y-cabeceras`, 2026-10-17)**: una petición cuyo cuerpo pase de **128 KiB** recibe un **413** `{"detail": "La solicitud es demasiado grande."}`, con `Connection: close`, sin que ninguna ruta lea el cuerpo. Una ruta tiene tope propio: `POST /sessions/{id}/messages` (**1 MiB**, por el `contexto` del chat sin historial); hasta el 2026-10-18 había otra, la importación de los instrumentos del estudio, que retiró `retiro-del-estudio`. Vale con y sin `Content-Length`, en toda ruta, también en las que no leen el cuerpo: si la respuesta ya empezó (un stream, como el saludo con latido), el 200 no se puede cambiar y el cliente ve el stream terminar, bien formado, sin lo que faltaba. Detalle y mediciones: `openspec/changes/archive/2026-11-02-sesion-y-cabeceras/design.md` D16.
 - **Privacidad (D-03)**: ningún endpoint admin retorna `messages.content`. Emails se enmascaran a `{first_char}***@{domain}` (D-04). Las exportaciones CSV anonimizan IDs vía `seudonimo()` — HMAC-SHA256 con clave del despliegue, 16 hex (D-08). Antes `sha256(value)[:16]` sin clave, que resultaba precalculable por quien tuviera la lista de identificadores. Desde el 2026-09-22 (R-1), en **espacios separados** (`seudonimo(v, ambito=...)`), porque el administrador podía construir tablas seudónimo ↔ identidad con lo que ya tiene —la bitácora y los reportes cruzando por `id` con sus listados, la pestaña Uso con el `last_session_at` del listado de usuarios y, hasta el 2026-10-18, la pestaña Estudio con el CSV que él mismo importaba— y, con un espacio único, cualquiera de ellas reidentificaba los eventos de seguridad. Ahora la bitácora y los reportes tienen cada uno el suyo, las pestañas de métricas se cruzan entre sí en `INVESTIGACION`, y los eventos —en la cola de crisis y en Métricas → Seguridad— firman en `EVENTOS`, que ninguna otra exportación comparte. Lo que se pierde, por decisión del PO, es cruzar los eventos de un participante con sus puntuaciones o sus sesiones.
 - **Excepción única al enmascarado (D-29, 2026-09-14)**: el rol `clinical_reviewer` recibe el correo **sin enmascarar** en dos sitios y solo en dos — `UserAdminDetail.email` y el bloque `SafetyEventAdminItem.student`. Para cualquier otro rol ambos llegan en `null` **por diseño**, no por un fallo de carga; `email_masked` se conserva intacto para todos. Cada entrega de identidad se audita como `view_student_identity`.
-- **Auditoría (D-12)**: cada mutación admin / acción sensible escribe una fila en `audit_logs` dentro de la MISMA transacción del cambio. **Patrón mixto** según el endpoint: (a) en endpoints de `admin/users_service.py`, `admin/reports_service.py`, `admin/safety_events_service.py` — el SERVICIO emite `audit_log_action` y el router solo hace `db.commit()` al final. (b) en `admin/config_router.py` (`change_config`, `gemini_test`, `delete_consent_version_draft`) y en `data_control_router.py` (toggles + delete sessions) — el ROUTER emite tanto el audit como el commit. En ambos casos el resultado es atómico: el audit y la mutación se rollback juntas si algo falla. Para añadir una nueva acción auditada, seguir el patrón del archivo más cercano (no asumir uno único).
+- **Auditoría (D-12)**: cada mutación admin / acción sensible escribe una fila en `audit_logs` dentro de la MISMA transacción del cambio. **La regla** (desde el 2026-11-03, cambio `capas-y-transacciones`): un repositorio nunca confirma, y cada escritura se confirma una sola vez, en el servicio que la orquesta, después de su fila de bitácora. Así lo hacen el borrado de la propia cuenta, las preferencias, las cinco rutas del control de datos y las valoraciones, entre otras. Un router solo confirma para soltar la conexión antes de una espera externa (`/llm/health`, los lotes de la exportación de la bitácora) y en los flujos heredados que escriben la bitácora con datos de la petición (inicio de sesión, recuperación, cambio de contraseña, configuración del panel, exportaciones y `/api/v1/safety-events`); `backend/tests/test_capas.py` les pone un techo por archivo y no los deja crecer. En todos los casos el resultado es atómico: el audit y la mutación se deshacen juntas si algo falla. Una acción auditada nueva se confirma en su servicio (`docs/BACKEND_SERVICES.md` §9).
 
 ---
 
@@ -62,7 +82,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 #### GET /api/v1/health
 - **Auth**: pública
 - **Request**: sin parámetros
-- **Response 200**: `{"status": "ok", "version": "1.0.0"}`. La versión es `APP_VERSION` (`app/core/config.py`), la misma de `frontend/package.json`; `tests/test_version_de_la_app.py` falla si se separan (decisión 26 del PO, 2026-10-17). Hasta esa fecha decía «0.1.0», escrito a mano dos veces.
+- **Response 200** (`SaludDelServidor`): `{"status": "ok", "version": "1.1.0"}`. La versión es `APP_VERSION` (`app/core/config.py`), la misma de `frontend/package.json`; `tests/test_version_de_la_app.py` falla si se separan (decisión 26 del PO, 2026-10-17). Hasta esa fecha decía «0.1.0», escrito a mano dos veces.
 - **Implementación**: `app/main.py`
 - **Notas**: usado por healthchecks externos (Railway).
 
@@ -103,7 +123,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
   - Falla credenciales: `action="user_login_failed"`, `actor_role="system"`, `actor_id=None`, `target_id` = la cuenta a la que se intentó entrar si existe (si no, `None`), `details={email_masked}`. Hasta el 2026-09-22, `details={email}` en claro y sin `target_id` (R-1): el destino es lo que permite limpiar la fila si esa cuenta se borra. El correo se normaliza (minúsculas, sin espacios, sin exigir dominio) antes de buscarlo, desde el mismo día.
 - **Implementación**: `auth_router.py:55`
 - **Notas**: nunca persistir password/hash en details (D-03). Brute-force se observa en `/admin/logs` filtrando por action.
-- **Límite (R-4, 2026-09-23)**: 10 fallos por cuenta cada 15 minutos → **429** con `Retry-After` y un mensaje que dice cuánto esperar y remite a «¿Olvidaste tu contraseña?». Se comprueba **antes** de mirar la contraseña, y un inicio correcto pone la cuenta a cero. La clave es el correo normalizado, exista la cuenta o no, así que el 429 no revela qué correos están registrados. Por cuenta y no por IP: el backend ve la del proxy. El intento se anota **antes** de mirar la contraseña, sin un `await` de por medio: si se anotara al volver el fallo, peticiones en paralelo pasarían todas la comprobación. Restablecer la contraseña (`POST /auth/reset-password`) desbloquea la cuenta, y `PUT /auth/change-password` comparte este mismo límite. Ver `app/core/limites.py`.
+- **Límite (R-4, 2026-09-23)**: 10 fallos por cuenta cada 15 minutos → **429** con `Retry-After` y un mensaje que dice cuánto esperar y remite a «¿Olvidaste tu contraseña?». Se comprueba **antes** de mirar la contraseña, y un inicio correcto pone la cuenta a cero. La clave es el correo normalizado, exista la cuenta o no, así que el 429 no revela qué correos están registrados. Por cuenta y no por IP: el backend ve la del proxy. El intento se comprueba y se anota en una sola operación (`admitir`, desde el 2026-11-03), **antes** de mirar la contraseña: si se anotara al volver el fallo, peticiones en paralelo pasarían todas la comprobación. Restablecer la contraseña (`POST /auth/reset-password`) desbloquea la cuenta, y `PUT /auth/change-password` comparte este mismo límite. Ver `app/core/limites.py` (los límites) y `app/middleware/limites_http.py` (el 429 y sus textos).
 
 #### POST /auth/forgot-password
 - **Auth**: pública
@@ -129,7 +149,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
   {"token": "string", "new_password": "string"}
   ```
   `new_password` debe cumplir reglas de fortaleza (igual que `RegisterRequest`).
-- **Response 200**: `{"message": "Contraseña actualizada exitosamente"}`. **Sin token**: quien restablece no tiene sesión, y entra después con la contraseña nueva.
+- **Response 200** (`ResetPasswordResponse`): `{"message": "Contraseña actualizada exitosamente"}`. **Sin token**: quien restablece no tiene sesión, y entra después con la contraseña nueva.
 - **Cierra todas las sesiones** de la cuenta (SEG-07, 2026-10-17): sube la versión de sesión en el mismo `UPDATE` que escribe el hash (`UserRepository.update_password`), así que todo token emitido antes responde 401 en su siguiente petición, en cualquier dispositivo.
 - **Desbloquea la cuenta** (R-4, 2026-09-23): borra sus fallos de inicio de sesión. El 429 del inicio de sesión manda a recuperar la contraseña, y hacerlo tiene que servir.
 - **Cierra los demás enlaces** de la cuenta (2026-10-17, cambio `alcances-del-admin`): los que seguían abiertos quedan usados, también el de 72 horas del alta de revisión clínica.
@@ -216,7 +236,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
   {"confirmation": "ELIMINAR"}
   ```
   Pydantic valida que `confirmation == "ELIMINAR"`.
-- **Response 200**: `{"message": "Cuenta eliminada exitosamente"}`
+- **Response 200** (`DeleteAccountResponse`): `{"message": "Cuenta eliminada exitosamente"}`
 - **Errores**: 400 `"Debes escribir ELIMINAR para confirmar"` (INVALID_CONFIRMATION); 422 validación Pydantic.
 - **Audit log**: `action="user_delete"`, `actor_role="student"` (emitido por `AccountService.delete_account`). El audit se emite ANTES del DELETE; tras el CASCADE, `actor_id` queda NULL por FK SET NULL.
 - **Anonimización de la bitácora (2026-09-17)**: la fila `user_delete` se escribe **sin `details` y sin IP**, y en la misma transacción se limpian las filas anteriores de esa persona — se borra `detail.email`, `detail.from`/`detail.to` (nombres de `profile_updated`) y se pone `ip_address` a NULL, conservando `action`, `target_type` y las marcas de tiempo. Antes el correo quedaba en texto plano indefinidamente mientras la interfaz prometía «se borran tu cuenta y tus datos personales». La limpieza busca por `actor_id` **y** por `detail->>'email'`, porque `user_login_failed` se escribe con `actor_id = NULL` y lleva el correo tecleado. Detalle y base legal: `docs/DATA_RETENTION_POLICY.md` §3.1.
@@ -346,7 +366,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 - **Notas**:
   - Sin reconnect formal. Si el cliente se desconecta a mitad del stream, el mensaje del estudiante ya quedó guardado (con `save_history=true`), pero la respuesta no: el servidor deja de generarla. Con uvicorn, Starlette cancela el stream al cerrarse la conexión; con cualquier otro servidor, el latido siguiente pregunta `request.is_disconnected()` (2026-10-17, `saludo-con-latido`). Ni se guarda ni se anota en `turnos_sin_respuesta`: el estudiante se fue, el modelo no falló.
   - `voice_mode=true` activa system-prompt extra para respuestas TTS-friendly (sin markdown ni emojis), excepto cuando el modelo activo es `mabel-gemma4` (ya entrenado así).
-- **Implementación**: `session_router.py:190` → `ChatService.validate_send()` (validación, con el status aún elegible) → `ChatService.send_message()` (chat_service.py:279).
+- **Implementación**: `session_router.py:190` → `ChatService.validate_send()` (validación, con el status aún elegible) → `ChatService.send_message()` (`chat_service.py`).
   El generador SSE captura además cualquier `ValueError` que se le escape y emite `data: {"error": "..."}` en vez de cerrar la conexión en silencio — la ventana en que una sesión se cierra desde otra pestaña entre la validación y el primer token.
 
 #### GET /sessions/{session_id}/messages
@@ -364,8 +384,8 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
   ```json
   {"rating": 1-5, "created_at": "iso8601", "updated_at": "iso8601"}
   ```
-- **Errores**: 404, 403.
-- **Implementación**: `session_router.py:203`
+- **Errores**: 404 «Sesión no encontrada», 403 «Acceso denegado».
+- **Implementación**: `session_router.get_session_rating`, que delega en `SessionRatingService.get_rating` (desde el 2026-11-03; antes leía la base en la propia ruta).
 
 #### PUT /sessions/{session_id}/rating
 - **Auth**: JWT + consent OK
@@ -373,8 +393,8 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 - **Response 200** (`SessionRatingResponse`)
 - **Errores**: 404, 403.
 - **Audit log**: `action="session_rated"`, `details={rating, previous_rating}` SOLO cuando el valor cambia (no se loguea re-PUT del mismo valor).
-- **Notas**: idempotente vía UNIQUE(session_id, user_id). Funciona en sesiones activas y finalizadas.
-- **Implementación**: `session_router.py:240`
+- **Notas**: idempotente vía UNIQUE(session_id, user_id): se escribe con un `INSERT … ON CONFLICT DO UPDATE`, así que dos `PUT` simultáneos (un doble clic) terminan los dos en 200 con una sola fila (hasta el 2026-11-03 el segundo daba 500). Funciona en sesiones activas y finalizadas, y también en una oculta. La valoración y su fila de bitácora se confirman con un único commit, en el servicio (D-12).
+- **Implementación**: `session_router.upsert_session_rating`, que delega en `SessionRatingService.rate` (desde el 2026-11-03, A-3 de `capas-y-transacciones`; antes el SQL y el commit vivían en la ruta). Pruebas: `tests/test_valoracion_de_sesiones.py`.
 
 ---
 
@@ -451,7 +471,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 
 ### Data Control (mixto — sin prefix de router)
 
-> Implementa los flows del paquete "Control de datos" (auditoría ético 2026-05-23). Detalle: `docs/DATA_RETENTION_POLICY.md`. Todos exigen role=`student`. Todos siguen D-12 (servicio flush, router emite el único commit junto al audit_log).
+> Implementa los flows del paquete "Control de datos" (auditoría ético 2026-05-23). Detalle: `docs/DATA_RETENTION_POLICY.md`. Todos exigen role=`student`. Todos siguen D-12: desde el 2026-11-03 la acción, `save_history` cuando cambia, la fila de bitácora y el **único commit** los hace `HistoryService` (sus métodos de flujo `turn_history_off`, `turn_history_on`, `hide`, `delete_session` y `delete_all_sessions`), y el router solo traduce los errores. Hasta esa fecha el router escribía la bitácora y confirmaba, y mutaba la preferencia a mano. Las respuestas no cambiaron (`backend/tests/test_control_de_datos.py`).
 
 #### POST /users/me/history/toggle-off
 - **Auth**: JWT con role=`student`
@@ -460,27 +480,28 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
   ```json
   {"behavior": "hard_delete | soft_hide", "affected_sessions": int, "deleted_messages": int}
   ```
+  Es `HistoryToggleOffResponse`, con `behavior` del vocabulario `AlApagarElHistorial`.
 - **Comportamiento**:
   - Scope `solo_uso` o sin consent → hard DELETE de sessions + messages (no hay base legal para retener).
   - Scope `uso_mejora_anon` / `uso_investigacion` → soft hide masivo (`hidden_at`); data persiste para investigación.
   - En ambos casos `preferences.save_history := false` en la misma transacción.
 - **Audit log**: `action="history_toggle_off"`, `details={behavior, scope, affected_sessions, deleted_messages}`.
-- **Implementación**: `data_control_router.py:49`
+- **Implementación**: `data_control_router.history_toggle_off` → `HistoryService.turn_history_off`
 
 #### POST /users/me/history/toggle-on
 - **Auth**: JWT con role=`student`
 - **Request body**: vacío
-- **Response 200**: `{"ok": true}`
+- **Response 200** (`HistoryToggleOnResponse`): `{"ok": true}`
 - **Notas**: NO des-oculta retroactivamente las sesiones previamente marcadas (one-way intencional). Sólo afecta sesiones futuras.
 - **Audit log**: `action="history_toggle_on"`, `details={}`.
-- **Implementación**: `data_control_router.py:102`
+- **Implementación**: `data_control_router.history_toggle_on` → `HistoryService.turn_history_on`
 
 #### PATCH /sessions/{session_id}/hide
 - **Auth**: JWT con role=`student`
-- **Response 200**: `{"ok": true, "changed": bool}` (idempotente).
+- **Response 200** (`HideSessionResponse`): `{"ok": true, "changed": bool}` (idempotente).
 - **Errores**: 404 `"Sesión no encontrada"`; 403 `"Acceso denegado"`.
 - **Audit log**: `action="session_hidden"`, `details={reason: "user_per_session"}` SOLO cuando el estado realmente cambia (evita ruido por doble-click).
-- **Implementación**: `data_control_router.py:138`
+- **Implementación**: `data_control_router.hide_session` → `HistoryService.hide` (con la sesión ya oculta responde `changed: false` y no escribe bitácora)
 
 #### DELETE /sessions/{session_id}
 - **Auth**: JWT con role=`student`
@@ -488,7 +509,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 - **Errores**: 404, 403.
 - **Audit log**: `action="session_deleted_hard"`, `details={messages_deleted}`.
 - **Notas**: Hard DELETE de sesión + CASCADE de sus messages (ejercicio individual del derecho de supresión — Ley 1581 art. 8 lit. e).
-- **Implementación**: `data_control_router.py:178`
+- **Implementación**: `data_control_router.hard_delete_session` → `HistoryService.delete_session`
 
 #### DELETE /users/me/messages
 - **Auth**: JWT con role=`student`
@@ -497,12 +518,12 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
   {"confirmation": "CONFIRMAR"}
   ```
   Pydantic valida que `confirmation == "CONFIRMAR"` (exacto: sin minúsculas ni espacios de más; «ELIMINAR», la palabra de borrar la cuenta, no vale).
-- **Response 200**: `{"affected_sessions": int, "deleted_messages": int}`
+- **Response 200** (`DeleteHistoryResponse`): `{"affected_sessions": int, "deleted_messages": int}`
 - **Errores**: **422** si falta el cuerpo, falta el campo o la palabra no coincide: no se borra nada ni se escribe en la bitácora. 403 si la cuenta no es de estudiante.
 - **Notas**: Hard DELETE de TODAS las sesiones + messages. Preserva cuenta, preferencias y consents (el usuario puede seguir usando Mabel con historial vacío). Con las sesiones caen en cascada sus mensajes, valoraciones, reportes de mensajes y sus valoraciones de empatía, y el check-in (que es una columna de la sesión). Los eventos de seguridad se conservan con `session_id = NULL`. Hasta el 2026-10-17 la ruta no pedía confirmación y no tenía consumidor; ahora la usa Ajustes → «Mis datos» → «Borrar todas mis conversaciones» (`docs/INTERFACES_MVP.md`).
 - **Audit log**: `action="user_messages_hard_delete"`, `details={sessions_deleted, messages_deleted}`, en la misma transacción que el borrado y sin ningún texto de las conversaciones. Se escribe también con cero conversaciones.
-- **Tests**: `backend/tests/test_supresion_del_historial.py`.
-- **Implementación**: `data_control_router.py:225`
+- **Tests**: `backend/tests/test_supresion_del_historial.py` y `backend/tests/test_control_de_datos.py`.
+- **Implementación**: `data_control_router.hard_delete_all_messages` → `HistoryService.delete_all_sessions`
 
 ---
 
@@ -510,7 +531,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 
 #### GET /llm/health
 - **Auth**: JWT (cualquier rol). **Los campos `provider` y `provider_label` solo se devuelven a `admin`** — ver nota abajo.
-- **Response 200**: uno de:
+- **Response 200** (`SaludDelModelo`, desde el 2026-11-03; `backend/app/schemas/salud.py`): solo `status` (`warm`, `cold` o `down`) llega siempre; las demás claves aparecen según el camino, y la ruta serializa con `response_model_exclude_unset` para que nunca viaje una clave que el camino no rellenó (con el modelo serializado entero, el estudiante recibiría `"provider": null`). Cada forma sale byte a byte como con la anotación `-> dict` de antes, con la caché fresca y vencida (`tests/test_llm_provider_hidden.py`, por HTTP). Uno de:
   - `{"status": "warm", "elapsed_ms": int}` — `/v1/models` upstream respondió 200.
   - `{"status": "cold", "elapsed_ms": int}` — upstream 503 (Modal calentando worker).
   - `{"status": "down", "elapsed_ms": int, "http_status": int}` — otro código.
@@ -554,7 +575,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
   {"action": "string", "applied": int, "skipped_admin": ["uuid"], "skipped_already_state": ["uuid"], "skipped_must_disable_first": ["uuid"], "not_found": ["uuid"]}
   ```
 - **Audit log**: una fila por usuario afectado (la emite `AdminUsersService.bulk_action`). En `delete`, además, limpia la bitácora de cada estudiante antes del DELETE (`audit_service.anonimizar_bitacora`, desde el 2026-09-22).
-- **Notas**: invariantes (protección de cuentas de personal, must-disable-before-delete) se aplican en el servicio y se reportan en los `skipped_*` lists. **`skipped_admin` conserva el nombre pero cubre `_STAFF_ROLES`** desde D-29 — `admin` y `clinical_reviewer` —; renombrarlo habría roto al cliente.
+- **Notas**: invariantes (protección de cuentas de personal, must-disable-before-delete) se aplican en el servicio y se reportan en los `skipped_*` lists. **`skipped_admin` conserva el nombre pero cubre `ROLES_DEL_PERSONAL`** desde D-29 — `admin` y `clinical_reviewer` —; renombrarlo habría roto al cliente.
 - **Implementación**: `backend/app/routers/admin/users_router.py:108`
 
 #### GET /admin/users/{user_id}
@@ -567,7 +588,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 - **Implementación**: `backend/app/routers/admin/users_router.py:135`
 
 #### DELETE /admin/users/{user_id}
-- **Response 200**: `{"status": "deleted", "user_id": "uuid"}`
+- **Response 200** (`UserStatusChangeResponse`): `{"status": "deleted", "user_id": "uuid"}`
 - **Errores**: 404 (USER_NOT_FOUND); 403 `"No se puede eliminar una cuenta de personal"` (CANNOT_DELETE_ADMIN — el **código conserva el nombre** por compatibilidad, pero desde D-29 cubre `admin` y `clinical_reviewer`; lo que cambió es el texto que ve la persona); 409 `"El usuario debe estar deshabilitado antes de eliminarlo"` (USER_NOT_DISABLED).
 - **Audit log**: `action="delete_user"`. Desde el 2026-09-22 el borrado limpia además la bitácora del estudiante —correo, nombres e IP de sus filas— igual que `DELETE /users/me` (`audit_service.anonimizar_bitacora`); la fila `delete_user` se conserva.
 - **Notas**: gated en `disabled_at IS NOT NULL` — la UI fuerza el flow "Deshabilitar → Eliminar".
@@ -575,14 +596,14 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 
 #### PATCH /admin/users/{user_id}/disable
 - **Request body** (`DisableUserRequest`): `{"reason": "string (min 10 chars)"}`
-- **Response 200**: `{"status": "disabled", "user_id": "uuid"}`
+- **Response 200** (`UserStatusChangeResponse`): `{"status": "disabled", "user_id": "uuid"}`
 - **Errores**: 404; 403 `"No se puede deshabilitar una cuenta de personal"` (CANNOT_DISABLE_ADMIN — mismo criterio que el `delete`: nombre del código intacto, texto ampliado); 409 `"El usuario ya esta deshabilitado"` (ALREADY_DISABLED).
 - **Audit log**: `action="disable_user"`, `details={reason}`.
 - **Implementación**: `backend/app/routers/admin/users_router.py:211`
 
 #### PATCH /admin/users/{user_id}/enable
 - **Request body**: vacío
-- **Response 200**: `{"status": "enabled", "user_id": "uuid"}`
+- **Response 200** (`UserStatusChangeResponse`): `{"status": "enabled", "user_id": "uuid"}`
 - **Errores**: 404; 409 (ALREADY_ENABLED).
 - **Audit log**: `action="enable_user"`.
 - **Implementación**: `backend/app/routers/admin/users_router.py:249`
@@ -652,7 +673,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 
 #### PATCH /admin/users/{user_id}/cohort
 - **Request body** (`SetCohortRequest`): `{"cohort": "string (≤64) | null"}` (null limpia el cohort).
-- **Response 200**: `{"id": "uuid", "cohort": "string | null"}`
+- **Response 200** (`UserCohortResponse`): `{"id": "uuid", "cohort": "string | null"}`
 - **Errores**: 404.
 - **Audit log**: `action="change_config"`, `target_type="user_cohort"`, `details={old, new}`. Solo la asignación en bloque escribe `update_cohort` (`{old, new, bulk: true}`); es un defecto conocido, anotado en `docs/ADMIN_PANEL.md` §10.3.
 - **Implementación**: `backend/app/routers/admin/users_router.py:378`
@@ -720,7 +741,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 > Nuevo el 2026-09-14 (D-29). **Guard**: `require_admin_or_reviewer`.
 
 - **Query**: ninguna. Cuenta los eventos en `status='active'`, sin ningún otro filtro.
-- **Response 200**: `{"count": int}`
+- **Response 200** (`PendingCountResponse`): `{"count": int}`
 - **Por qué existe como endpoint propio**: alimenta el contador del menú lateral, y el revisor clínico **no entra a `/admin/dashboard`** (el panel de métricas es del administrador técnico). Con el endpoint anterior recibía un 403 que el `catch` del store silenciaba, y el contador se quedaba clavado en cero para siempre — justo la única señal de que hay trabajo esperando.
 - **Notas**: declarado **antes** de la ruta con parámetro para que FastAPI resuelva primero el segmento literal y no intente leer `"pending-count"` como UUID (lo que daría 422).
 - **Audit log**: ninguno (solo devuelve un entero agregado, sin identidades).
@@ -753,10 +774,12 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 ### Admin · Metrics (`/admin/...`)
 
 > Todos los endpoints aceptan `cohort` (str) como filtro opcional, **salvo la pestaña Seguridad y su exportación**, que lo rechazan con 400 (R2-1, 2026-09-26: con un grupo de una persona decían qué eventos de riesgo tuvo). Los que tienen rango aceptan `from`/`to` (date ISO).
+>
+> **Contrato** (desde el 2026-11-03, T-2 de `contratos-en-las-fronteras`): cada ruta declara su modelo, de `backend/app/schemas/metricas.py` (`ResumenDelPanel`, `MetricasDeUso`, `MetricasDeBienestar`, `MetricasTecnicas` y `MetricasDeSeguridad`), y la forma exacta de cada respuesta está en el contrato publicado. El servicio sigue devolviendo diccionarios, y para los mismos datos la respuesta es la misma byte a byte que con la anotación `dict[str, Any]` de antes (`tests/test_contrato_de_metricas.py`, y con filas de verdad `tests/postgres/test_contrato_de_metricas_en_postgres.py`). Los modelos prohíben las claves sin declarar (`extra="forbid"`): una clave que el servicio añada sin contrato hace fallar la respuesta en las pruebas, en vez de desaparecer de lo que recibe el panel. Los recuentos son enteros; las medias, los porcentajes (en puntos, 0-100) y las latencias medias de las pestañas, decimales.
 
 #### GET /admin/dashboard
 - **Query**: `cohort` opcional.
-- **Response 200**: `dict[str, Any]` — KPIs globales del dashboard #27.
+- **Response 200**: `ResumenDelPanel` — KPIs globales del dashboard #27. Es la única respuesta de métricas con una clave que puede faltar, `safety_hidden_for_cohort`: la ruta serializa con `response_model_exclude_unset` (nunca con `exclude_none`, que quitaría las cinco cifras nulas).
 - **Con `cohort`** (R2-1, 2026-09-26): las cifras que no son de seguridad se filtran por el grupo; las cinco de seguridad (`safety_events_today`, `safety_events_active`, `safety_events_by_type_30d`, `guardrails_activations_14d`, `last_5_safety_events`) **no se calculan** y llegan en `null`, con `safety_hidden_for_cohort: true`. Sin `cohort`, la respuesta no trae esa clave y las cinco llegan calculadas.
 - **`safety_events_today`** (2026-10-13): cuántos eventos hubo hoy, por día de Bogotá. Sustituye a `safety_events_24h`, que contaba una ventana móvil de 24 horas: cada evento salía de ella justo un día después de ocurrir, así que la cifra, pedida cada minuto, decía la hora de cada evento.
 - **Sin `sus_avg`** desde el 2026-10-18 (cambio `retiro-del-estudio`, decisión 63 del PO): la clave no llega, ni nula. Los cuestionarios del estudio se hacen y se analizan fuera de la aplicación, y el Resumen ya no consulta `survey_responses`.
@@ -767,23 +790,23 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 
 #### GET /admin/metrics/usage
 - **Query**: `from`, `to`, `cohort`.
-- **Response 200**: `dict` — series de uso (sesiones, mensajes, MAU, etc.).
+- **Response 200**: `MetricasDeUso` — `active_users_per_day` (`[{date, count}]`), `sessions_per_user_distribution` (los cuatro tramos fijos `1-2`, `3-5`, `6-10` y `10+`, en ese orden), `avg_messages_per_session` y `avg_session_duration_minutes`.
 - **Implementación**: `admin/metrics_router.py:53`
 
 #### GET /admin/metrics/wellbeing
 - **Query**: `from`, `to`, `cohort`.
-- **Response 200**: `{"session_rating_summary": {"mean": float | null, "count": int, "distribution": [{"rating": 1-5, "count": int}]}}`: la Satisfacción, y nada más. Hasta el 2026-10-17 traía el check-in (ánimo, energía, agobio, compañía, sueño y preocupaciones por día o semana, y el resumen del ánimo). Con un grupo de una persona o un día de un solo check-in eran los valores de alguien con nombre, y el PO decidió sacarlo del panel (decisión 35). Los check-ins de la tesis salen de `backend/scripts/checkins_de_la_tesis.py`, al cierre.
+- **Response 200**: `MetricasDeBienestar`, `{"session_rating_summary": {"mean": float | null, "count": int, "distribution": [{"rating": 1-5, "count": int}]}}`: la Satisfacción, y nada más. Hasta el 2026-10-17 traía el check-in (ánimo, energía, agobio, compañía, sueño y preocupaciones por día o semana, y el resumen del ánimo). Con un grupo de una persona o un día de un solo check-in eran los valores de alguien con nombre, y el PO decidió sacarlo del panel (decisión 35). Los check-ins de la tesis salen de `backend/scripts/checkins_de_la_tesis.py`, al cierre.
 - **Implementación**: `admin/metrics_router.py:65`
 
 #### GET /admin/metrics/technical
 - **Query**: `from`, `to`, `cohort`.
-- **Response 200**: `dict` — `latency_percentiles_per_day` (p50/p95/p99), `pct_turns_under_20s`, `tokens_per_day`.
+- **Response 200**: `MetricasTecnicas` — `latency_percentiles_per_day` (p50/p95/p99, nulos si no hay datos), `pct_turns_under_20s`, `tokens_per_day`.
 - **Sin saludos en la latencia** (2026-10-17, cambio `saludo-con-latido`): los percentiles y los turnos bajo 20 s (numerador y denominador) cuentan solo las respuestas a un mensaje del estudiante. El saludo guardado lleva `meta.greeting = true`, la marca del índice `uq_messages_session_greeting`, y se excluye con `(meta ->> 'greeting') IS DISTINCT FROM 'true'`: con `!=`, las cifras se quedarían sin ninguna respuesta, porque ninguna lleva la clave `greeting` y en todas `meta ->> 'greeting'` es NULL. Hasta ese día el saludo entraba con su arranque en frío dentro (de 139 a 201 s). `tokens_per_day` **sí** lo cuenta: el saludo también gasta modelo. Lo fijan `tests/test_latencia_sin_saludos.py`, que compila toda consulta del panel que lee la latencia, y `tests/postgres/test_latencia_sin_saludos_en_postgres.py`.
 - **Implementación**: `admin/metrics_router.py:77`
 
 #### GET /admin/metrics/safety
 - **Query**: `from`, `to`. **`cohort` → 400** con un mensaje en español que explica por qué (R2-1, 2026-09-26); se rechaza antes de consultar nada. En OpenAPI el parámetro sale como obsoleto (`deprecated`) y con el 400 descrito. Un `cohort` vacío o de solo espacios cuenta como «sin grupo» en todas las rutas de métricas. Se rechaza en vez de ignorarlo porque una URL guardada con el grupo recibiría datos globales creyendo que eran del grupo.
-- **Response 200**: `dict` — agregados de safety_events: `safety_events_per_day`, `guardrails_type_distribution`, `infraction_rate` y `top_keywords`, y nada más, **de todos los eventos** (desde el 2026-10-13, cambio `eventos-sueltos`: con el filtro de la investigación, quien entraba o salía del conjunto dejaba ver cuáles eran sus eventos). La tasa cuenta también todas las respuestas de Mabel del rango. **Ninguna cifra cuenta personas con eventos**, a propósito: con `from`/`to` libres, restar esa cifra entre rangos dice qué eventos son de la misma persona. El CSV de esta pestaña (`tab=safety`) lleva `date`, `event_id_hash`, `event_type`, `status` y `severity`. Las cifras de seguridad de la tesis salen de `backend/scripts/cifras_de_seguridad_de_la_tesis.py`, una vez, al cierre. `TestNadaCuentaPersonas` y `TestSeguridadOperativa` fallan si algo de esto vuelve.
+- **Response 200**: `MetricasDeSeguridad` — agregados de safety_events: `safety_events_per_day`, `guardrails_type_distribution`, `infraction_rate` y `top_keywords`, y nada más, **de todos los eventos** (desde el 2026-10-13, cambio `eventos-sueltos`: con el filtro de la investigación, quien entraba o salía del conjunto dejaba ver cuáles eran sus eventos). La tasa cuenta también todas las respuestas de Mabel del rango. **Ninguna cifra cuenta personas con eventos**, a propósito: con `from`/`to` libres, restar esa cifra entre rangos dice qué eventos son de la misma persona. El CSV de esta pestaña (`tab=safety`) lleva `date`, `event_id_hash`, `event_type`, `status` y `severity`. Las cifras de seguridad de la tesis salen de `backend/scripts/cifras_de_seguridad_de_la_tesis.py`, una vez, al cierre. `TestNadaCuentaPersonas` y `TestSeguridadOperativa` fallan si algo de esto vuelve.
 - **Implementación**: `admin/metrics_router.py:89`
 
 #### GET /admin/metrics/study — RETIRADO (2026-10-18)
@@ -829,6 +852,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
   {"version": "string", "title": "string", "body": "markdown (min 10)"}
   ```
 - **Response 201** (`ConsentVersionItem`) — `status="draft"` al crear.
+- **Errores**: **409** si ya existe una versión con ese número (`consent_versions.version` es UNIQUE): `{"detail": "Ya existe una versión de consentimiento con el número «1.0». Elige otro número."}`; no escribe bitácora. Hasta el 2026-11-03 respondía 500.
 - **Audit log**: `action="change_config"`, `target_type="consent_version"`, `details={operation: "create", version, title, status: "draft"}`.
 - **Implementación**: `admin/config_router.py:155`
 
@@ -1074,6 +1098,8 @@ Uno de los dos endpoints streaming del sistema; el otro es el saludo, que emite 
 
 Cada event es una línea `data: <json>\n\n`. El JSON no está bajo una key envolvente fija — el cliente debe inspeccionar las keys:
 
+**Contrato** (desde el 2026-11-03, A-1 de `contratos-en-las-fronteras`): los cinco eventos son modelos de `backend/app/schemas/chat.py` —`FirmaEvent`, `RiskEvent`, `TokenEvent`, `ErrorEvent` y `DoneEvent`, en su unión `ChatEvent`— y el contrato publicado describe la ruta como `text/event-stream` con el contrato de cada evento (`itemSchema`). El servicio los construye y el router los serializa en un solo sitio (`session_router.serializar_evento`), con los mismos bytes que antes: los separadores de `json.dumps` (`", "` y `": "`), lo que no es ASCII escapado (`\u00e9`), las claves en el orden de abajo y las opcionales solo cuando aplican. Un casete grabado con el código de antes (`backend/tests/datos/sobre_del_chat.json`) lo fija camino por camino. **El único cambio de bytes**: el error que emite el router ante un `ValueError` a mitad del stream («Sesión finalizada»…) sale ahora escapado como los demás eventos; antes salía con las tildes sin escapar. El JSON es el mismo.
+
 0. **Firma del mensaje** (solo sin historial, siempre lo primero, 2026-11-01; el servidor ya pasó el filtro previo y escribió su evento):
    ```
    data: {"firma_usuario": "<string>"}
@@ -1162,7 +1188,7 @@ while (true) {
 
 1. **Backend**: cada endpoint admin usa `Depends(require_admin)` = `require_role("admin")`. La dependency lee el JWT, valida usuario activo (no eliminado, no deshabilitado), y verifica `user.role == "admin"`. Falla con 401 (no auth) o 403 (no admin).
 2. **Frontend**: `RoleGuard` (`frontend/src/guards/RoleGuard.tsx`) redirige a `/` si el usuario autenticado no tiene rol admin. Es defensa en profundidad — el backend es la fuente real.
-3. **No hay rate-limit por rol** en el MVP (CHECK constraints de DB + invariantes de servicio actúan como salvaguardas). Sí hay, desde el 2026-09-23, límites **por cuenta** en el inicio de sesión, la recuperación y las llamadas al modelo (R-4, `app/core/limites.py`).
+3. **No hay rate-limit por rol** en el MVP (CHECK constraints de DB + invariantes de servicio actúan como salvaguardas). Sí hay, desde el 2026-09-23, límites **por cuenta** en el inicio de sesión, la recuperación y las llamadas al modelo (R-4, `app/core/limites.py`, con su 429 en `app/middleware/limites_http.py`).
 4. **Admins NO firman consent**: `require_consent` retorna inmediatamente para `role=admin` (middleware/auth.py:182). Esto permite que un admin opere sin tener un `consent` activo.
 5. **Audit chains**: cada mutación admin produce un `audit_logs` row con `actor_id=admin.id`, `actor_role="admin"`, `ip`, `details`. Esto cubre Ley 1581 art. 25 (registro de operaciones).
 
@@ -1201,11 +1227,11 @@ Hallazgos al hacer este catálogo (2026-05-24):
 2. ~~**`POST /sessions/{id}/messages` (SSE)** — no provee heartbeats~~ → **resuelto**: emite `: keepalive` cada `SSE_KEEPALIVE_SECONDS` (15 s) mientras el modelo no responde, y desde el 2026-10-17 el saludo lleva el mismo latido (`_con_latido`, cambio `saludo-con-latido`). Sigue sin usar el SSE nativo de FastAPI (`fastapi.sse`), a propósito: su generador corre después de enviar las cabeceras, y los errores previos (404, 403, 409, 429) dejarían de poder ser códigos.
 3. **`PATCH /sessions/{session_id}`** — usa union type `UpdateSessionCheckin | UpdateSessionEnd`. FastAPI/Pydantic discrimina por shape, pero un body ambiguo (que tenga ambos `action="end"` y `checkin_payload`) caerá en la primera rama válida. La UI nunca manda esto, pero un cliente externo podría confundirse — considerar discriminated union explícito con tag (`type: "checkin" | "end"`).
 4. ~~`POST /asr/transcribe`~~ — endpoint retirado el 2026-09-06 (voz en navegador).
-5. **Endpoints admin metrics** — los responses son `dict[str, Any]` sin DTO formal. Documentado en el código como "shape Tab X" pero el contrato real vive en el frontend (las interfaces `UsageResponse`, `WellbeingResponse`, `TechnicalResponse` y `SafetyResponse` de `frontend/src/pages/admin/Metrics.tsx`; `StudyResponse` salió con la pestaña «Estudio»). Refactor sugerido: extraer DTOs `MetricsUsageResponse`, `MetricsWellbeingResponse`, etc. en `schemas/admin.py`.
+5. ~~**Endpoints admin metrics** — los responses son `dict[str, Any]` sin DTO formal~~ → **resuelto el 2026-11-03** (T-2, `contratos-en-las-fronteras`): cada ruta declara su modelo de `schemas/metricas.py`. Las interfaces escritas a mano de `Metrics.tsx` y `Dashboard.tsx` siguen ahí hasta que el panel use los tipos generados del contrato (A-5, después de partir esas páginas).
 6. **`/admin/empathy-ratings/*`** — retirado el 2026-09-13. Ya no hay ninguna API para leer o escribir `empathy_ratings`, y desde el 2026-10-18 tampoco la tabla (`retiro-del-estudio`, migración 016).
 7. **`PATCH /admin/config/{key}`** — el `X-Study-Lock-Override` header es informal y solo respetado por este endpoint. No documentado en OpenAPI generado.
 8. **Estado `triaged`** — `triaged_at` aparece en `ReportAdminItem` pero la transición es manual vía PATCH y no se documenta en respuesta de éxito. La UI lo infiere del nuevo `status`.
-9. **Audit log actions** — la lista completa de `action` strings no está enumerada en ningún DTO ni constante; cada router/service emite el string literal. Considerar un enum compartido para evitar typos silenciosos.
+9. **Audit log actions** — `action` se cierra en código para escribir (`ALLOWED_ACTIONS`, `audit_service.py`) y **sigue como texto en las respuestas, a propósito** (2026-11-03, `contratos-en-las-fronteras`): la bitácora conserva filas con acciones antiguas, y un `enum` haría fallar la pantalla al leerlas.
 
 ---
 

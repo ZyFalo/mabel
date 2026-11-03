@@ -23,16 +23,30 @@ from datetime import UTC, datetime
 from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.centinelas import ACCESS_DENIED, SESSION_NOT_FOUND
 from app.models.consent import Consent
 from app.models.session import Session as SessionModel
 from app.repositories.consent_repository import LATEST_CONSENT_ORDER
+from app.repositories.preference_repository import PreferenceRepository
+from app.services.audit_service import audit_log_action
 
 
 class HistoryService:
     """Encapsula soft-hide y hard-delete de sesiones para el usuario.
 
-    Patron D-12: ningun metodo commitea. El router envuelve la accion
-    + audit_log + commit unico en su transaccion.
+    Patron D-12, con dos clases de metodo:
+
+    - Los de **flujo** (`turn_history_off`, `turn_history_on`, `hide`,
+      `delete_session` y `delete_all_sessions`, desde el 2026-11-03) son los que
+      llaman las rutas de `data_control_router.py`: hacen la accion, ponen
+      `save_history` cuando la accion la cambia, escriben la fila de bitacora y
+      confirman UNA vez, despues de ella. Hasta esa fecha el router hacia la
+      bitacora y el commit, y mutaba la preferencia a mano para esquivar el
+      commit que entonces hacia `PreferenceRepository.update` (A-4 de
+      `capas-y-transacciones`).
+    - Los de **accion** (`apply_history_toggle_off`, `hide_session`,
+      `hard_delete_session` y `hard_delete_all_user_messages`) no confirman:
+      solo hacen `flush`, y los usan los de flujo.
     """
 
     def __init__(self, db: AsyncSession) -> None:
@@ -84,12 +98,118 @@ class HistoryService:
         return {"behavior": behavior, "scope": scope}
 
     # --------------------------------------------------------------
+    # Flujos de las rutas de control de datos: accion + bitacora + commit
+    # --------------------------------------------------------------
+
+    async def turn_history_off(self, user_id: uuid.UUID, *, ip: str | None) -> dict:
+        """Apaga el historial: borra u oculta segun el alcance, y pone `save_history` a False.
+
+        Si la persona no tiene preferencias aun, no se crean: no tiene sentido
+        marcar un toggle que nunca toco. La accion, la preferencia y la fila
+        `history_toggle_off` se confirman juntas.
+        """
+        result = await self.apply_history_toggle_off(user_id)
+        pref_repo = PreferenceRepository(self.db)
+        pref = await pref_repo.get_by_user_id(user_id)
+        if pref is not None and pref.save_history:
+            await pref_repo.update(pref, save_history=False)
+        await audit_log_action(
+            self.db,
+            actor_id=user_id,
+            actor_role="student",
+            action="history_toggle_off",
+            target_type="user",
+            target_id=user_id,
+            details={
+                "behavior": result["behavior"],
+                "scope": result["scope"],
+                "affected_sessions": result["affected_sessions"],
+                "deleted_messages": result["deleted_messages"],
+            },
+            ip=ip,
+        )
+        await self.db.commit()
+        return {
+            "behavior": result["behavior"],
+            "affected_sessions": result["affected_sessions"],
+            "deleted_messages": result["deleted_messages"],
+        }
+
+    async def turn_history_on(self, user_id: uuid.UUID, *, ip: str | None) -> dict:
+        """Enciende el historial. No des-oculta lo que ya estaba oculto (es de un solo sentido)."""
+        pref_repo = PreferenceRepository(self.db)
+        pref = await pref_repo.get_by_user_id(user_id)
+        if pref is not None and not pref.save_history:
+            await pref_repo.update(pref, save_history=True)
+        await audit_log_action(
+            self.db,
+            actor_id=user_id,
+            actor_role="student",
+            action="history_toggle_on",
+            target_type="user",
+            target_id=user_id,
+            details={},
+            ip=ip,
+        )
+        await self.db.commit()
+        return {"ok": True}
+
+    async def hide(self, session_id: uuid.UUID, user_id: uuid.UUID, *, ip: str | None) -> dict:
+        """Oculta una conversacion. Solo escribe bitacora si de verdad cambia (un doble clic no cuenta)."""
+        _, changed = await self.hide_session(session_id, user_id)
+        if changed:
+            await audit_log_action(
+                self.db,
+                actor_id=user_id,
+                actor_role="student",
+                action="session_hidden",
+                target_type="session",
+                target_id=session_id,
+                details={"reason": "user_per_session"},
+                ip=ip,
+            )
+        await self.db.commit()
+        return {"ok": True, "changed": changed}
+
+    async def delete_session(self, session_id: uuid.UUID, user_id: uuid.UUID, *, ip: str | None) -> None:
+        """Borra una conversacion con sus mensajes, y deja `session_deleted_hard` con cuantos eran."""
+        deleted_messages = await self.hard_delete_session(session_id, user_id)
+        await audit_log_action(
+            self.db,
+            actor_id=user_id,
+            actor_role="student",
+            action="session_deleted_hard",
+            target_type="session",
+            target_id=session_id,
+            details={"messages_deleted": deleted_messages},
+            ip=ip,
+        )
+        await self.db.commit()
+
+    async def delete_all_sessions(self, user_id: uuid.UUID, *, ip: str | None) -> dict:
+        """Borra todas las conversaciones, y deja `user_messages_hard_delete` con los recuentos."""
+        result = await self.hard_delete_all_user_messages(user_id)
+        await audit_log_action(
+            self.db,
+            actor_id=user_id,
+            actor_role="student",
+            action="user_messages_hard_delete",
+            target_type="user",
+            target_id=user_id,
+            details={
+                "sessions_deleted": result["affected_sessions"],
+                "messages_deleted": result["deleted_messages"],
+            },
+            ip=ip,
+        )
+        await self.db.commit()
+        return result
+
+    # --------------------------------------------------------------
     # Acciones individuales por sesion (menu 3-puntos del sidebar)
     # --------------------------------------------------------------
 
-    async def hide_session(
-        self, session_id: uuid.UUID, user_id: uuid.UUID
-    ) -> tuple[SessionModel, bool]:
+    async def hide_session(self, session_id: uuid.UUID, user_id: uuid.UUID) -> tuple[SessionModel, bool]:
         """Marca una sesion como oculta (soft-hide). El contenido
         permanece intacto. Una sesion ya oculta retorna sin cambios
         (idempotente para no fallar en doble-click).
@@ -108,9 +228,7 @@ class HistoryService:
         await self.db.refresh(session)
         return session, True
 
-    async def hard_delete_session(
-        self, session_id: uuid.UUID, user_id: uuid.UUID
-    ) -> int:
+    async def hard_delete_session(self, session_id: uuid.UUID, user_id: uuid.UUID) -> int:
         """Hard DELETE de una sesion individual. CASCADE elimina sus
         messages. Devuelve el numero de messages eliminados (para
         audit log details).
@@ -119,9 +237,7 @@ class HistoryService:
         # Contamos messages antes del DELETE para incluirlos en audit.
         from app.models.message import Message
 
-        count_result = await self.db.execute(
-            select(Message.id).where(Message.session_id == session.id)
-        )
+        count_result = await self.db.execute(select(Message.id).where(Message.session_id == session.id))
         messages_count = len(count_result.scalars().all())
         await self.db.delete(session)
         await self.db.flush()
@@ -152,9 +268,7 @@ class HistoryService:
             # Hard delete real: cuenta primero para audit, luego DELETE.
             from app.models.message import Message
 
-            sessions_q = select(SessionModel.id).where(
-                SessionModel.user_id == user_id
-            )
+            sessions_q = select(SessionModel.id).where(SessionModel.user_id == user_id)
             session_ids = (await self.db.execute(sessions_q)).scalars().all()
             if not session_ids:
                 return {
@@ -166,14 +280,10 @@ class HistoryService:
             from sqlalchemy import func
 
             msg_count_result = await self.db.execute(
-                select(func.count(Message.id)).where(
-                    Message.session_id.in_(session_ids)
-                )
+                select(func.count(Message.id)).where(Message.session_id.in_(session_ids))
             )
             msg_count = int(msg_count_result.scalar() or 0)
-            await self.db.execute(
-                delete(SessionModel).where(SessionModel.user_id == user_id)
-            )
+            await self.db.execute(delete(SessionModel).where(SessionModel.user_id == user_id))
             await self.db.flush()
             return {
                 "behavior": "hard_delete",
@@ -217,9 +327,7 @@ class HistoryService:
 
         from app.models.message import Message
 
-        sessions_q = select(SessionModel.id).where(
-            SessionModel.user_id == user_id
-        )
+        sessions_q = select(SessionModel.id).where(SessionModel.user_id == user_id)
         session_ids = (await self.db.execute(sessions_q)).scalars().all()
         if not session_ids:
             return {"affected_sessions": 0, "deleted_messages": 0}
@@ -228,9 +336,7 @@ class HistoryService:
             select(func.count(Message.id)).where(Message.session_id.in_(session_ids))
         )
         msg_count = int(msg_count_result.scalar() or 0)
-        await self.db.execute(
-            delete(SessionModel).where(SessionModel.user_id == user_id)
-        )
+        await self.db.execute(delete(SessionModel).where(SessionModel.user_id == user_id))
         await self.db.flush()
         return {
             "affected_sessions": len(session_ids),
@@ -241,9 +347,7 @@ class HistoryService:
     # Internos
     # --------------------------------------------------------------
 
-    async def _get_owned_session(
-        self, session_id: uuid.UUID, user_id: uuid.UUID
-    ) -> SessionModel:
+    async def _get_owned_session(self, session_id: uuid.UUID, user_id: uuid.UUID) -> SessionModel:
         """Carga la sesion (incluyendo ocultas) y valida propiedad.
 
         `include_hidden=True` aqui es CRITICO: para hide/delete una
@@ -254,12 +358,10 @@ class HistoryService:
         """
         # NOTA: usamos query directa para no acoplarnos al
         # SessionRepository que filtra por hidden por defecto.
-        result = await self.db.execute(
-            select(SessionModel).where(SessionModel.id == session_id)
-        )
+        result = await self.db.execute(select(SessionModel).where(SessionModel.id == session_id))
         session = result.scalar_one_or_none()
         if session is None:
-            raise ValueError("SESSION_NOT_FOUND")
+            raise ValueError(SESSION_NOT_FOUND)
         if session.user_id != user_id:
-            raise ValueError("ACCESS_DENIED")
+            raise ValueError(ACCESS_DENIED)
         return session

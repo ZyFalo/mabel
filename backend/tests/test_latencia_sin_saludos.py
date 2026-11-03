@@ -37,7 +37,7 @@ from sqlalchemy.dialects import postgresql
 
 from app.core.config import settings
 from app.models.message import no_es_un_saludo
-from app.services.admin import metrics_service
+from app.repositories.research_eligibility_repository import ResearchEligibilityRepository
 from app.services.admin.metrics_service import AdminMetricsService
 from scripts.medir_latencias_del_estudio import clasificar
 from tests.test_checkin_fuera_del_panel import _Vacio
@@ -86,7 +86,7 @@ async def _lo_que_pregunta_el_panel_por_la_latencia(monkeypatch, cohort: str | N
     async def conjunto(db):
         return [uuid.uuid4()]
 
-    monkeypatch.setattr(metrics_service, "get_research_eligible_user_ids", conjunto)
+    monkeypatch.setattr(ResearchEligibilityRepository, "eligible_user_ids", conjunto)
     db = _SesionQueCompila()
     servicio = AdminMetricsService(db)
     await servicio.dashboard_kpis(cohort=cohort)

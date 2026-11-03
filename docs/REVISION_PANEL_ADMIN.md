@@ -268,7 +268,8 @@ ninguna se arregla importando archivos:
 1. **Siguen siendo 6 participantes elegibles frente a los 10 que exige la
    estadística pareada.** El bloque inferencial se salta con `n_paired < 10` y
    devuelve nulos con `test_skipped_reason`
-   (`services/admin/metrics_service.py:259`). El criterio del tamaño del efecto
+   (`services/admin/metrics_service.py`; el bloque se retiró el 2026-10-18 con la
+   pestaña Estudio, decisión 63). El criterio del tamaño del efecto
    no va a poder calcularse por muchas filas que se carguen.
 
    El tercer bloqueo que se apuntó aquí —que ningún usuario tiene cohorte y

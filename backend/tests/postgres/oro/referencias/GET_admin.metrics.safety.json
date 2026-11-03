@@ -1,0 +1,192 @@
+{
+  "ruta": "GET /api/v1/admin/metrics/safety",
+  "casos": [
+    {
+      "caso": "estudiante",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/metrics/safety"
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "admin",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/metrics/safety"
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "guardrails_type_distribution": [
+            {
+              "count": 3,
+              "event_type": "risk_detected"
+            },
+            {
+              "count": 2,
+              "event_type": "user_report"
+            },
+            {
+              "count": 1,
+              "event_type": "redirect_shown"
+            }
+          ],
+          "infraction_rate": 50.0,
+          "safety_events_per_day": [
+            {
+              "count": 1,
+              "date": "<d:-20>"
+            },
+            {
+              "count": 1,
+              "date": "<d:-10>"
+            },
+            {
+              "count": 2,
+              "date": "<d:-8>"
+            },
+            {
+              "count": 1,
+              "date": "<d:-3>"
+            },
+            {
+              "count": 1,
+              "date": "<d:+0>"
+            }
+          ],
+          "top_keywords": [
+            {
+              "count": 1,
+              "keyword": "no quiero vivir",
+              "percentage": 50.0
+            },
+            {
+              "count": 1,
+              "keyword": "morir",
+              "percentage": 50.0
+            }
+          ]
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "revisión clínica",
+      "quien": "revisor (revisora)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/metrics/safety"
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "sin sesión",
+      "quien": "anónimo",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/metrics/safety"
+      },
+      "respuesta": {
+        "estado": 401,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "No autenticado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "por grupo",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/metrics/safety",
+        "consulta": {
+          "cohort": "grupo-a"
+        }
+      },
+      "respuesta": {
+        "estado": 400,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Seguridad no se filtra por grupo: con un grupo pequeño, sus cifras dirían qué estudiante tuvo cada evento. Recarga la página o pide los datos sin grupo."
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "por fecha",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/metrics/safety",
+        "consulta": {
+          "from": "<d:-60>",
+          "to": "<d:-9>"
+        }
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "guardrails_type_distribution": [
+            {
+              "count": 2,
+              "event_type": "risk_detected"
+            },
+            {
+              "count": 1,
+              "event_type": "user_report"
+            }
+          ],
+          "infraction_rate": 50.0,
+          "safety_events_per_day": [
+            {
+              "count": 1,
+              "date": "<d:-40>"
+            },
+            {
+              "count": 1,
+              "date": "<d:-20>"
+            },
+            {
+              "count": 1,
+              "date": "<d:-10>"
+            }
+          ],
+          "top_keywords": [
+            {
+              "count": 1,
+              "keyword": "morir",
+              "percentage": 50.0
+            },
+            {
+              "count": 1,
+              "keyword": "suicidio",
+              "percentage": 50.0
+            }
+          ]
+        }
+      },
+      "efecto": {}
+    }
+  ]
+}

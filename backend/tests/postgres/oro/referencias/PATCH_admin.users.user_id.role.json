@@ -1,0 +1,308 @@
+{
+  "ruta": "PATCH /api/v1/admin/users/{user_id}/role",
+  "casos": [
+    {
+      "caso": "estudiante",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "PATCH",
+        "ruta": "/api/v1/admin/users/<usuario:elena>/role",
+        "cuerpo": {
+          "reason": "Pasa a revisión clínica",
+          "role": "clinical_reviewer"
+        }
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "admin",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "PATCH",
+        "ruta": "/api/v1/admin/users/<usuario:elena>/role",
+        "cuerpo": {
+          "reason": "Pasa a revisión clínica",
+          "role": "clinical_reviewer"
+        }
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "asr_enabled": true,
+          "cohort": "grupo-b",
+          "consent_accepted_at": "<t:-40d 12:05:00|9999-99-99T99:99:99Z>",
+          "consent_revoked_at": "<t:-15d 12:00:00|9999-99-99T99:99:99Z>",
+          "consent_scope": "uso_mejora_anon",
+          "consent_status": "revoked",
+          "consent_version": "1.0",
+          "created_at": "<t:-45d 12:00:00|9999-99-99T99:99:99Z>",
+          "disabled_at": null,
+          "disabled_reason": null,
+          "display_name": "Elena Páez",
+          "email": null,
+          "email_masked": "e***@academia.umb.edu.co",
+          "id": "<usuario:elena>",
+          "last_session_at": "<t:-20d 12:00:00|9999-99-99T99:99:99Z>",
+          "notifications_email": null,
+          "role": "clinical_reviewer",
+          "save_history": true,
+          "total_messages": 2,
+          "total_reports_filed": 1,
+          "total_safety_events": null,
+          "total_sessions": 1,
+          "tts_enabled": false
+        }
+      },
+      "efecto": {
+        "users": {
+          "cambiadas": [
+            {
+              "fila": "<usuario:elena>",
+              "columnas": {
+                "role": [
+                  "student",
+                  "clinical_reviewer"
+                ]
+              }
+            }
+          ]
+        },
+        "audit_logs": {
+          "añadidas": [
+            {
+              "action": "grant_clinical_reviewer",
+              "actor_id": "<usuario:admin>",
+              "actor_role": "admin",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "detail": {
+                "previous_role": "student",
+                "reason": "Pasa a revisión clínica"
+              },
+              "id": "<nuevo:1>",
+              "ip_address": "127.0.0.1",
+              "target_id": "<usuario:elena>",
+              "target_type": "user"
+            },
+            {
+              "action": "view_user",
+              "actor_id": "<usuario:admin>",
+              "actor_role": "admin",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "detail": null,
+              "id": "<nuevo:2>",
+              "ip_address": "127.0.0.1",
+              "target_id": "<usuario:elena>",
+              "target_type": "user"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "revisión clínica",
+      "quien": "revisor (revisora)",
+      "peticion": {
+        "metodo": "PATCH",
+        "ruta": "/api/v1/admin/users/<usuario:elena>/role",
+        "cuerpo": {
+          "reason": "Pasa a revisión clínica",
+          "role": "clinical_reviewer"
+        }
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "sin sesión",
+      "quien": "anónimo",
+      "peticion": {
+        "metodo": "PATCH",
+        "ruta": "/api/v1/admin/users/<usuario:elena>/role",
+        "cuerpo": {
+          "reason": "Pasa a revisión clínica",
+          "role": "clinical_reviewer"
+        }
+      },
+      "respuesta": {
+        "estado": 401,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "No autenticado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "devolver a estudiante (revisión clínica)",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "PATCH",
+        "ruta": "/api/v1/admin/users/<usuario:revisora>/role",
+        "cuerpo": {
+          "reason": "Vuelve a ser estudiante",
+          "role": "student"
+        }
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "asr_enabled": null,
+          "cohort": null,
+          "consent_accepted_at": null,
+          "consent_revoked_at": null,
+          "consent_scope": null,
+          "consent_status": "no_consent",
+          "consent_version": null,
+          "created_at": "<t:-60d 12:00:00|9999-99-99T99:99:99Z>",
+          "disabled_at": null,
+          "disabled_reason": null,
+          "display_name": "Revisión Bienestar",
+          "email": null,
+          "email_masked": "r***@academia.umb.edu.co",
+          "id": "<usuario:revisora>",
+          "last_session_at": null,
+          "notifications_email": null,
+          "role": "student",
+          "save_history": null,
+          "total_messages": 0,
+          "total_reports_filed": 0,
+          "total_safety_events": null,
+          "total_sessions": 0,
+          "tts_enabled": null
+        }
+      },
+      "efecto": {
+        "users": {
+          "cambiadas": [
+            {
+              "fila": "<usuario:revisora>",
+              "columnas": {
+                "role": [
+                  "clinical_reviewer",
+                  "student"
+                ]
+              }
+            }
+          ]
+        },
+        "audit_logs": {
+          "añadidas": [
+            {
+              "action": "revoke_clinical_reviewer",
+              "actor_id": "<usuario:admin>",
+              "actor_role": "admin",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "detail": {
+                "previous_role": "clinical_reviewer",
+                "reason": "Vuelve a ser estudiante"
+              },
+              "id": "<nuevo:1>",
+              "ip_address": "127.0.0.1",
+              "target_id": "<usuario:revisora>",
+              "target_type": "user"
+            },
+            {
+              "action": "view_user",
+              "actor_id": "<usuario:admin>",
+              "actor_role": "admin",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "detail": null,
+              "id": "<nuevo:2>",
+              "ip_address": "127.0.0.1",
+              "target_id": "<usuario:revisora>",
+              "target_type": "user"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "la cuenta de administración",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "PATCH",
+        "ruta": "/api/v1/admin/users/<usuario:admin>/role",
+        "cuerpo": {
+          "reason": "Intento sobre la administración",
+          "role": "student"
+        }
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "No puedes cambiar tu propio rol"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "el mismo rol (Ana)",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "PATCH",
+        "ruta": "/api/v1/admin/users/<usuario:ana>/role",
+        "cuerpo": {
+          "reason": "Ya es estudiante",
+          "role": "student"
+        }
+      },
+      "respuesta": {
+        "estado": 409,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "El usuario ya tiene ese rol"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "rol no permitido",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "PATCH",
+        "ruta": "/api/v1/admin/users/<usuario:ana>/role",
+        "cuerpo": {
+          "reason": "Intento de crear administración",
+          "role": "admin"
+        }
+      },
+      "respuesta": {
+        "estado": 422,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": [
+            {
+              "ctx": {
+                "expected": "'student' or 'clinical_reviewer'"
+              },
+              "input": "admin",
+              "loc": [
+                "body",
+                "role"
+              ],
+              "msg": "Input should be 'student' or 'clinical_reviewer'",
+              "type": "literal_error"
+            }
+          ]
+        }
+      },
+      "efecto": {}
+    }
+  ]
+}

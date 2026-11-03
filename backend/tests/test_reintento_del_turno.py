@@ -30,7 +30,6 @@ dobles mínimos, y los guardrails reales de `make_guardrails`.
 from __future__ import annotations
 
 import hashlib
-import json
 import uuid
 from collections.abc import AsyncGenerator
 from datetime import UTC, datetime
@@ -38,8 +37,9 @@ from types import SimpleNamespace
 
 from app.core.firma_de_turnos import firmar_turno
 from app.models.session import Session
-from app.schemas.chat import SendMessageRequest
+from app.schemas.chat import DoneEvent, SendMessageRequest
 from app.services.chat_service import ChatService
+from tests.support import evento_del_chat, eventos_del_chat
 
 MENSAJE = "Hoy no me concentro en nada y me siento muy cansada."
 RESPUESTA = "Suena agotador. ¿Desde cuándo te sientes así?"
@@ -178,7 +178,7 @@ async def enviar(
         reintento=reintento,
         ultima_respuesta_conocida=ultima_respuesta_conocida,
     )
-    return [json.loads(evento) async for evento in salida]
+    return await eventos_del_chat(salida)
 
 
 def firmado(session_id, role: str, content: str) -> dict:
@@ -500,7 +500,7 @@ class TestSinHistorialLaFirmaEsLoPrimero:
         h = montar(save_history=False, modelo=Modelo(RESPUESTA), guardrails=guardrails)
 
         salida = h.servicio.send_message(h.sesion.id, h.sesion.user_id, RIESGO)
-        primero = json.loads(await salida.__anext__())
+        primero = evento_del_chat(await salida.__anext__())
 
         assert primero == {"firma_usuario": firmar_turno(h.sesion.id, "user", RIESGO)}
         # Un reintento firmado no pasa por el prefiltro. Si la firma saliera antes de
@@ -520,8 +520,8 @@ class TestSinHistorialLaFirmaEsLoPrimero:
 
         # El primer intento: llegan la firma y el aviso de riesgo, y se corta la conexión.
         salida = h.servicio.send_message(h.sesion.id, h.sesion.user_id, RIESGO)
-        firma = json.loads(await salida.__anext__())["firma_usuario"]
-        assert json.loads(await salida.__anext__()) == {"risk_detected": True, "severity": 5}
+        firma = evento_del_chat(await salida.__anext__())["firma_usuario"]
+        assert evento_del_chat(await salida.__anext__()) == {"risk_detected": True, "severity": 5}
         await salida.aclose()
         assert len(guardrails.events) == 1
 
@@ -601,9 +601,9 @@ class ServicioQueAnota:
         # Con riesgo no se cuenta en el cupo (R-4): la prueba no toca el limitador.
         return True
 
-    async def send_message(self, *args, **kwargs) -> AsyncGenerator[str, None]:
+    async def send_message(self, *args, **kwargs) -> AsyncGenerator[DoneEvent, None]:
         self.argumentos.append(kwargs)
-        yield '{"done": true, "message_id": null, "latency_ms": 0}'
+        yield DoneEvent(done=True, message_id=None, latency_ms=0)
 
 
 async def test_la_ruta_le_pasa_el_reintento_al_servicio():

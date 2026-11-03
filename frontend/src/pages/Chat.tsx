@@ -1,106 +1,44 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useOutletContext, useParams } from 'react-router-dom'
 import { useShallow } from 'zustand/react/shallow'
-import { ArrowDown, Check, Copy, Flag, MoreVertical, Lock, Mic } from 'lucide-react'
 import SessionHeader from '../components/chat/SessionHeader'
 import HeartRating from '../components/chat/HeartRating'
-import EscudoDeLaInstitucion from '../components/ui/EscudoDeLaInstitucion'
-import SosButton from '../components/ui/SosButton'
 import type { StudentOutletContext } from '../types/studentOutlet'
-import apiClient from '../api/client'
+import { avisoDelSaludoFallido, pedirSaludo } from '../api/saludo'
 import {
   MensajeNoEnviado,
   TurnoSinRespuesta,
-  avisoDelSaludoFallido,
   esSaludoSinGuardar,
-  pedirSaludo,
   useChatStore,
 } from '../stores/chatStore'
-import AvisoDeTurno from '../components/chat/AvisoDeTurno'
 import { usePreferencesStore } from '../stores/preferencesStore'
 import { useToastStore } from '../stores/toastStore'
 import { useAuthStore } from '../stores/authStore'
 import { recuperarBorrador } from '../utils/sesionEnElDispositivo'
 import { salirDeUnaConversacionInaccesible } from '../utils/guardianDeConversacion'
-import { SkeletonChat } from '../components/ui/Skeleton'
 import ConfirmModal from '../components/ui/ConfirmModal'
 import ReportModal from '../components/chat/ReportModal'
-import Composer from '../components/chat/Composer'
-import AvisoSinHistorial from '../components/chat/AvisoSinHistorial'
-import Markdown from '../components/ui/Markdown'
-import { palabrasConFormato } from '../utils/palabrasConFormato'
 import useSpeechRecognition from '../hooks/useSpeechRecognition'
 import useTts, { sanitizeForTts } from '../hooks/useTts'
 import useSubtitles from '../hooks/useSubtitles'
 import useMediaQuery from '../hooks/useMediaQuery'
-import MabelStatus from '../components/voice/MabelStatus'
 import { getMabelState } from '../utils/mabelStatus'
 import Scrollable from '../components/ui/Scrollable'
 import useLlmPrewarm from '../hooks/useLlmPrewarm'
 import useEsperaDelModelo from '../hooks/useEsperaDelModelo'
+import { useFinalizarYRenombrar } from '../hooks/useFinalizarYRenombrar'
 import { useConversacionEnPantalla } from '../hooks/useConversacionEnPantalla'
 import { formatApiError } from '../utils/apiError'
 import { llegaConMalestar } from '../utils/malestarDelCheckin'
+import HiloDelChat from '../components/chat/HiloDelChat'
+import PieDelChat from '../components/chat/PieDelChat'
+import PanelDeMabel from '../components/chat/PanelDeMabel'
+import { useSeguimientoDelHilo } from '../hooks/useSeguimientoDelHilo'
+import { useCopiarMensaje } from '../hooks/useCopiarMensaje'
 import usePreocupacionTrasElPanel from '../hooks/usePreocupacionTrasElPanel'
-import LlmStatusChip from '../components/chat/LlmStatusChip'
-import StreamingIndicator from '../components/chat/StreamingIndicator'
-import LayeredMabelAvatar, { type AvatarState } from '../components/voice/LayeredMabelAvatar'
-import ReactiveRings from '../components/voice/ReactiveRings'
+import { type AvatarState } from '../components/voice/LayeredMabelAvatar'
+import { loadReportedIds } from '../utils/mensajesDelHilo'
 import './Chat.css'
-
-function formatTime(dateStr: string) {
-  return new Date(dateStr).toLocaleTimeString('es-CO', {
-    hour: '2-digit',
-    minute: '2-digit',
-  })
-}
-
-const ES_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-
-/**
- * Si el servidor tiene este mensaje: sus identificadores son UUID. Sin
- * historial no guarda nada, y las respuestas viven solo en el hilo de esta
- * pantalla con un identificador del cliente (`done-<marca>`, `saludo-<id>`).
- * Solo lo guardado se puede reportar: un reporte apunta a un mensaje del
- * servidor, y antes el botón aparecía igual y el reporte fallaba (2026-10-18).
- */
-function estaGuardado(id: string): boolean {
-  return ES_UUID.test(id)
-}
-
-async function loadReportedIds(
-  messages: { id: string; role: string }[],
-): Promise<{ reported: Set<string>; failed: Set<string> }> {
-  // Un mensaje recién llegado lleva un id temporal del cliente
-  // (`done-<marca de tiempo>`) cuando el servidor no guarda historial.
-  // Preguntar por él devolvía 422 tras cada respuesta. Solo se consulta lo
-  // que el servidor conoce.
-  const assistantMsgs = messages.filter((m) => m.role === 'assistant' && estaGuardado(m.id))
-  if (assistantMsgs.length === 0) return { reported: new Set(), failed: new Set() }
-
-  const results = await Promise.allSettled(
-    assistantMsgs.map((m) => apiClient.get(`/messages/${m.id}/reports/check`)),
-  )
-
-  const reported = new Set<string>()
-  const failed = new Set<string>()
-  results.forEach((result, i) => {
-    if (result.status === 'rejected') {
-      failed.add(assistantMsgs[i].id)
-    } else if (result.value.data.already_reported) {
-      reported.add(assistantMsgs[i].id)
-    }
-  })
-  return { reported, failed }
-}
-
-// El escudo de la institución junto a cada grupo de mensajes de Mabel. El PO revisó el retrato
-// del personaje en pantalla (P1) y prefirió volver a la marca institucional:
-// el personaje se queda en el panel lateral y en Home, donde tiene tamaño
-// suficiente para leerse como ilustración.
-function AssistantAvatar() {
-  return <EscudoDeLaInstitucion size={32} style={{ marginTop: 2 }} />
-}
 
 export default function Chat() {
   const { id } = useParams<{ id: string }>()
@@ -127,8 +65,6 @@ export default function Chat() {
     loadMessages,
     anadirSaludoEnMemoria,
     sendMessage,
-    endSession,
-    renameSession,
   } = useChatStore(
     useShallow((s) => ({
       messages: s.messages,
@@ -140,14 +76,11 @@ export default function Chat() {
       loadMessages: s.loadMessages,
       anadirSaludoEnMemoria: s.anadirSaludoEnMemoria,
       sendMessage: s.sendMessage,
-      endSession: s.endSession,
-      renameSession: s.renameSession,
     })),
   )
   const addToast = useToastStore((s) => s.addToast)
 
   const [input, setInput] = useState('')
-  const [showEndModal, setShowEndModal] = useState(false)
   const [reportMessageId, setReportMessageId] = useState<string | null>(null)
   const [reportedIds, setReportedIds] = useState<Set<string>>(new Set())
   const [isProcessingAudio, setIsProcessingAudio] = useState(false)
@@ -664,53 +597,12 @@ export default function Chat() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isLoadingMessages, messages.length])
 
-  // Auto-scroll respetuoso: el hilo solo sigue a Mabel si el estudiante ya
-  // está cerca del final. Si subió a releer, no lo secuestramos: aparece la
-  // píldora «Ir al final» (sticky al pie del scroller).
-  const scrollerRef = useRef<HTMLDivElement>(null)
-  const [isNearBottom, setIsNearBottom] = useState(true)
-  // `scrollIntoView({behavior:'smooth'})` también dispara eventos de scroll.
-  // Durante el streaming el contenido crece más rápido que la animación, así
-  // que un evento intermedio podía medir >120 px y desactivar el seguimiento
-  // sin que el estudiante hubiera tocado nada: el resto de la respuesta se
-  // iba de pantalla. Solo un gesto real (rueda, arrastre, teclas) puede
-  // soltar el anclaje; volver al fondo siempre lo reactiva.
-  const userScrolledRef = useRef(false)
-  function markUserScrollIntent() {
-    userScrolledRef.current = true
-  }
-  function handleThreadScroll() {
-    const el = scrollerRef.current
-    if (!el) return
-    const near = el.scrollHeight - el.scrollTop - el.clientHeight < 120
-    if (near) {
-      userScrolledRef.current = false
-      setIsNearBottom(true)
-    } else if (userScrolledRef.current) {
-      setIsNearBottom(false)
-    }
-  }
-  // La primera vez que hay mensajes se ancla al fondo de golpe, sin
-  // animación: una conversación se abre por donde se quedó, no por el
-  // principio. Y `scrollIntoView({behavior:'smooth'})` no sirve aquí —
-  // al montar, el hilo todavía no tiene su altura definitiva, así que no
-  // llega a mover nada y después ya no hay quien lo dispare: el estudiante
-  // se encontraba el último mensaje tapado por el composer. Mismo remedio
-  // que en el modo voz.
-  const initialAnchorRef = useRef(false)
-  useEffect(() => {
-    const scroller = scrollerRef.current
-    if (!scroller || messages.length === 0) return
-
-    if (!initialAnchorRef.current) {
-      scroller.scrollTop = scroller.scrollHeight
-      initialAnchorRef.current = true
-      return
-    }
-    if (!isNearBottom) return
-    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    messagesEndRef.current?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth' })
-  }, [messages, streamingText, isNearBottom])
+  const { scrollerRef, isNearBottom, markUserScrollIntent, handleThreadScroll } =
+    useSeguimientoDelHilo({
+      messages,
+      streamingText,
+      messagesEndRef,
+    })
 
   // PRESERVED: Crisis automatica — riskDetected triggers SOS + stops audio/TTS/subtitles.
   const riskDetected = useChatStore((s) => s.riskDetected)
@@ -826,19 +718,7 @@ export default function Chat() {
     setTurnoFallido(null)
   }, [id])
 
-  async function handleEndSession() {
-    if (!id) return
-    try {
-      await endSession(id)
-      setShowEndModal(false)
-      navigate(`/session/${id}/end`)
-    } catch {
-      addToast({
-        type: 'error',
-        message: 'No pudimos finalizar la conversación. Inténtalo de nuevo.',
-      })
-    }
-  }
+  const { abrirFinalizar, onRenombrar, dialogoDeFinalizar } = useFinalizarYRenombrar({ id })
 
   function handleMicToggle() {
     if (isStreaming || isProcessingAudio) return
@@ -857,29 +737,7 @@ export default function Chat() {
     setReportMessageId(null)
   }
 
-  // Copiar confirma en el propio botón, no con un aviso flotante. El toast
-  // aparecía en la esquina opuesta a donde estaba mirando el estudiante y,
-  // al copiar varias veces, se apilaba tapando la conversación entera.
-  const [copiedId, setCopiedId] = useState<string | null>(null)
-  const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  useEffect(
-    () => () => {
-      if (copiedTimer.current) clearTimeout(copiedTimer.current)
-    },
-    [],
-  )
-
-  async function handleCopy(messageId: string, content: string) {
-    try {
-      await navigator.clipboard.writeText(content)
-      setCopiedId(messageId)
-      if (copiedTimer.current) clearTimeout(copiedTimer.current)
-      copiedTimer.current = setTimeout(() => setCopiedId(null), 1600)
-    } catch {
-      // El fallo sí merece aviso: no deja rastro visible en el botón.
-      addToast({ type: 'error', message: 'No se pudo copiar' })
-    }
-  }
+  const { copiedId, handleCopy } = useCopiarMensaje()
 
   const hasMessages = messages.length > 0 || !!streamingText
   const sessionTitle = currentSession?.topic_hint?.trim() || 'Conversación'
@@ -979,23 +837,10 @@ export default function Chat() {
           startedAt: currentSession?.started_at ?? null,
           sessionId: id ?? null,
         }}
-        onFinalizar={() => setShowEndModal(true)}
+        onFinalizar={abrirFinalizar}
         // Sin `id` no hay conversación que renombrar, y entonces el lápiz
         // no se dibuja: es preferible que no exista a que exista y falle.
-        onRenombrar={
-          id
-            ? async (nombre) => {
-                try {
-                  await renameSession(id, nombre)
-                } catch {
-                  addToast({
-                    type: 'error',
-                    message: 'No pudimos cambiar el nombre. Inténtalo de nuevo.',
-                  })
-                }
-              }
-            : undefined
-        }
+        onRenombrar={onRenombrar}
       />
 
       <div
@@ -1028,337 +873,26 @@ export default function Chat() {
             onTouchMove={markUserScrollIntent}
             onKeyDown={markUserScrollIntent}
           >
-            <div className="chat-thread">
-              {isLoadingMessages ? (
-                <SkeletonChat />
-              ) : !hasMessages && awaitingFirstResponse ? (
-                // Typing indicator durante el "primera respuesta" — cubre
-                // el gap entre submit del check-in (o envio del primer
-                // mensaje del Home) y la primera burbuja de Mabel.
-                // Reusa la estetica de la burbuja vacia + dots animados
-                // del flow streaming normal (ver `isStreaming && !streamingText`
-                // mas abajo) para no introducir un patron visual nuevo.
-                <div
-                  className="fade-in"
-                  style={{
-                    display: 'flex',
-                    alignItems: 'flex-start',
-                    gap: 12,
-                    marginTop: 24,
-                  }}
-                >
-                  <AssistantAvatar />
-                  <StreamingIndicator
-                    elapsedSeconds={espera.segundos}
-                    stage={espera.etapa}
-                    profile={espera.perfil}
-                    hasFirstToken={!!streamingText}
-                    variant="card"
-                  />
-                </div>
-              ) : !hasMessages ? (
-                <div
-                  className="fade-in"
-                  style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    minHeight: '40vh',
-                    textAlign: 'center',
-                  }}
-                >
-                  <EscudoDeLaInstitucion size={48} style={{ marginBottom: 16 }} alt="" />
-                  <p
-                    className="font-display"
-                    style={{
-                      fontSize: 'var(--text-3xl)',
-                      color: 'var(--ink-900)',
-                      marginBottom: 6,
-                      fontWeight: 600,
-                      lineHeight: 1.2,
-                    }}
-                  >
-                    Estoy aquí, escuchándote
-                  </p>
-                  <p style={{ fontSize: 'var(--text-sm)', color: 'var(--ink-500)' }}>
-                    Cuéntame, ¿cómo te sientes hoy?
-                  </p>
-                </div>
-              ) : (
-                /* Una conversación es una secuencia ordenada, así que `<ol>`
-                   y no una pila de divs. Un lector de pantalla anuncia
-                   entonces «lista de N elementos» y permite saltar de un
-                   turno al siguiente, que es como se recorre lo dicho.
-                   `listStyle:none` quita las viñetas sin quitar el
-                   significado; los márgenes se anulan para no alterar el
-                   espaciado que ya tenía el hilo. */
-                <>
-                  <ol style={{ listStyle: 'none', margin: 0, padding: 0 }}>
-                    {messages.map((msg, idx) => {
-                      const isUser = msg.role === 'user'
-                      const isAssistant = msg.role === 'assistant'
-                      const isReported = reportedIds.has(msg.id)
-                      // Agrupación por emisor consecutivo: retrato solo en la primera
-                      // burbuja del grupo; hora y acciones solo en la última.
-                      const groupedWithPrev = idx > 0 && messages[idx - 1].role === msg.role
-                      const groupedWithNext =
-                        idx < messages.length - 1 && messages[idx + 1].role === msg.role
-                      const subtitlesActive =
-                        isAssistant && subtitleMessageId === msg.id && currentWordIndex >= 0
-
-                      if (isUser) {
-                        // USER bubble — red, asymmetric corners "18 18 4 18", no avatar
-                        return (
-                          <li
-                            key={msg.id}
-                            className="chat-group fade-up"
-                            style={{
-                              display: 'flex',
-                              gap: 12,
-                              marginBottom: groupedWithNext ? 6 : 22,
-                              flexDirection: 'row-reverse',
-                              alignItems: 'flex-start',
-                              animationDelay: `${Math.min(idx * 30, 600)}ms`,
-                            }}
-                          >
-                            <div
-                              style={{
-                                maxWidth: 'min(560px, 75%)',
-                                display: 'flex',
-                                flexDirection: 'column',
-                                alignItems: 'flex-end',
-                              }}
-                            >
-                              <div
-                                className={`chat-bubble chat-bubble--user${groupedWithPrev ? ' chat-bubble--grouped' : ''}`}
-                              >
-                                {msg.content}
-                              </div>
-                              {!groupedWithNext && (
-                                <div className="chat-meta" style={{ justifyContent: 'flex-end' }}>
-                                  <time dateTime={msg.created_at}>
-                                    {formatTime(msg.created_at)}
-                                  </time>
-                                </div>
-                              )}
-                            </div>
-                          </li>
-                        )
-                      }
-
-                      // ASSISTANT — white bubble, asymmetric corners "4 18 18 18", avatar LEFT
-                      return (
-                        <li
-                          key={msg.id}
-                          className="chat-group fade-up"
-                          style={{
-                            display: 'flex',
-                            gap: 12,
-                            marginBottom: groupedWithNext ? 6 : 22,
-                            alignItems: 'flex-start',
-                            animationDelay: `${Math.min(idx * 30, 600)}ms`,
-                          }}
-                        >
-                          {groupedWithPrev ? (
-                            <span style={{ width: 32, flexShrink: 0 }} aria-hidden="true" />
-                          ) : (
-                            <AssistantAvatar />
-                          )}
-                          <div
-                            style={{
-                              maxWidth: 'min(560px, 75%)',
-                              display: 'flex',
-                              flexDirection: 'column',
-                              alignItems: 'flex-start',
-                              minWidth: 0,
-                            }}
-                          >
-                            <div
-                              className={`chat-bubble chat-bubble--assistant${groupedWithPrev ? ' chat-bubble--grouped' : ''}`}
-                            >
-                              {subtitlesActive ? (
-                                /* Subtítulos palabra a palabra mientras Mabel habla.
-                                 Se parte por palabras para poder resaltar, pero
-                                 CADA palabra se pinta con su formato en lugar de
-                                 con los símbolos crudos: antes, mientras Mabel
-                                 hablaba, el mismo mensaje enseñaba `**así**` y
-                                 `_así_` donde el resto del tiempo se veía negrita
-                                 y cursiva. `palabrasConFormato` conserva el
-                                 recuento exacto de palabras, del que depende que
-                                 el resaltado caiga donde debe. */
-                                <p style={{ margin: 0, whiteSpace: 'pre-wrap' }}>
-                                  {palabrasConFormato(msg.content).map((palabra, i) => (
-                                    <span
-                                      key={i}
-                                      style={{
-                                        background:
-                                          i === currentWordIndex
-                                            ? 'var(--mabel-100)'
-                                            : 'transparent',
-                                        borderRadius: 4,
-                                        padding: '0 2px',
-                                        fontWeight: palabra.negrita ? 700 : undefined,
-                                        fontStyle: palabra.cursiva ? 'italic' : undefined,
-                                        fontFamily: palabra.codigo ? 'monospace' : undefined,
-                                        transition: 'background var(--dur-fast) var(--ease-out)',
-                                      }}
-                                    >
-                                      {i > 0 ? ' ' : ''}
-                                      {palabra.texto}
-                                    </span>
-                                  ))}
-                                </p>
-                              ) : (
-                                <Markdown text={msg.content} />
-                              )}
-                            </div>
-
-                            {/* Hora + «Ya reportado» + acciones (siempre visibles en táctil) */}
-                            {msg.content && !groupedWithNext && (
-                              <div className="chat-meta">
-                                <span>
-                                  <time dateTime={msg.created_at}>
-                                    {formatTime(msg.created_at)}
-                                  </time>
-                                </span>
-                                {isReported && (
-                                  <span style={{ fontStyle: 'italic' }}>Ya reportado</span>
-                                )}
-                                <div className="chat-actions">
-                                  <button
-                                    type="button"
-                                    className="chat-icon-btn"
-                                    onClick={() => handleCopy(msg.id, msg.content)}
-                                    title={copiedId === msg.id ? 'Copiado' : 'Copiar'}
-                                    aria-label={
-                                      copiedId === msg.id ? 'Mensaje copiado' : 'Copiar mensaje'
-                                    }
-                                  >
-                                    {copiedId === msg.id ? (
-                                      <Check size={13} style={{ color: 'var(--success-600)' }} />
-                                    ) : (
-                                      <Copy size={13} />
-                                    )}
-                                  </button>
-                                  {!isReported && estaGuardado(msg.id) && (
-                                    <button
-                                      type="button"
-                                      className="chat-icon-btn chat-icon-btn--danger"
-                                      onClick={() => setReportMessageId(msg.id)}
-                                      title="Reportar mensaje"
-                                      aria-label="Reportar mensaje"
-                                    >
-                                      <Flag size={13} />
-                                    </button>
-                                  )}
-                                </div>
-                              </div>
-                            )}
-                          </div>
-                        </li>
-                      )
-                    })}
-
-                    {/* La respuesta a medio escribir ES un turno más del hilo,
-                      así que va dentro de la lista. Lleva `aria-hidden`
-                      porque el texto todavía está creciendo: anunciarlo
-                      palabra a palabra interrumpiría a quien escucha en
-                      lugar de informarle. El turno definitivo, ya completo,
-                      sí se anuncia. */}
-                    {isStreaming && streamingText && (
-                      <li
-                        className="chat-group fade-up"
-                        aria-hidden="true"
-                        style={{
-                          display: 'flex',
-                          gap: 12,
-                          marginBottom: 22,
-                          alignItems: 'flex-start',
-                        }}
-                      >
-                        <AssistantAvatar />
-                        <div
-                          className="chat-bubble chat-bubble--assistant"
-                          style={{ maxWidth: 'min(560px, 75%)' }}
-                        >
-                          {/* Markdown progresivo: mismo renderer que el mensaje final, sin salto */}
-                          <Markdown text={streamingText} />
-                          <span
-                            aria-hidden="true"
-                            className="animate-pulse"
-                            style={{
-                              display: 'inline-block',
-                              width: 7,
-                              height: 15,
-                              background: 'var(--mabel-600)',
-                              marginLeft: 4,
-                              marginBottom: -2,
-                              verticalAlign: 'middle',
-                            }}
-                          />
-                        </div>
-                      </li>
-                    )}
-
-                    {/* Mabel está respondiendo pero aún no llegó ningún token:
-                      también ocupa un turno en el hilo. */}
-                    {isStreaming && !streamingText && (
-                      <li
-                        className="fade-in"
-                        style={{
-                          display: 'flex',
-                          gap: 12,
-                          marginBottom: 22,
-                          alignItems: 'flex-start',
-                        }}
-                      >
-                        <AssistantAvatar />
-                        <StreamingIndicator
-                          elapsedSeconds={espera.segundos}
-                          stage={espera.etapa}
-                          profile={espera.perfil}
-                          hasFirstToken={!!streamingText}
-                          variant="inline"
-                        />
-                      </li>
-                    )}
-                  </ol>
-
-                  {/* El turno que se quedó sin respuesta (P01): debajo del
-                      mensaje del estudiante, que es el último del hilo. Fuera
-                      de la lista, porque no es un turno de la conversación. */}
-                  {turnoFallido && !isStreaming && (
-                    <AvisoDeTurno
-                      aviso={turnoFallido.aviso}
-                      onReintentar={() => void reintentarTurno()}
-                      onOtraCosa={escribirOtraCosa}
-                    />
-                  )}
-
-                  {/* Fuera de la lista a propósito: un `<ol>` solo admite
-                      `<li>` como hijos directos, y ninguno de estos dos es
-                      un turno de la conversación. El primero es un punto de
-                      referencia para desplazarse, y adonde va el foco tras
-                      «Reintentar»; el segundo, un botón que flota sobre el hilo. */}
-                  <div ref={messagesEndRef} tabIndex={-1} style={{ outline: 'none' }} />
-                  {!isNearBottom && (
-                    <div className="chat-scroll-anchor">
-                      <button
-                        type="button"
-                        className="chat-scroll-bottom"
-                        onClick={() =>
-                          messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
-                        }
-                      >
-                        <ArrowDown size={14} />
-                        Ir al final
-                      </button>
-                    </div>
-                  )}
-                </>
-              )}
-            </div>
+            <HiloDelChat
+              isLoadingMessages={isLoadingMessages}
+              hasMessages={hasMessages}
+              awaitingFirstResponse={awaitingFirstResponse}
+              espera={espera}
+              streamingText={streamingText}
+              isStreaming={isStreaming}
+              messages={messages}
+              reportedIds={reportedIds}
+              subtitleMessageId={subtitleMessageId}
+              currentWordIndex={currentWordIndex}
+              copiedId={copiedId}
+              handleCopy={handleCopy}
+              setReportMessageId={setReportMessageId}
+              turnoFallido={turnoFallido}
+              reintentarTurno={reintentarTurno}
+              escribirOtraCosa={escribirOtraCosa}
+              messagesEndRef={messagesEndRef}
+              isNearBottom={isNearBottom}
+            />
           </Scrollable>
 
           {/* Composer + disclaimer footer. `paddingBottom` suma
@@ -1370,165 +904,44 @@ export default function Chat() {
           Distinto de un botón, que puede rozar el home indicator
           sin perder nada —aquí es texto legal que el usuario debe
           LEER. */}
-          <div
-            style={{
-              paddingLeft: 24,
-              paddingRight: 24,
-              paddingTop: 0,
-              paddingBottom: 'calc(20px + var(--safe-bottom))',
-              background: 'var(--ink-50)',
-              flexShrink: 0,
-            }}
-          >
-            <div style={{ maxWidth: 760, margin: '0 auto' }}>
-              {/* Sin historial, al lado de donde se escribe: lo que se diga
-                  aquí no se guarda (2.ter del diseño). */}
-              {sinHistorial && !sessionEnded && (
-                <AvisoSinHistorial style={{ marginBottom: 'var(--space-2)' }} />
-              )}
-              {sessionEnded ? (
-                <div className="chat-ended-card" role="status">
-                  <span>
-                    <strong>Esta conversación terminó{endedLabel}.</strong> Puedes releerla o
-                    empezar una nueva.
-                  </span>
-                  <button
-                    type="button"
-                    className="chat-ended-cta"
-                    onClick={() => navigate('/home')}
-                  >
-                    Nueva conversación
-                  </button>
-                </div>
-              ) : (
-                <Composer
-                  value={input}
-                  onChange={setInput}
-                  onSend={handleSend}
-                  // Bloqueamos el input tambien durante `awaitingFirstResponse`
-                  // (greeting post check-in o primera respuesta al
-                  // pendingMessage) para que el estudiante no encole un
-                  // mensaje encima del saludo de Mabel — feedback UX
-                  // 2026-05-23.
-                  disabled={
-                    isStreaming || sessionEnded || awaitingFirstResponse || comprobandoSaludo
-                  }
-                  isRecording={isRecording}
-                  onMicToggle={voiceEnabled ? handleMicToggle : undefined}
-                  isProcessingAudio={isProcessingAudio}
-                  // Mismo interruptor que gobierna la voz en
-                  // `playLastAssistantTtsIfEnabled`. Cuando estas dos
-                  // condiciones difieren aparece un botón que promete algo
-                  // que luego no ocurre: era el caso hasta 2026-09-14, con
-                  // el botón dibujado por `ttsEnabled || voiceEnabled` y la
-                  // voz exigiendo `ttsEnabled`.
-                  ttsEnabled={voiceEnabled}
-                  isMuted={isMuted}
-                  onMuteToggle={cambiarVozDelChat}
-                  avatarVisible={avatarVisible}
-                  onAvatarToggle={
-                    isDesktop ? () => setAvatarVisible((visible) => !visible) : undefined
-                  }
-                  liveTranscript={liveTranscript}
-                  micUnsupported={!speechRecognitionSupported}
-                  maxLength={2000}
-                  showHint
-                  // Corto a propósito: «Mabel está escribiendo el primer
-                  // mensaje…» no cabía en el móvil y se leía «…el primer»
-                  // (DEF-07, 2026-10-17).
-                  placeholder={
-                    comprobandoSaludo
-                      ? 'Un momento…'
-                      : awaitingFirstResponse
-                        ? 'Mabel está escribiendo…'
-                        : 'Cuéntame qué necesitas hoy…'
-                  }
-                />
-              )}
-              <div
-                style={{
-                  textAlign: 'center',
-                  marginTop: 12,
-                  fontSize: 'var(--text-sm)',
-                  color: 'var(--ink-600)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: 6,
-                }}
-              >
-                <Lock size={12} />
-                <span>
-                  Mabel es psicoeducativa. No reemplaza atención profesional. Líneas de ayuda
-                  disponibles vía SOS.
-                </span>
-              </div>
-            </div>
-          </div>
+          <PieDelChat
+            sinHistorial={sinHistorial}
+            sessionEnded={sessionEnded}
+            endedLabel={endedLabel}
+            onNuevaConversacion={() => navigate('/home')}
+            input={input}
+            setInput={setInput}
+            handleSend={handleSend}
+            isStreaming={isStreaming}
+            awaitingFirstResponse={awaitingFirstResponse}
+            comprobandoSaludo={comprobandoSaludo}
+            isRecording={isRecording}
+            voiceEnabled={voiceEnabled}
+            handleMicToggle={handleMicToggle}
+            isProcessingAudio={isProcessingAudio}
+            isMuted={isMuted}
+            cambiarVozDelChat={cambiarVozDelChat}
+            avatarVisible={avatarVisible}
+            isDesktop={isDesktop}
+            setAvatarVisible={setAvatarVisible}
+            liveTranscript={liveTranscript}
+            speechRecognitionSupported={speechRecognitionSupported}
+          />
         </div>
 
         {/* Panel de Mabel: solo en escritorio y DESMONTADO en móvil (antes se
             ocultaba con CSS pero seguía precargando 10 SVG y corriendo timers). */}
         {isDesktop && avatarVisible && (
-          <aside className="chat-avatar-aside" aria-label="Mabel">
-            <div
-              style={{
-                position: 'relative',
-                width: 210,
-                maxWidth: '100%',
-              }}
-            >
-              <ReactiveRings state={avatarState} />
-              {/* Envuelve SOLO a la figura: si el filtro cubriera también a
-                  ReactiveRings, los anillos arrastrarían su propia sombra. */}
-              <div className="mabel-depth mabel-depth--sm">
-                <LayeredMabelAvatar
-                  state={avatarState}
-                  wordTick={wordTick}
-                  followPointer
-                  thinkingStage={thinkingStage}
-                />
-              </div>
-            </div>
-
-            <div
-              style={{
-                marginTop: 16,
-                textAlign: 'center',
-              }}
-            >
-              <strong
-                className="font-display"
-                style={{
-                  display: 'block',
-                  fontSize: 'var(--text-xl)',
-                  fontWeight: 600,
-                  color: 'var(--ink-900)',
-                }}
-              >
-                Mabel
-              </strong>
-
-              <div style={{ marginTop: 8 }}>
-                <MabelStatus state={mabelState} />
-              </div>
-            </div>
-          </aside>
+          <PanelDeMabel
+            avatarState={avatarState}
+            wordTick={wordTick}
+            thinkingStage={thinkingStage}
+            mabelState={mabelState}
+          />
         )}
       </div>
       {/* PRESERVED: End session modal */}
-      <ConfirmModal
-        open={showEndModal}
-        title="¿Finalizar la conversación?"
-        message={
-          preferences?.save_history
-            ? 'Podrás ver esta conversación en tu historial.'
-            : 'Tienes el historial apagado, así que esta conversación no se guardará.'
-        }
-        confirmLabel="Finalizar"
-        onConfirm={handleEndSession}
-        onCancel={() => setShowEndModal(false)}
-      />
+      <ConfirmModal {...dialogoDeFinalizar} />
 
       {/* PRESERVED: Report modal */}
       {reportMessageId && (

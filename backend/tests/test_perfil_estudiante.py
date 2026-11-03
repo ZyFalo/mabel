@@ -61,9 +61,7 @@ class TestValidacionDelNombre:
         # servidor rechaza, o al contrario: un error que la pantalla juraba
         # imposible.
         for nombre in ["Ana", "A" * 100, "José"]:
-            registro = RegisterRequest(
-                email="x@academia.umb.edu.co", password="Abcdef1!", display_name=nombre
-            )
+            registro = RegisterRequest(email="x@academia.umb.edu.co", password="Abcdef1!", display_name=nombre)
             assert registro.display_name == UpdateProfileRequest(display_name=nombre).display_name
         for malo in ["A", "", "A" * 101]:
             with pytest.raises(ValidationError):

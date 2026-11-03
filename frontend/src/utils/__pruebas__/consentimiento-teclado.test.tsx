@@ -26,8 +26,13 @@ describe('Región desplazable alcanzable con teclado', () => {
       </Scrollable>,
     )
     const vista = container.querySelector('.scrollable__viewport')
-    expect(vista?.getAttribute('tabindex'), 'sin tabindex no se puede desplazar con teclado').toBe('0')
-    expect(vista?.getAttribute('aria-label'), 'una parada de tabulación sin nombre no dice a qué llegaste').toBeTruthy()
+    expect(vista?.getAttribute('tabindex'), 'sin tabindex no se puede desplazar con teclado').toBe(
+      '0',
+    )
+    expect(
+      vista?.getAttribute('aria-label'),
+      'una parada de tabulación sin nombre no dice a qué llegaste',
+    ).toBeTruthy()
   })
 
   it('NO añade parada de tabulación cuando no se pide', () => {

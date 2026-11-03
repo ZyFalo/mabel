@@ -205,3 +205,29 @@ def test_desarrollo_y_produccion_fijan_las_mismas_versiones() -> None:
     desarrollo = {(str(e.requisito), e.hashes) for e in _entradas(BLOQUEO_DEV)}
     distintos = sorted(str(e.requisito) for e in _entradas(BLOQUEO) if (str(e.requisito), e.hashes) not in desarrollo)
     assert not distintos, f"requirements-dev.lock no fija igual que requirements.lock: {distintos}"
+
+
+# Lo que solo hace falta para desarrollar y en el CI. `ruff` viajó en la imagen hasta el 2026-11-03 (`requirements.txt`
+# lo pedía): un linter y un formateador no pintan nada en el contenedor que sirve a los estudiantes, ni ocupando
+# espacio ni ampliando lo que se ejecuta ahí.
+SOLO_DE_DESARROLLO = {"ruff", "pytest", "pytest-asyncio"}
+
+
+def test_la_imagen_no_lleva_herramientas_de_desarrollo() -> None:
+    pedidas = {canonicalize_name(r.name) for r in _pedidos(BACKEND / "requirements.txt")}
+    en_la_imagen = {canonicalize_name(e.requisito.name) for e in _entradas(BLOQUEO)}
+
+    sobran = sorted((pedidas | en_la_imagen) & SOLO_DE_DESARROLLO)
+    assert not sobran, (
+        f"requirements.txt o requirements.lock llevan herramientas de desarrollo {sobran}: pertenecen a "
+        "requirements-dev.txt, y la imagen instala requirements.lock (docs/LOCAL_DEV_SETUP.md §4.1.bis)"
+    )
+
+
+def test_las_herramientas_de_desarrollo_siguen_en_el_bloqueo_de_desarrollo() -> None:
+    en_desarrollo = {canonicalize_name(e.requisito.name) for e in _entradas(BLOQUEO_DEV)}
+
+    assert SOLO_DE_DESARROLLO <= en_desarrollo, (
+        f"requirements-dev.lock ya no fija {sorted(SOLO_DE_DESARROLLO - en_desarrollo)}: el CI y el entorno local "
+        "las necesitan (`ruff check` y `ruff format --check` en el CI)"
+    )

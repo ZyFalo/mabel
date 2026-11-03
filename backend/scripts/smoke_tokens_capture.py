@@ -5,6 +5,7 @@ populated. Intended for manual run after the token-capture fix.
 Run from `backend/`:
     python -m scripts.smoke_tokens_capture
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -28,6 +29,7 @@ from app.models.message import Message  # noqa: E402
 from app.repositories.message_repository import MessageRepository  # noqa: E402
 from app.repositories.preference_repository import PreferenceRepository  # noqa: E402
 from app.repositories.session_repository import SessionRepository  # noqa: E402
+from app.routers.session_router import serializar_evento  # noqa: E402
 from app.services.chat_service import ChatService  # noqa: E402
 from app.services.llm import get_llm_provider  # noqa: E402
 
@@ -37,9 +39,7 @@ USER_EMAIL = os.environ.get("SMOKE_USER_EMAIL", "estudiante@academia.umb.edu.co"
 async def main() -> int:
     async with async_session() as db:
         # Resolve test user.
-        row = (
-            await db.execute(text("SELECT id FROM users WHERE email = :e"), {"e": USER_EMAIL})
-        ).first()
+        row = (await db.execute(text("SELECT id FROM users WHERE email = :e"), {"e": USER_EMAIL})).first()
         if not row:
             print(f"ERROR: user {USER_EMAIL!r} not found")
             return 2
@@ -63,7 +63,9 @@ async def main() -> int:
 
         # Drive the streaming generator to completion.
         assistant_id: str | None = None
-        async for chunk in chat.send_message(session.id, user_id, "Hola, ¿cómo estás?"):
+        async for evento in chat.send_message(session.id, user_id, "Hola, ¿cómo estás?"):
+            # El servicio emite modelos; el texto de cable lo da el router (A-1).
+            chunk = serializar_evento(evento)
             if '"done": true' in chunk:
                 # crude extract for visibility — real parsing not needed here
                 print(f"final chunk: {chunk}")
@@ -89,11 +91,7 @@ async def main() -> int:
         print(f"latency_ms          = {msg.latency_ms!r}")
         print(f"content[:80]        = {msg.content[:80]!r}")
 
-        ok = (
-            msg.tokens_prompt is not None
-            and msg.tokens_completion is not None
-            and msg.llm_latency_ms is not None
-        )
+        ok = msg.tokens_prompt is not None and msg.tokens_completion is not None and msg.llm_latency_ms is not None
         print("---")
         print("RESULT:", "PASS" if ok else "FAIL")
         return 0 if ok else 1

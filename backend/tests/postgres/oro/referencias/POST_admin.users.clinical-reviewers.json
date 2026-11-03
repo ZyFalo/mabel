@@ -1,0 +1,160 @@
+{
+  "ruta": "POST /api/v1/admin/users/clinical-reviewers",
+  "casos": [
+    {
+      "caso": "estudiante",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/admin/users/clinical-reviewers",
+        "cuerpo": {
+          "display_name": "Nueva Revisión",
+          "email": "nueva.revision@bienestar.example",
+          "reason": "Alta para la red de contratos"
+        }
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "admin",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/admin/users/clinical-reviewers",
+        "cuerpo": {
+          "display_name": "Nueva Revisión",
+          "email": "nueva.revision@bienestar.example",
+          "reason": "Alta para la red de contratos"
+        }
+      },
+      "respuesta": {
+        "estado": 201,
+        "tipo": "application/json",
+        "cuerpo": {
+          "id": "<nuevo:1>",
+          "invitation_sent": false
+        }
+      },
+      "efecto": {
+        "users": {
+          "añadidas": [
+            {
+              "cohort": null,
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "deleted_at": null,
+              "disabled_at": null,
+              "disabled_reason": null,
+              "display_name": "Nueva Revisión",
+              "email": "nueva.revision@bienestar.example",
+              "hashed_password": "<hash de una clave desconocida>",
+              "id": "<nuevo:1>",
+              "role": "clinical_reviewer",
+              "token_version": 0
+            }
+          ]
+        },
+        "audit_logs": {
+          "añadidas": [
+            {
+              "action": "grant_clinical_reviewer",
+              "actor_id": "<usuario:admin>",
+              "actor_role": "admin",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "detail": {
+                "new_account": true,
+                "previous_role": null,
+                "reason": "Alta para la red de contratos"
+              },
+              "id": "<nuevo:2>",
+              "ip_address": "127.0.0.1",
+              "target_id": "<nuevo:1>",
+              "target_type": "user"
+            }
+          ]
+        },
+        "password_reset_tokens": {
+          "añadidas": [
+            {
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "expires_at": "<t:ahora+3d|9999-99-99T99:99:99+99:99>",
+              "id": "<nuevo:3>",
+              "token_hash": "<hash de un enlace nuevo>",
+              "used_at": null,
+              "user_id": "<nuevo:1>"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "revisión clínica",
+      "quien": "revisor (revisora)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/admin/users/clinical-reviewers",
+        "cuerpo": {
+          "display_name": "Nueva Revisión",
+          "email": "nueva.revision@bienestar.example",
+          "reason": "Alta para la red de contratos"
+        }
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "sin sesión",
+      "quien": "anónimo",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/admin/users/clinical-reviewers",
+        "cuerpo": {
+          "display_name": "Nueva Revisión",
+          "email": "nueva.revision@bienestar.example",
+          "reason": "Alta para la red de contratos"
+        }
+      },
+      "respuesta": {
+        "estado": 401,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "No autenticado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "correo ya registrado",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/admin/users/clinical-reviewers",
+        "cuerpo": {
+          "display_name": "Ana",
+          "email": "ana.ruiz@academia.umb.edu.co",
+          "reason": "Alta con un correo usado"
+        }
+      },
+      "respuesta": {
+        "estado": 409,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Ya hay una cuenta con ese correo. Si es la persona de Bienestar, dale el rol desde su ficha."
+        }
+      },
+      "efecto": {}
+    }
+  ]
+}

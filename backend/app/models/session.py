@@ -5,10 +5,10 @@ from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Index, St
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.models.base import Base
+from app.models.base import Base, UUIDMixin
 
 
-class Session(Base):
+class Session(UUIDMixin, Base):
     __tablename__ = "sessions"
     __table_args__ = (
         # Mirror DDL so autogenerate doesn't propose to drop these.
@@ -30,15 +30,11 @@ class Session(Base):
         # Mig 012: solo valores controlados para hidden_reason. NULL
         # admitido (sesion no oculta).
         CheckConstraint(
-            "hidden_reason IS NULL OR hidden_reason IN "
-            "('user_toggle_off', 'user_per_session', 'admin_action')",
+            "hidden_reason IS NULL OR hidden_reason IN ('user_toggle_off', 'user_per_session', 'admin_action')",
             name="ck_sessions_hidden_reason",
         ),
     )
 
-    id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
-    )
     user_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
     )

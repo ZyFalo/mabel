@@ -9,7 +9,7 @@ el del tope de gasto del proveedor. Y es el mismo caso: Mabel no contesta, y la
 modelo.
 
 Los caminos que cierran un turno sin respuesta (contados el 2026-10-17), todos por
-`chat_service._cierre_sin_respuesta`:
+`avisos_del_turno._cierre_sin_respuesta`:
 
 - el fallo del proveedor sin texto, con ocho avisos según el fallo: el arranque
   en frío, el límite del proveedor, el tope de gasto, la configuración, el tiempo
@@ -33,7 +33,7 @@ from pathlib import Path
 import pytest
 
 from app.core.limites import RECORDATORIO_DEL_SOS
-from app.services.chat_service import (
+from app.services.chat.avisos_del_turno import (
     AVISO_DE_LARGO,
     ERROR_DE_ARRANQUE_EN_FRIO,
     ERROR_DE_DEGENERACION_SIN_TEXTO,
@@ -134,7 +134,7 @@ async def test_una_respuesta_que_llego_no_lleva_el_recordatorio():
 
 
 def test_el_limite_de_mensajes_usa_el_mismo_texto():
-    ruta = Path(__file__).resolve().parents[1] / "app" / "core" / "limites.py"
+    ruta = Path(__file__).resolve().parents[1] / "app" / "middleware" / "limites_http.py"
     codigo = ruta.read_text(encoding="utf-8")
 
     assert codigo.count("{RECORDATORIO_DEL_SOS}") == 2, "los avisos del límite dejaron de usar el texto común"

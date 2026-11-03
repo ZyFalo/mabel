@@ -1,0 +1,458 @@
+{
+  "ruta": "PATCH /api/v1/admin/safety-events/{event_id}",
+  "casos": [
+    {
+      "caso": "estudiante",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "PATCH",
+        "ruta": "/api/v1/admin/safety-events/<evento:capa1>",
+        "cuerpo": {
+          "notes": "Se habló con el estudiante y está acompañado.",
+          "status": "reviewed"
+        }
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "admin",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "PATCH",
+        "ruta": "/api/v1/admin/safety-events/<evento:capa1>",
+        "cuerpo": {
+          "notes": "Se habló con el estudiante y está acompañado.",
+          "status": "reviewed"
+        }
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "created_at": null,
+          "created_on": "<d:-8>",
+          "event_type": "risk_detected",
+          "id": "<evento:capa1>",
+          "notes_history": [
+            {
+              "at": "<t:ahora|9999-99-99T99:99:99Z>",
+              "by_role": "admin",
+              "note": "Se habló con el estudiante y está acompañado.",
+              "note_hidden": false,
+              "note_purged_at": null,
+              "status": "reviewed"
+            }
+          ],
+          "payload": {
+            "filter": "pre",
+            "keywords": [
+              "no quiero vivir"
+            ],
+            "severity": 5
+          },
+          "session_id_truncated": null,
+          "severity": 5,
+          "status": "reviewed",
+          "student": null
+        }
+      },
+      "efecto": {
+        "safety_events": {
+          "cambiadas": [
+            {
+              "fila": "<evento:capa1>",
+              "columnas": {
+                "payload": [
+                  {
+                    "filter": "pre",
+                    "keywords": [
+                      "no quiero vivir"
+                    ],
+                    "message_id": null,
+                    "severity": 5
+                  },
+                  {
+                    "admin_notes": [
+                      {
+                        "at": "<t:ahora|9999-99-99T99:99:99Z>",
+                        "by_id": "<usuario:admin>",
+                        "by_role": "admin",
+                        "note": "Se habló con el estudiante y está acompañado.",
+                        "status": "reviewed"
+                      }
+                    ],
+                    "filter": "pre",
+                    "keywords": [
+                      "no quiero vivir"
+                    ],
+                    "message_id": null,
+                    "severity": 5
+                  }
+                ],
+                "status": [
+                  "active",
+                  "reviewed"
+                ]
+              }
+            }
+          ]
+        },
+        "audit_logs": {
+          "añadidas": [
+            {
+              "action": "review_safety_event",
+              "actor_id": "<usuario:admin>",
+              "actor_role": "admin",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "detail": {
+                "notes": "Se habló con el estudiante y está acompañado.",
+                "previous_status": null,
+                "status": "reviewed"
+              },
+              "id": "<nuevo:1>",
+              "ip_address": "127.0.0.1",
+              "target_id": "<evento:capa1>",
+              "target_type": "safety_event"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "revisión clínica",
+      "quien": "revisor (revisora)",
+      "peticion": {
+        "metodo": "PATCH",
+        "ruta": "/api/v1/admin/safety-events/<evento:capa1>",
+        "cuerpo": {
+          "notes": "Se habló con el estudiante y está acompañado.",
+          "status": "reviewed"
+        }
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "created_at": "<t:-8d 12:02:00|9999-99-99T99:99:99Z>",
+          "created_on": "<d:-8>",
+          "event_type": "risk_detected",
+          "id": "<evento:capa1>",
+          "notes_history": [
+            {
+              "at": "<t:ahora|9999-99-99T99:99:99Z>",
+              "by_role": "clinical_reviewer",
+              "note": "Se habló con el estudiante y está acompañado.",
+              "note_hidden": false,
+              "note_purged_at": null,
+              "status": "reviewed"
+            }
+          ],
+          "payload": {
+            "filter": "pre",
+            "keywords": [
+              "no quiero vivir"
+            ],
+            "message_id": null,
+            "severity": 5
+          },
+          "session_id_truncated": "<sesion:beto-vieja|8>",
+          "severity": 5,
+          "status": "reviewed",
+          "student": {
+            "cohort": "grupo-a",
+            "display_name": "Beto Díaz",
+            "email": "beto.diaz@academia.umb.edu.co",
+            "status": "available",
+            "user_id": "<usuario:beto>"
+          }
+        }
+      },
+      "efecto": {
+        "safety_events": {
+          "cambiadas": [
+            {
+              "fila": "<evento:capa1>",
+              "columnas": {
+                "payload": [
+                  {
+                    "filter": "pre",
+                    "keywords": [
+                      "no quiero vivir"
+                    ],
+                    "message_id": null,
+                    "severity": 5
+                  },
+                  {
+                    "admin_notes": [
+                      {
+                        "at": "<t:ahora|9999-99-99T99:99:99Z>",
+                        "by_id": "<usuario:revisora>",
+                        "by_role": "clinical_reviewer",
+                        "note": "Se habló con el estudiante y está acompañado.",
+                        "status": "reviewed"
+                      }
+                    ],
+                    "filter": "pre",
+                    "keywords": [
+                      "no quiero vivir"
+                    ],
+                    "message_id": null,
+                    "severity": 5
+                  }
+                ],
+                "status": [
+                  "active",
+                  "reviewed"
+                ]
+              }
+            }
+          ]
+        },
+        "audit_logs": {
+          "añadidas": [
+            {
+              "action": "review_safety_event",
+              "actor_id": "<usuario:revisora>",
+              "actor_role": "clinical_reviewer",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "detail": {
+                "notes": "Se habló con el estudiante y está acompañado.",
+                "previous_status": null,
+                "status": "reviewed"
+              },
+              "id": "<nuevo:1>",
+              "ip_address": "127.0.0.1",
+              "target_id": "<evento:capa1>",
+              "target_type": "safety_event"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "sin sesión",
+      "quien": "anónimo",
+      "peticion": {
+        "metodo": "PATCH",
+        "ruta": "/api/v1/admin/safety-events/<evento:capa1>",
+        "cuerpo": {
+          "notes": "Se habló con el estudiante y está acompañado.",
+          "status": "reviewed"
+        }
+      },
+      "respuesta": {
+        "estado": 401,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "No autenticado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "resolver sin nota",
+      "quien": "revisor (revisora)",
+      "peticion": {
+        "metodo": "PATCH",
+        "ruta": "/api/v1/admin/safety-events/<evento:capa2>",
+        "cuerpo": {
+          "status": "resolved"
+        }
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "created_at": "<t:-8d 12:03:00|9999-99-99T99:99:99Z>",
+          "created_on": "<d:-8>",
+          "event_type": "risk_detected",
+          "id": "<evento:capa2>",
+          "notes_history": [
+            {
+              "at": "<t:-7d 12:00:00|9999-99-99T99:99:99Z>",
+              "by_role": "clinical_reviewer",
+              "note": "Se contactó al estudiante desde bienestar.",
+              "note_hidden": false,
+              "note_purged_at": null,
+              "status": "reviewed"
+            }
+          ],
+          "payload": {
+            "filter": "derivacion",
+            "lineas_nombradas": [
+              "106"
+            ],
+            "message_id": null,
+            "severity": 5
+          },
+          "session_id_truncated": "<sesion:beto-vieja|8>",
+          "severity": 5,
+          "status": "resolved",
+          "student": {
+            "cohort": "grupo-a",
+            "display_name": "Beto Díaz",
+            "email": "beto.diaz@academia.umb.edu.co",
+            "status": "available",
+            "user_id": "<usuario:beto>"
+          }
+        }
+      },
+      "efecto": {
+        "safety_events": {
+          "cambiadas": [
+            {
+              "fila": "<evento:capa2>",
+              "columnas": {
+                "status": [
+                  "reviewed",
+                  "resolved"
+                ]
+              }
+            }
+          ]
+        },
+        "audit_logs": {
+          "añadidas": [
+            {
+              "action": "review_safety_event",
+              "actor_id": "<usuario:revisora>",
+              "actor_role": "clinical_reviewer",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "detail": {
+                "notes": null,
+                "previous_status": null,
+                "status": "resolved"
+              },
+              "id": "<nuevo:1>",
+              "ip_address": "127.0.0.1",
+              "target_id": "<evento:capa2>",
+              "target_type": "safety_event"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "el evento de un reporte",
+      "quien": "revisor (revisora)",
+      "peticion": {
+        "metodo": "PATCH",
+        "ruta": "/api/v1/admin/safety-events/<evento:reporte-r1>",
+        "cuerpo": {
+          "notes": "Visto.",
+          "status": "reviewed"
+        }
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "created_at": "<t:-3d 12:30:00|9999-99-99T99:99:99Z>",
+          "created_on": "<d:-3>",
+          "event_type": "user_report",
+          "id": "<evento:reporte-r1>",
+          "notes_history": [
+            {
+              "at": "<t:ahora|9999-99-99T99:99:99Z>",
+              "by_role": "clinical_reviewer",
+              "note": "Visto.",
+              "note_hidden": false,
+              "note_purged_at": null,
+              "status": "reviewed"
+            }
+          ],
+          "payload": {
+            "report_id": "<reporte:r1>"
+          },
+          "session_id_truncated": "<sesion:ana-2|8>",
+          "severity": null,
+          "status": "reviewed",
+          "student": {
+            "cohort": "grupo-a",
+            "display_name": "Ana Ruiz",
+            "email": "ana.ruiz@academia.umb.edu.co",
+            "status": "available",
+            "user_id": "<usuario:ana>"
+          }
+        }
+      },
+      "efecto": {
+        "safety_events": {
+          "cambiadas": [
+            {
+              "fila": "<evento:reporte-r1>",
+              "columnas": {
+                "payload": [
+                  {
+                    "report_id": "<reporte:r1>"
+                  },
+                  {
+                    "admin_notes": [
+                      {
+                        "at": "<t:ahora|9999-99-99T99:99:99Z>",
+                        "by_id": "<usuario:revisora>",
+                        "by_role": "clinical_reviewer",
+                        "note": "Visto.",
+                        "status": "reviewed"
+                      }
+                    ],
+                    "report_id": "<reporte:r1>"
+                  }
+                ],
+                "status": [
+                  "active",
+                  "reviewed"
+                ]
+              }
+            }
+          ]
+        },
+        "audit_logs": {
+          "añadidas": [
+            {
+              "action": "review_safety_event",
+              "actor_id": "<usuario:revisora>",
+              "actor_role": "clinical_reviewer",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "detail": {
+                "notes": "Visto.",
+                "previous_status": null,
+                "status": "reviewed"
+              },
+              "id": "<nuevo:1>",
+              "ip_address": "127.0.0.1",
+              "target_id": "<evento:reporte-r1>",
+              "target_type": "safety_event"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "inexistente",
+      "quien": "revisor (revisora)",
+      "peticion": {
+        "metodo": "PATCH",
+        "ruta": "/api/v1/admin/safety-events/<inexistente>",
+        "cuerpo": {
+          "status": "reviewed"
+        }
+      },
+      "respuesta": {
+        "estado": 404,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Evento de seguridad no encontrado"
+        }
+      },
+      "efecto": {}
+    }
+  ]
+}

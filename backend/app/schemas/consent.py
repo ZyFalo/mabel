@@ -1,9 +1,11 @@
 import uuid
 from datetime import datetime
 from enum import Enum
-from typing import Literal
 
 from pydantic import BaseModel
+
+from app.schemas.contrato import Respuesta
+from app.schemas.vocabularios import AlApagarElHistorial, EstadoDeConsentimiento, EstadoDeVersion
 
 
 class ScopeEnum(str, Enum):
@@ -27,35 +29,40 @@ class PatchConsentRequest(BaseModel):
     scope: ScopeEnum | None = None
 
 
-class ConsentStatusResponse(BaseModel):
-    status: str  # "ok" | "no_consent" | "revoked" | "new_version_required"
+class ConsentStatusResponse(Respuesta):
+    status: EstadoDeConsentimiento
     current_version: str | None = None
     new_version: str | None = None
     # Solo con estado `ok`: el alcance de un consentimiento vigente, para nombrarlo.
+    # Texto y no `ScopeEnum`, a propósito (ARQ2-05): el código aún trata un alcance
+    # heredado, `uso_investigacion`, que `chk_consents_scope` excluye
+    # (`HistoryService._scope_allows_retention`). Cerrarlo es retirar ese valor muerto
+    # y sus pruebas, en otro cambio.
     scope: str | None = None
     # Lo que haría apagar el historial ahora: ocultar y conservar (`soft_hide`) o borrar
     # (`hard_delete`), con los valores de `behavior` de `POST /users/me/history/toggle-off`.
     # No se deduce de `scope`: con una versión nueva publicada, `scope` no llega y el
     # servidor oculta igual (`HistoryService.que_hara_apagar_el_historial`). Solo lo
     # rellena `GET /users/me/consent-status`.
-    al_apagar_historial: Literal["soft_hide", "hard_delete"] | None = None
+    al_apagar_historial: AlApagarElHistorial | None = None
 
 
-class ConsentVersionResponse(BaseModel):
+class ConsentVersionResponse(Respuesta):
     id: uuid.UUID
     version: str
     title: str
     body: str
-    status: str
+    status: EstadoDeVersion
     published_at: datetime | None
     created_at: datetime
 
     model_config = {"from_attributes": True}
 
 
-class ConsentResponse(BaseModel):
+class ConsentResponse(Respuesta):
     id: uuid.UUID
     user_id: uuid.UUID
+    # Texto, como `ConsentStatusResponse.scope` (ver allí).
     scope: str
     accepted_at: datetime
     revoked_at: datetime | None

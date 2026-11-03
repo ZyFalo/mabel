@@ -16,7 +16,8 @@ from __future__ import annotations
 
 from datetime import UTC, date, datetime
 
-from app.services.admin import metrics_service
+# El día de Bogotá de las métricas vive en `metricas/fechas.py` desde el 2026-11-03 (cambio `archivos-grandes`).
+from app.services.admin.metricas import fechas
 
 INSTANTE = datetime(2026, 10, 2, 3, 0, tzinfo=UTC)  # en Bogotá, 2026-10-01 a las 22:00
 
@@ -36,9 +37,9 @@ class _FechaDelServidor(date):
 
 
 def test_hoy_es_el_dia_de_bogota_a_las_tres_utc(monkeypatch):
-    monkeypatch.setattr(metrics_service, "datetime", _RelojEnUTC)
-    monkeypatch.setattr(metrics_service, "date", _FechaDelServidor)
+    monkeypatch.setattr(fechas, "datetime", _RelojEnUTC)
+    monkeypatch.setattr(fechas, "date", _FechaDelServidor)
 
-    assert metrics_service._bogota_today() == date(2026, 10, 1)
+    assert fechas._bogota_today() == date(2026, 10, 1)
     # Y los últimos 30 días, sin fechas pedidas, terminan ese día.
-    assert metrics_service._date_range(None, None) == (date(2026, 9, 1), date(2026, 10, 1))
+    assert fechas._date_range(None, None) == (date(2026, 9, 1), date(2026, 10, 1))

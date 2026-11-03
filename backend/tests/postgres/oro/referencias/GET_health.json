@@ -1,0 +1,22 @@
+{
+  "ruta": "GET /api/v1/health",
+  "casos": [
+    {
+      "caso": "sin sesión",
+      "quien": "anónimo",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/health"
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "application/json",
+        "cuerpo": {
+          "status": "ok",
+          "version": "1.1.0"
+        }
+      },
+      "efecto": {}
+    }
+  ]
+}

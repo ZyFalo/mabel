@@ -19,6 +19,7 @@ from app.models.message import Message
 from app.models.safety_event import SafetyEvent
 from app.models.session import Session as SessionModel
 from app.models.user import User
+from app.repositories.research_eligibility_repository import ResearchEligibilityRepository
 from scripts import cifras_de_seguridad_de_la_tesis as cifras
 
 pytestmark = pytest.mark.postgres
@@ -92,7 +93,7 @@ async def test_cuenta_solo_a_quien_entra_y_personas_y_no_eventos(fabrica, monkey
     async def elegibles(db):
         return [ana.id, beto.id]
 
-    monkeypatch.setattr(cifras, "get_research_eligible_user_ids", elegibles)
+    monkeypatch.setattr(ResearchEligibilityRepository, "eligible_user_ids", elegibles)
     try:
         async with fabrica() as db:
             salida = await cifras.cifras_de_seguridad(db, DIA, DIA)

@@ -12,9 +12,15 @@ class PasswordResetRepository:
         self.db = db
 
     async def create(self, user_id: uuid.UUID, token_hash: str, expires_at: datetime) -> PasswordResetToken:
+        """Guarda el enlace de recuperación. Sin commit (D-12, desde el 2026-11-03).
+
+        `AuthService.forgot_password` lo confirma él mismo ANTES de enviar el
+        correo, para que ningún enlace salga con un token que no existe. Hasta
+        esa fecha confirmaba aquí, a escondidas del servicio (A-4).
+        """
         token = PasswordResetToken(user_id=user_id, token_hash=token_hash, expires_at=expires_at)
         self.db.add(token)
-        await self.db.commit()
+        await self.db.flush()
         await self.db.refresh(token)
         return token
 

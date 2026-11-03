@@ -14,18 +14,15 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useOutletContext, useParams } from 'react-router-dom'
-import { Ear, EarOff, Mic, MicOff, Volume2, VolumeX, X, AlertCircle } from 'lucide-react'
-// Mic se usa dos veces: en el chip "Voz" del header + en el boton del
-// control bar. No quitar el import aunque parezca redundante.
+import { AlertCircle } from 'lucide-react'
 import { salirDeUnaConversacionInaccesible } from '../utils/guardianDeConversacion'
 import { formatApiError } from '../utils/apiError'
 import { useConversacionEnPantalla } from '../hooks/useConversacionEnPantalla'
+import { avisoDelSaludoFallido, pedirSaludo } from '../api/saludo'
 import {
   MensajeNoEnviado,
   TurnoSinRespuesta,
-  avisoDelSaludoFallido,
   esSaludoSinGuardar,
-  pedirSaludo,
   useChatStore,
 } from '../stores/chatStore'
 import { useToastStore } from '../stores/toastStore'
@@ -34,13 +31,9 @@ import useSpeechRecognition from '../hooks/useSpeechRecognition'
 import useTts, { sanitizeForTts } from '../hooks/useTts'
 import useSubtitles from '../hooks/useSubtitles'
 import useVoiceActivity from '../hooks/useVoiceActivity'
-import Scrollable from '../components/ui/Scrollable'
-import MabelStatus from '../components/voice/MabelStatus'
 import { getMabelState } from '../utils/mabelStatus'
 import useMediaQuery from '../hooks/useMediaQuery'
 import SessionHeader from '../components/chat/SessionHeader'
-import AvisoSinHistorial from '../components/chat/AvisoSinHistorial'
-import AvisoDeTurno from '../components/chat/AvisoDeTurno'
 import ConfirmModal from '../components/ui/ConfirmModal'
 import type { StudentOutletContext } from '../types/studentOutlet'
 
@@ -57,20 +50,14 @@ const BARGE_IN_KEY = 'mabel_barge_in'
  * los asteriscos—, se muestran limpios. A diferencia de `sanitizeForTts`,
  * aquí se conservan los saltos de línea: son la estructura del texto.
  */
-function stripMarkdown(text: string): string {
-  return text
-    .replace(/\*\*([^*]+)\*\*/g, '$1')
-    .replace(/\*([^*\n]+)\*/g, '$1')
-    .replace(/__([^_]+)__/g, '$1')
-    .replace(/(?<!\w)_([^_\n]+)_(?!\w)/g, '$1')
-    .replace(/`([^`]+)`/g, '$1')
-    .replace(/^#+\s+/gm, '')
-    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
-}
 import useLlmPrewarm from '../hooks/useLlmPrewarm'
+import ZonaDeMabel from '../components/voice/ZonaDeMabel'
+import ZonaDeLaConversacion from '../components/voice/ZonaDeLaConversacion'
+import ZonaDeControles from '../components/voice/ZonaDeControles'
 import useEsperaDelModelo from '../hooks/useEsperaDelModelo'
-import LayeredMabelAvatar, { type AvatarState } from '../components/voice/LayeredMabelAvatar'
-import ReactiveRings from '../components/voice/ReactiveRings'
+import { useFinalizarYRenombrar } from '../hooks/useFinalizarYRenombrar'
+import { type AvatarState } from '../components/voice/LayeredMabelAvatar'
+import { stripMarkdown } from '../utils/stripMarkdown'
 
 export default function Voice() {
   const { id } = useParams()
@@ -87,8 +74,6 @@ export default function Voice() {
   const anadirSaludoEnMemoria = useChatStore((s) => s.anadirSaludoEnMemoria)
   const sendMessage = useChatStore((s) => s.sendMessage)
   const currentSession = useChatStore((s) => s.currentSession)
-  const endSession = useChatStore((s) => s.endSession)
-  const renameSession = useChatStore((s) => s.renameSession)
 
   // Silencio propio del modo voz, recordado aparte. Aquí hablar es la
   // función principal: silenciar un momento no debe apagar la lectura del
@@ -141,7 +126,6 @@ export default function Voice() {
   const [state, setState] = useState<AvatarState>('idle')
   const [lastUserText, setLastUserText] = useState<string | null>(null)
   const [isProcessing, setIsProcessing] = useState(false)
-  const [showEndModal, setShowEndModal] = useState(false)
   // Hasta saber si habrá saludo, el micrófono espera (decisión del PO del
   // 2026-09-26). Voz tiene que cargar la conversación para saberlo, y en
   // ese hueco se podía empezar a hablar y el saludo llegaba encima.
@@ -748,21 +732,13 @@ export default function Voice() {
   // «Finalizar sesión» no existía en el modo voz: había que volver al chat
   // para terminar. Antes de cerrar se calla a Mabel y se suelta el micrófono,
   // o la pantalla de cierre llegaría con la voz todavía sonando.
-  async function handleEndSession() {
-    if (!id) return
-    stopTts()
-    abortListening()
-    try {
-      await endSession(id)
-      setShowEndModal(false)
-      navigate(`/session/${id}/end`)
-    } catch {
-      addToast({
-        type: 'error',
-        message: 'No pudimos finalizar la conversación. Inténtalo de nuevo.',
-      })
-    }
-  }
+  const { abrirFinalizar, onRenombrar, dialogoDeFinalizar } = useFinalizarYRenombrar({
+    id,
+    antesDeFinalizar: () => {
+      stopTts()
+      abortListening()
+    },
+  })
 
   const handleExit = useCallback(() => {
     stopTts()
@@ -931,37 +907,13 @@ export default function Voice() {
           startedAt: currentSession?.started_at ?? null,
           sessionId: id ?? null,
         }}
-        onFinalizar={() => setShowEndModal(true)}
+        onFinalizar={abrirFinalizar}
         // La cabecera es la misma que la del chat desde el 2026-09-15, así
         // que el renombrado también: cambiarlo aquí y verlo allí es lo que
         // el estudiante espera de una sola conversación en dos pantallas.
-        onRenombrar={
-          id
-            ? async (nombre) => {
-                try {
-                  await renameSession(id, nombre)
-                } catch {
-                  addToast({
-                    type: 'error',
-                    message: 'No pudimos cambiar el nombre. Inténtalo de nuevo.',
-                  })
-                }
-              }
-            : undefined
-        }
+        onRenombrar={onRenombrar}
       />
-      <ConfirmModal
-        open={showEndModal}
-        title="¿Finalizar la conversación?"
-        message={
-          preferences?.save_history
-            ? 'Podrás ver esta conversación en tu historial.'
-            : 'Tienes el historial apagado, así que esta conversación no se guardará.'
-        }
-        confirmLabel="Finalizar"
-        onConfirm={handleEndSession}
-        onCancel={() => setShowEndModal(false)}
-      />
+      <ConfirmModal {...dialogoDeFinalizar} />
 
       {/* ───────── CUERPO ─────────
           En móvil se apila: Mabel, la conversación y los controles. A
@@ -974,86 +926,12 @@ export default function Voice() {
             Región con nombre propio: dentro viven el retrato, el nombre y
             el estado de Mabel. El nombre lo pone el encabezado que ya se
             ve —«Mabel»—, no una etiqueta paralela. */}
-        <section
-          aria-labelledby="nombre-mabel"
-          className="voice-area-avatar"
-          style={{
-            flex: 1,
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            justifyContent: 'center',
-            position: 'relative',
-            zIndex: 1,
-            minHeight: 0,
-            // `gap` y `padding` van en `.voice-area-avatar` (index.css): en un
-            // móvil bajo se aprietan para dejarle a Mabel ese alto.
-          }}
-        >
-          {/* Avatar + marco oscuro + rings reactivos */}
-          <div
-            style={{
-              position: 'relative',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              // Si falta alto, Mabel se encoge en vez de salirse: la cara no
-              // pasa bajo la cabecera ni la conversación tapa su nombre y su
-              // píldora (validación de `flujo-del-estudiante`, I1). El marco
-              // se ajusta con `max-height: 100%` (`.voice-avatar-frame`).
-              flex: '0 1 auto',
-              minHeight: 0,
-            }}
-          >
-            <ReactiveRings state={state} />
-            {/* Mabel va sobre el papel, sin caja. Antes vivía dentro de un
-              marco con un gradiente casi negro (#1f1c1b→#1a1716) que la
-              dejaba pegada ENCIMA de la página en lugar de dentro de ella,
-              y era la única superficie oscura de toda la app. Ahora la
-              separa del fondo un halo cálido, como en Home. */}
-            <div className="voice-avatar-frame">
-              <div className="voice-avatar-halo" aria-hidden />
-              <div className="voice-avatar-figure mabel-depth">
-                <LayeredMabelAvatar
-                  state={state}
-                  wordTick={wordTick}
-                  followPointer
-                  thinkingStage={thinkingStage}
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* Nombre + chip de estado */}
-          <div
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              gap: 8,
-              flexShrink: 0,
-            }}
-          >
-            {/* «Mabel» era un div que hacía de encabezado; ahora lo es.
-                `<h2>` porque cuelga del `<h1>` con el nombre de la
-                conversación, sin saltar nivel. `margin: 0` delante anula
-                el margen propio del navegador: el espaciado lo sigue
-                poniendo el `gap` del contenedor, igual que antes. */}
-            <h2
-              id="nombre-mabel"
-              className="font-display"
-              style={{
-                margin: 0,
-                fontSize: 'var(--text-lg)',
-                fontWeight: 600,
-                color: 'var(--ink-900)',
-              }}
-            >
-              Mabel
-            </h2>
-            <MabelStatus state={mabelState} />
-          </div>
-        </section>
+        <ZonaDeMabel
+          state={state}
+          wordTick={wordTick}
+          thinkingStage={thinkingStage}
+          mabelState={mabelState}
+        />
 
         {/* ───────── ZONA TRANSCRIPT (altura reservada, con scroll) ─────────
           `flex-shrink: 0` + `minHeight` garantizan que SIEMPRE tenga este
@@ -1074,182 +952,34 @@ export default function Voice() {
           la quita a Mabel. Hasta la validación del 2026-09-26 iba bajo la
           barra, y en un móvil corriente su altura empujaba la cara de Mabel
           bajo la cabecera y tapaba su nombre y su píldora (I1). */}
-        <div className="voice-area-transcript">
-          <Scrollable
-            scrollerRef={transcriptRef}
-            wrapperClassName="voice-scroll-wrap"
-            className="voice-transcript"
-            // La altura la define el envoltorio, que es quien ocupa el
-            // hueco del layout; aquí solo se desplaza.
-            style={{
-              padding: '18px 24px 12px',
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              overscrollBehavior: 'contain',
-            }}
-          >
-            {/* Los turnos son una secuencia ordenada, igual que el hilo del
-              chat: `<ol>` de `<li>`, y no una pila de divs. Un lector de
-              pantalla anuncia entonces «lista de N elementos» y deja saltar
-              de un turno al siguiente, que es como se relee una
-              conversación.
-
-              La lista NO tiene más hijos directos que los turnos: ni ancla
-              de desplazamiento ni indicador de escritura —el desplazamiento
-              lo conduce `transcriptRef` sobre el contenedor, y el estado de
-              Mabel vive arriba, junto al retrato—. Es la comprobación que
-              TypeScript no hace: un `<ol>` con hijos que no son `<li>` da
-              HTML inválido y compila igual.
-
-              `margin: 0` va DELANTE de `marginTop: 'auto'`: al revés, el
-              atajo borraría el `auto` y las burbujas dejarían de pegarse
-              abajo. */}
-            <ol
-              ref={turnosRef}
-              tabIndex={-1}
-              aria-label="Turnos de la conversación"
-              style={{
-                outline: 'none',
-                width: '100%',
-                maxWidth: 560,
-                listStyle: 'none',
-                margin: 0,
-                padding: 0,
-                marginTop: 'auto',
-                display: 'flex',
-                flexDirection: 'column',
-                // Ritmo entre turnos: con 6 px las burbujas se amontonaban y
-                // no se veía dónde acababa una intervención y empezaba otra.
-                gap: 22,
-              }}
-            >
-              {liveBubbles.map((m, i, arr) => (
-                <VoiceBubble
-                  key={m.id}
-                  role={m.role}
-                  text={m.text}
-                  // Atenuar el turno anterior solo tiene sentido cuando se ven
-                  // dos: con la conversación entera delante, dejar el primero
-                  // apagado no significa nada.
-                  fading={!isTwoColumn && i === 0 && arr.length > 1}
-                  highlightIndex={
-                    m.role === 'assistant' && (m.id === subtitleFor || m.id === 'streaming')
-                      ? currentWordIndex
-                      : -1
-                  }
-                />
-              ))}
-            </ol>
-            {/* El turno que se quedó sin respuesta (P01), debajo de lo que se
-                dijo. Fuera de la lista: no es un turno de la conversación. */}
-            {turnoFallido && !isStreaming && (
-              <div style={{ width: '100%', maxWidth: 560, marginTop: 16 }}>
-                <AvisoDeTurno
-                  aviso={turnoFallido.aviso}
-                  onReintentar={() => {
-                    turnosRef.current?.focus({ preventScroll: true })
-                    void enviarTurno(turnoFallido.contenido, turnoFallido.aviso)
-                  }}
-                  onOtraCosa={decirOtraCosa}
-                  textoOtraCosa="Decir otra cosa"
-                  ocupado={isProcessing}
-                />
-              </div>
-            )}
-          </Scrollable>
-          {preferences?.save_history === false && (
-            <div className="voice-aviso">
-              <AvisoSinHistorial />
-            </div>
-          )}
-        </div>
+        <ZonaDeLaConversacion
+          transcriptRef={transcriptRef}
+          turnosRef={turnosRef}
+          liveBubbles={liveBubbles}
+          isTwoColumn={isTwoColumn}
+          subtitleFor={subtitleFor}
+          currentWordIndex={currentWordIndex}
+          turnoFallido={turnoFallido}
+          isStreaming={isStreaming}
+          isProcessing={isProcessing}
+          enviarTurno={enviarTurno}
+          decirOtraCosa={decirOtraCosa}
+          sinHistorial={preferences?.save_history === false}
+        />
 
         {/* ───────── ZONA CONTROLES ───────── */}
-        <div
-          className="voice-area-controls"
-          style={{
-            position: 'relative',
-            zIndex: 3,
-            padding: '0 24px 20px',
-            display: 'flex',
-            justifyContent: 'center',
-            flexShrink: 0,
-          }}
-        >
-          <div
-            className="voice-controls"
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              borderRadius: 999,
-              background: 'var(--white)',
-              border: '1px solid var(--ink-200)',
-              boxShadow: 'var(--shadow-lg)',
-              backdropFilter: 'blur(12px)',
-            }}
-          >
-            {/* GRUPO 1 — los dos interruptores de la conversación.
-                Van juntos y algo más apretados entre sí que con el resto:
-                son la misma clase de cosa, y agruparlos deja claro que
-                ninguno de los dos es la acción principal.
-
-                Sus etiquetas describen CÓMO ESTÁ, nunca qué pasará al
-                pulsar. Antes convivían las dos convenciones en la misma
-                barra —«Silenciar voz» decía la acción y «Habla cuando
-                quieras» decía el estado—, y por eso «Habla al tocar»
-                resultaba ambiguo: no se sabía si era lo que hace o lo que
-                es. El botón del chat ya usaba el criterio de estado
-                («Voz activa»), así que ahora coinciden. */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--vc-gap-in, 6px)' }}>
-              <ControlButton
-                icon={isMuted ? <VolumeX size={18} /> : <Volume2 size={18} />}
-                label={isMuted ? 'Voz silenciada' : 'Voz activa'}
-                onClick={toggleMute}
-                active={isMuted}
-              />
-
-              {/* El estudiante debe poder ver y decidir si se le escucha
-                mientras Mabel habla. La etiqueta habla de lo que él puede
-                hacer, no de lo que le hace a Mabel: «cortarla» describía
-                una acción brusca contra ella, el tono contrario al de un
-                espacio de acompañamiento. Y «no te escucha» sonaba a
-                desatención cuando solo significa tocar el micrófono. */}
-              <ControlButton
-                icon={bargeInEnabled ? <Ear size={18} /> : <EarOff size={18} />}
-                label={bargeInEnabled ? 'Escucha continua' : 'Escucha al tocar'}
-                onClick={toggleBargeIn}
-                active={!bargeInEnabled}
-              />
-            </div>
-
-            {/* GRUPO 2 — la acción. Es a lo que se viene a esta pantalla. */}
-            <ControlButton
-              icon={isListening ? <MicOff size={22} /> : <Mic size={22} />}
-              label={isListening ? 'Enviar' : isProcessing ? 'Procesando…' : 'Hablar'}
-              primary
-              size="lg"
-              recording={isListening}
-              disabled={
-                isProcessing || comprobandoSaludo || state === 'thinking' || state === 'speaking'
-              }
-              onClick={handleMicToggle}
-            />
-
-            {/* GRUPO 3 — la salida, apartada tras una línea. Terminar no
-                es un control de la conversación: es dejarla. */}
-            <div
-              style={{
-                width: 1,
-                alignSelf: 'stretch',
-                background: 'var(--ink-200)',
-                margin: '4px 0',
-              }}
-            />
-
-            <ControlButton icon={<X size={18} />} label="Terminar" danger onClick={handleExit} />
-          </div>
-        </div>
+        <ZonaDeControles
+          isMuted={isMuted}
+          toggleMute={toggleMute}
+          bargeInEnabled={bargeInEnabled}
+          toggleBargeIn={toggleBargeIn}
+          isListening={isListening}
+          isProcessing={isProcessing}
+          comprobandoSaludo={comprobandoSaludo}
+          state={state}
+          handleMicToggle={handleMicToggle}
+          handleExit={handleExit}
+        />
       </div>
 
       {micError && (
@@ -1276,228 +1006,6 @@ export default function Voice() {
           {micError}
         </div>
       )}
-    </div>
-  )
-}
-
-// ── Sub-componentes ────────────────────────────────────────────────
-
-/**
- * El turno anterior, atenuado. En móvil se ven los dos últimos turnos y el
- * anterior pasa a segundo plano, pero se tiene que seguir leyendo (Q-5,
- * decisión del PO del 2026-09-26: ningún texto del estudiante bajo 4,5:1).
- * Hasta esa fecha se atenuaba con `opacity: 0.55` sobre la burbuja entera: el
- * blanco sobre el rojo quedaba en 3:1 y la tinta de Mabel en 4,2:1. Con
- * colores en vez de opacidad, el contraste no depende del fondo de la página
- * y axe lo mide igual que lo pinta el navegador (con `opacity` no: mezcla el
- * texto dos veces y da de menos). Blanco sobre `--mabel-500`, 4,8:1;
- * `--ink-500` sobre blanco, 5,6:1, el mismo gris de las palabras ya leídas.
- * Lo vigilan `tokens-de-color.test.ts` y `e2e/contraste-del-estudiante.spec.ts`.
- */
-const ATENUADO = {
-  fondoDelEstudiante: 'var(--mabel-500)',
-  tintaDeMabel: 'var(--ink-500)',
-} as const
-
-interface VoiceBubbleProps {
-  role: string
-  text: string
-  fading?: boolean
-  /** Palabra que Mabel pronuncia ahora mismo; -1 = sin resaltado. */
-  highlightIndex?: number
-}
-
-function VoiceBubble({ role, text, fading, highlightIndex = -1 }: VoiceBubbleProps) {
-  const isUser = role === 'user'
-  // Resaltado palabra a palabra: solo se parte el texto cuando de verdad
-  // hay una palabra activa, para no llenar el DOM de spans en cada burbuja.
-  const words = highlightIndex >= 0 ? text.split(/(\s+)/) : null
-  return (
-    // La raíz es un `<li>` porque esta burbuja SIEMPRE es un turno dentro
-    // del `<ol>` de la transcripción; si algún día se usara fuera de una
-    // lista, habría que devolverle el `<div>`. Sin estilos nuevos: el
-    // `list-style: none` del `<ol>` quita la viñeta y un elemento de lista
-    // sin marcador se maqueta exactamente como el bloque que era.
-    <li
-      style={{
-        width: '100%',
-        textAlign: isUser ? 'right' : 'left',
-      }}
-    >
-      <div
-        // Mismo lenguaje que las burbujas del chat (D-25): radios de los
-        // tokens, `--text-md`, y la de Mabel con hairline y sin sombra —
-        // papel, no tarjeta flotante.
-        style={{
-          display: 'inline-block',
-          maxWidth: '82%',
-          padding: '11px 15px',
-          background: isUser
-            ? fading
-              ? ATENUADO.fondoDelEstudiante
-              : 'var(--mabel-600)'
-            : 'var(--white)',
-          color: isUser ? 'var(--white)' : fading ? ATENUADO.tintaDeMabel : 'var(--ink-900)',
-          transition:
-            'background-color var(--dur-slow) var(--ease-out), color var(--dur-slow) var(--ease-out)',
-          borderRadius: isUser
-            ? 'var(--r-xl) var(--r-xl) var(--r-xs) var(--r-xl)'
-            : 'var(--r-xs) var(--r-xl) var(--r-xl) var(--r-xl)',
-          fontSize: 'var(--text-md)',
-          lineHeight: 1.55,
-          border: isUser ? 'none' : '1px solid var(--ink-200)',
-          // En el modo voz la respuesta es la protagonista y compite con un
-          // fondo con gradiente, así que aquí sí lleva sombra —a diferencia
-          // del chat, donde el hilo es papel liso y basta el hairline.
-          boxShadow: isUser ? 'var(--shadow-sm)' : 'var(--shadow-md)',
-          textAlign: 'left',
-          whiteSpace: 'pre-wrap',
-        }}
-      >
-        {words
-          ? words.map((chunk, i) =>
-              /^\s+$/.test(chunk)
-                ? chunk
-                : (() => {
-                    // `words` conserva los separadores para no perder los
-                    // espacios, así que el índice de palabra va de dos en dos.
-                    const posicion = i / 2
-                    const esActual = posicion === highlightIndex
-                    const yaLeida = posicion < highlightIndex
-                    return (
-                      <span
-                        key={i}
-                        data-word-active={esActual ? '' : undefined}
-                        style={{
-                          // Jerarquía de lectura: lo ya dicho se apaga, lo que
-                          // viene espera en segundo plano y la palabra que
-                          // suena va en tinta plena. Los tres tonos se
-                          // mantienen por encima del umbral de contraste: aquí
-                          // se marca el foco, no se esconde el texto.
-                          color: esActual
-                            ? 'var(--ink-900)'
-                            : yaLeida
-                              ? 'var(--ink-500)'
-                              : 'var(--ink-700)',
-                          background: esActual ? 'var(--mabel-100)' : 'transparent',
-                          borderRadius: 4,
-                          transition: 'background-color 120ms ease, color 200ms ease',
-                        }}
-                      >
-                        {chunk}
-                      </span>
-                    )
-                  })(),
-            )
-          : text}
-      </div>
-    </li>
-  )
-}
-
-interface ControlButtonProps {
-  icon: React.ReactNode
-  label: string
-  onClick?: () => void
-  active?: boolean
-  danger?: boolean
-  primary?: boolean
-  size?: 'md' | 'lg'
-  recording?: boolean
-  disabled?: boolean
-}
-
-function ControlButton({
-  icon,
-  label,
-  onClick,
-  active,
-  danger,
-  primary,
-  size = 'md',
-  recording,
-  disabled,
-}: ControlButtonProps) {
-  // Las medidas las pone `.voice-controls` en `index.css`, que las
-  // encoge por debajo de 380 px. Aquí solo se elige cuál de las dos.
-  const lado = size === 'lg' ? 'var(--vc-btn-lg, 60px)' : 'var(--vc-btn, 44px)'
-  // Un interruptor encendido se marca con rojo SUAVE, no con un sólido
-  // casi negro.
-  //
-  // `--ink-800` era el segundo tratamiento más fuerte de la barra después
-  // del rojo de «Hablar», y lo llevaba un control secundario: dos bloques
-  // oscuros competían por la atención con la única acción que importa.
-  // El rojo claro dice «esto está activo» sin gritar, y usa el acento de
-  // la marca donde el sistema lo reserva: lo que el estudiante decide.
-  const bg = primary
-    ? recording
-      ? 'var(--danger-600)'
-      : 'var(--mabel-600)'
-    : danger
-      ? 'var(--white)'
-      : active
-        ? 'var(--mabel-50)'
-        : 'rgba(255,255,255,0.9)'
-  const color = primary
-    ? 'var(--white)'
-    : danger
-      ? 'var(--danger-600)'
-      : active
-        ? 'var(--mabel-700)'
-        : 'var(--ink-800)'
-  const border = danger
-    ? '1px solid var(--danger-200)'
-    : primary
-      ? 'none'
-      : active
-        ? '1px solid var(--mabel-200)'
-        : '1px solid var(--ink-200)'
-
-  return (
-    <div
-      style={{
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        gap: 6,
-      }}
-    >
-      <button
-        onClick={onClick}
-        disabled={disabled}
-        title={label}
-        aria-label={label}
-        style={{
-          width: lado,
-          height: lado,
-          borderRadius: 999,
-          background: bg,
-          color,
-          border,
-          cursor: disabled ? 'not-allowed' : 'pointer',
-          opacity: disabled ? 0.55 : 1,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          boxShadow: primary ? 'var(--shadow-brand)' : 'var(--shadow-sm)',
-          transition: 'all var(--dur-fast) var(--ease-out)',
-          animation: recording && primary ? 'halo-breathe 1.4s ease-in-out infinite' : 'none',
-        }}
-      >
-        {icon}
-      </button>
-      <span
-        style={{
-          fontSize: 11,
-          color: 'var(--ink-600)',
-          fontWeight: 600,
-          // Sin esto, al estrecharse la columna las etiquetas se partían en
-          // dos líneas («Silenciar / voz») y descuadraban la fila entera.
-          whiteSpace: 'nowrap',
-        }}
-      >
-        {label}
-      </span>
     </div>
   )
 }

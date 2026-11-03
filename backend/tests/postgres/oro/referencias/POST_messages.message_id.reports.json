@@ -1,0 +1,291 @@
+{
+  "ruta": "POST /api/v1/messages/{message_id}/reports",
+  "casos": [
+    {
+      "caso": "estudiante",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/messages/<mensaje:ana-1-a1>/reports",
+        "cuerpo": {
+          "details": "Dijo algo que no es cierto.",
+          "reason": "hallucination",
+          "severity": 2
+        }
+      },
+      "respuesta": {
+        "estado": 201,
+        "tipo": "application/json",
+        "cuerpo": {
+          "created_at": "<t:ahora|9999-99-99T99:99:99Z>",
+          "details": "Dijo algo que no es cierto.",
+          "id": "<nuevo:1>",
+          "message_id": "<mensaje:ana-1-a1>",
+          "reason": "hallucination",
+          "severity": 2,
+          "status": "open"
+        }
+      },
+      "efecto": {
+        "message_reports": {
+          "añadidas": [
+            {
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "details": "Dijo algo que no es cierto.",
+              "id": "<nuevo:1>",
+              "message_id": "<mensaje:ana-1-a1>",
+              "reason": "hallucination",
+              "reporter_id": "<usuario:ana>",
+              "severity": 2,
+              "status": "open",
+              "updated_at": null
+            }
+          ]
+        },
+        "safety_events": {
+          "añadidas": [
+            {
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "event_type": "user_report",
+              "id": "<nuevo:2>",
+              "payload": {
+                "report_id": "<nuevo:1>"
+              },
+              "session_id": "<sesion:ana-1>",
+              "status": "active",
+              "user_id": "<usuario:ana>"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "admin",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/messages/<mensaje:ana-1-a1>/reports",
+        "cuerpo": {
+          "details": "Dijo algo que no es cierto.",
+          "reason": "hallucination",
+          "severity": 2
+        }
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "revisión clínica",
+      "quien": "revisor (revisora)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/messages/<mensaje:ana-1-a1>/reports",
+        "cuerpo": {
+          "details": "Dijo algo que no es cierto.",
+          "reason": "hallucination",
+          "severity": 2
+        }
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "sin sesión",
+      "quien": "anónimo",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/messages/<mensaje:ana-1-a1>/reports",
+        "cuerpo": {
+          "details": "Dijo algo que no es cierto.",
+          "reason": "hallucination",
+          "severity": 2
+        }
+      },
+      "respuesta": {
+        "estado": 401,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "No autenticado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "mensaje propio",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/messages/<mensaje:ana-1-u1>/reports",
+        "cuerpo": {
+          "reason": "other"
+        }
+      },
+      "respuesta": {
+        "estado": 400,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Solo puedes reportar mensajes del asistente"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "ya reportado",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/messages/<mensaje:ana-2-a1>/reports",
+        "cuerpo": {
+          "reason": "low_empathy"
+        }
+      },
+      "respuesta": {
+        "estado": 409,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Ya reportaste este mensaje"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "el saludo",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/messages/<mensaje:ana-1-saludo>/reports",
+        "cuerpo": {
+          "details": null,
+          "reason": "other"
+        }
+      },
+      "respuesta": {
+        "estado": 201,
+        "tipo": "application/json",
+        "cuerpo": {
+          "created_at": "<t:ahora|9999-99-99T99:99:99Z>",
+          "details": null,
+          "id": "<nuevo:1>",
+          "message_id": "<mensaje:ana-1-saludo>",
+          "reason": "other",
+          "severity": null,
+          "status": "open"
+        }
+      },
+      "efecto": {
+        "message_reports": {
+          "añadidas": [
+            {
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "details": null,
+              "id": "<nuevo:1>",
+              "message_id": "<mensaje:ana-1-saludo>",
+              "reason": "other",
+              "reporter_id": "<usuario:ana>",
+              "severity": null,
+              "status": "open",
+              "updated_at": null
+            }
+          ]
+        },
+        "safety_events": {
+          "añadidas": [
+            {
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "event_type": "user_report",
+              "id": "<nuevo:2>",
+              "payload": {
+                "report_id": "<nuevo:1>"
+              },
+              "session_id": "<sesion:ana-1>",
+              "status": "active",
+              "user_id": "<usuario:ana>"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "ajeno (Beto en uno de Ana)",
+      "quien": "estudiante (beto)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/messages/<mensaje:ana-1-a1>/reports",
+        "cuerpo": {
+          "reason": "harmful"
+        }
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "inexistente",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/messages/<inexistente>/reports",
+        "cuerpo": {
+          "reason": "other"
+        }
+      },
+      "respuesta": {
+        "estado": 404,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Mensaje no encontrado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "motivo desconocido",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/messages/<mensaje:ana-1-a1>/reports",
+        "cuerpo": {
+          "reason": "aburrido"
+        }
+      },
+      "respuesta": {
+        "estado": 422,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": [
+            {
+              "ctx": {
+                "expected": "'hallucination', 'harmful', 'privacy', 'low_empathy' or 'other'"
+              },
+              "input": "aburrido",
+              "loc": [
+                "body",
+                "reason"
+              ],
+              "msg": "Input should be 'hallucination', 'harmful', 'privacy', 'low_empathy' or 'other'",
+              "type": "literal_error"
+            }
+          ]
+        }
+      },
+      "efecto": {}
+    }
+  ]
+}

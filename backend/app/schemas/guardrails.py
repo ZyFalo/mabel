@@ -4,6 +4,9 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.schemas.contrato import Respuesta
+from app.schemas.vocabularios import EstadoDeEvento
+
 
 class RedirectShownPayload(BaseModel):
     """Lo único que el navegador puede contar: que se mostró el panel de ayuda.
@@ -47,22 +50,22 @@ class CreateSafetyEventRequest(BaseModel):
     session_id: uuid.UUID | None = None
 
 
-class SafetyEventResponse(BaseModel):
+class SafetyEventResponse(Respuesta):
     id: uuid.UUID
     event_type: str
     payload: dict | None = None
-    status: str
+    status: EstadoDeEvento
     created_at: datetime
 
     model_config = {"from_attributes": True}
 
 
-class SosConfigResponse(BaseModel):
+class SosConfigResponse(Respuesta):
     hotline_numbers: list[dict]
     guardrails_enabled: bool
 
 
-class InstitucionPublicaResponse(BaseModel):
+class InstitucionPublicaResponse(Respuesta):
     """Lo de la institución que el cliente necesita antes de entrar: los dominios de correo que el servidor acepta.
 
     `email_domains` es `Settings.institutional_email_domains_list`, es decir, lo que el servidor admite de verdad

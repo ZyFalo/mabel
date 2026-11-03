@@ -91,7 +91,7 @@ Borrar la propia cuenta, crear o cambiar las preferencias, las cinco acciones de
 #### Scenario: Ocultar lo que ya está oculto
 - **GIVEN** una conversación ya oculta
 - **WHEN** el estudiante la vuelve a ocultar
-- **THEN** responde como hoy (`changed: false`), no escribe bitácora y no confirma nada
+- **THEN** responde como hoy (`changed: false`) y no escribe bitácora (el commit vacío de siempre se conserva: no confirma ninguna escritura)
 - **Verificado por**: `backend/tests/test_control_de_datos.py::test_ocultar_una_sesion_ya_oculta_no_escribe_bitacora`
 
 #### Scenario: Guarda invertida
@@ -103,13 +103,13 @@ Borrar la propia cuenta, crear o cambiar las preferencias, las cinco acciones de
 - **Verificado por**: mutaciones M15, M15b, M17, M19, M20 y M21 del diseño
 
 ### Requirement: El token de recuperación se confirma antes de enviar el correo
-`AuthService.forgot_password` SHALL confirmar en el servicio el token de recuperación antes de enviar el correo que lo contiene, de modo que ningún enlace salga con un token que no existe en la base. La fila `password_reset_requested` SHALL seguir escribiéndose y confirmándose en el router después, como hoy. Con una cuenta inexistente, borrada o deshabilitada NO SHALL escribirse ni confirmarse nada, y la respuesta SHALL ser la misma (anti-enumeración).
+`AuthService.forgot_password` SHALL escribir el token de recuperación y la fila `password_reset_requested` y confirmarlos con un solo `commit()` antes de enviar el correo que contiene el enlace, de modo que ningún enlace salga con un token que no existe en la base ni sin su rastro. La ruta SHALL NOT confirmar en este camino. (Revisado el 2026-11-03, hallazgo 3 de la revisión de código: la primera versión dejaba la fila en la ruta, escrita y confirmada aparte después del envío.) Con una cuenta inexistente, borrada o deshabilitada NO SHALL escribirse ni confirmarse nada, y la respuesta SHALL ser la misma (anti-enumeración).
 
 #### Scenario: Orden de la recuperación
 - **GIVEN** una cuenta activa
 - **WHEN** se pide recuperar su contraseña
-- **THEN** el orden es: el token se escribe, se confirma, y después se envía el correo con ese token
-- **Verificado por**: `backend/tests/test_correo_de_recuperacion.py::TestLaTransaccion::test_el_token_se_confirma_antes_de_enviar_el_correo`
+- **THEN** el orden es: el token se escribe, la fila de bitácora se escribe, se confirma una sola vez, y después se envía el correo con ese token
+- **Verificado por**: `backend/tests/test_correo_de_recuperacion.py::TestLaTransaccion::test_el_token_y_la_bitacora_se_confirman_antes_de_enviar_el_correo` y `::test_se_confirma_una_sola_vez`
 
 #### Scenario: Sin cuenta que recuperar
 - **GIVEN** un correo sin cuenta, o de una cuenta borrada o deshabilitada
@@ -119,7 +119,7 @@ Borrar la propia cuenta, crear o cambiar las preferencias, las cinco acciones de
 
 #### Scenario: Guarda invertida
 - **WHEN** el `commit()` del token se mueve a después del envío, o se quita
-- **THEN** falla `test_el_token_se_confirma_antes_de_enviar_el_correo`
+- **THEN** falla `test_el_token_y_la_bitacora_se_confirman_antes_de_enviar_el_correo`
 - **Verificado por**: mutación M16 del diseño
 
 ### Requirement: El núcleo no depende de la capa HTTP

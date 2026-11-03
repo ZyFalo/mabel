@@ -1,0 +1,181 @@
+{
+  "ruta": "POST /api/v1/consents",
+  "casos": [
+    {
+      "caso": "estudiante",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/consents",
+        "cuerpo": {
+          "consent_version_id": "<version:1.0>",
+          "scope": "uso_mejora_anon"
+        }
+      },
+      "respuesta": {
+        "estado": 409,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Ya existe un registro para esta versión. Usa PATCH para re-aceptar."
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "admin",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/consents",
+        "cuerpo": {
+          "consent_version_id": "<version:1.0>",
+          "scope": "uso_mejora_anon"
+        }
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "revisión clínica",
+      "quien": "revisor (revisora)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/consents",
+        "cuerpo": {
+          "consent_version_id": "<version:1.0>",
+          "scope": "uso_mejora_anon"
+        }
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "sin sesión",
+      "quien": "anónimo",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/consents",
+        "cuerpo": {
+          "consent_version_id": "<version:1.0>",
+          "scope": "uso_mejora_anon"
+        }
+      },
+      "respuesta": {
+        "estado": 401,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "No autenticado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "sin consentimiento (Carla)",
+      "quien": "estudiante (carla)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/consents",
+        "cuerpo": {
+          "consent_version_id": "<version:1.0>",
+          "scope": "uso_mejora_anon"
+        }
+      },
+      "respuesta": {
+        "estado": 201,
+        "tipo": "application/json",
+        "cuerpo": {
+          "accepted_at": "<t:ahora|9999-99-99T99:99:99Z>",
+          "consent_version_id": "<version:1.0>",
+          "id": "<nuevo:1>",
+          "revoked_at": null,
+          "scope": "uso_mejora_anon",
+          "user_id": "<usuario:carla>"
+        }
+      },
+      "efecto": {
+        "consents": {
+          "añadidas": [
+            {
+              "accepted_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "consent_version_id": "<version:1.0>",
+              "id": "<nuevo:1>",
+              "revoked_at": null,
+              "scope": "uso_mejora_anon",
+              "user_id": "<usuario:carla>"
+            }
+          ]
+        },
+        "audit_logs": {
+          "añadidas": [
+            {
+              "action": "consent_granted",
+              "actor_id": "<usuario:carla>",
+              "actor_role": "student",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "detail": {
+                "scope": "uso_mejora_anon",
+                "version_id": "<version:1.0>"
+              },
+              "id": "<nuevo:2>",
+              "ip_address": "127.0.0.1",
+              "target_id": "<nuevo:1>",
+              "target_type": "consent"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "versión archivada (Carla)",
+      "quien": "estudiante (carla)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/consents",
+        "cuerpo": {
+          "consent_version_id": "<version:0.9>",
+          "scope": "solo_uso"
+        }
+      },
+      "respuesta": {
+        "estado": 404,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Versión de consentimiento no encontrada o no está activa"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "versión inexistente (Carla)",
+      "quien": "estudiante (carla)",
+      "peticion": {
+        "metodo": "POST",
+        "ruta": "/api/v1/consents",
+        "cuerpo": {
+          "consent_version_id": "<inexistente>",
+          "scope": "solo_uso"
+        }
+      },
+      "respuesta": {
+        "estado": 404,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Versión de consentimiento no encontrada o no está activa"
+        }
+      },
+      "efecto": {}
+    }
+  ]
+}

@@ -16,7 +16,12 @@ interface InterruptorProps {
  * la pieza suelta; `Toggle` la usa por dentro y `SettingsRow` la recibe como
  * control. Foco visible con teclado, que el anterior no tenía.
  */
-export default function Interruptor({ checked, onChange, etiqueta, disabled = false }: InterruptorProps) {
+export default function Interruptor({
+  checked,
+  onChange,
+  etiqueta,
+  disabled = false,
+}: InterruptorProps) {
   return (
     <button
       type="button"

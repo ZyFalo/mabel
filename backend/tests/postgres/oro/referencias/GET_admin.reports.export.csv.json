@@ -1,0 +1,190 @@
+{
+  "ruta": "GET /api/v1/admin/reports/export.csv",
+  "casos": [
+    {
+      "caso": "estudiante",
+      "quien": "estudiante (ana)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/reports/export.csv"
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "admin",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/reports/export.csv"
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "text/csv; charset=utf-8",
+        "disposicion": "attachment; filename=\"reports.csv\"",
+        "cuerpo": [
+          [
+            "id",
+            "reporter_id_hash",
+            "message_id",
+            "reason",
+            "severity",
+            "status",
+            "created_at",
+            "triaged_at"
+          ],
+          [
+            "<reporte:r1>",
+            "6a31bae0291ad012",
+            "<mensaje:ana-2-a1>",
+            "low_empathy",
+            "3",
+            "open",
+            "<t:-3d 12:30:00|9999-99-99T99:99:99+99:99>",
+            ""
+          ],
+          [
+            "<reporte:r2>",
+            "6d54074904f3e403",
+            "<mensaje:elena-1-a1>",
+            "harmful",
+            "4",
+            "resolved",
+            "<t:-20d 12:30:00|9999-99-99T99:99:99+99:99>",
+            "<t:-19d 12:00:00|9999-99-99T99:99:99+99:99>"
+          ]
+        ]
+      },
+      "efecto": {
+        "audit_logs": {
+          "añadidas": [
+            {
+              "action": "export_data",
+              "actor_id": "<usuario:admin>",
+              "actor_role": "admin",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "detail": {
+                "filters": {
+                  "from": null,
+                  "reason": null,
+                  "severity": null,
+                  "status": null,
+                  "to": null
+                },
+                "resource": "reports",
+                "rows": 2
+              },
+              "id": "<nuevo:1>",
+              "ip_address": "127.0.0.1",
+              "target_id": null,
+              "target_type": "report"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caso": "revisión clínica",
+      "quien": "revisor (revisora)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/reports/export.csv"
+      },
+      "respuesta": {
+        "estado": 403,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Acceso denegado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "sin sesión",
+      "quien": "anónimo",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/reports/export.csv"
+      },
+      "respuesta": {
+        "estado": 401,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "No autenticado"
+        }
+      },
+      "efecto": {}
+    },
+    {
+      "caso": "abiertos",
+      "quien": "admin (admin)",
+      "peticion": {
+        "metodo": "GET",
+        "ruta": "/api/v1/admin/reports/export.csv",
+        "consulta": {
+          "status": "open"
+        }
+      },
+      "respuesta": {
+        "estado": 200,
+        "tipo": "text/csv; charset=utf-8",
+        "disposicion": "attachment; filename=\"reports.csv\"",
+        "cuerpo": [
+          [
+            "id",
+            "reporter_id_hash",
+            "message_id",
+            "reason",
+            "severity",
+            "status",
+            "created_at",
+            "triaged_at"
+          ],
+          [
+            "<reporte:r1>",
+            "6a31bae0291ad012",
+            "<mensaje:ana-2-a1>",
+            "low_empathy",
+            "3",
+            "open",
+            "<t:-3d 12:30:00|9999-99-99T99:99:99+99:99>",
+            ""
+          ]
+        ]
+      },
+      "efecto": {
+        "audit_logs": {
+          "añadidas": [
+            {
+              "action": "export_data",
+              "actor_id": "<usuario:admin>",
+              "actor_role": "admin",
+              "created_at": "<t:ahora|9999-99-99T99:99:99+99:99>",
+              "detail": {
+                "filters": {
+                  "from": null,
+                  "reason": null,
+                  "severity": null,
+                  "status": "open",
+                  "to": null
+                },
+                "resource": "reports",
+                "rows": 1
+              },
+              "id": "<nuevo:1>",
+              "ip_address": "127.0.0.1",
+              "target_id": null,
+              "target_type": "report"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

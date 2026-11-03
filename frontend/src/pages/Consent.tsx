@@ -1,7 +1,18 @@
 import { FormEvent, useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Lock, Shield, Check, RotateCcw, FileText } from 'lucide-react'
-import apiClient from '../api/client'
+import {
+  aceptarConsentimiento,
+  leerConsentimientoVigente,
+  leerSituacionDelConsentimiento,
+  reaceptarConsentimiento,
+} from '../api/consentimiento'
+import { leerPreferencias } from '../api/preferencias'
+import type {
+  AlcanceDelConsentimiento,
+  EstadoDeConsentimiento,
+  VersionDelConsentimiento,
+} from '../api/tipos'
 import { formatApiError } from '../utils/apiError'
 import { useAuthStore } from '../stores/authStore'
 import AuthShell from '../components/auth/AuthShell'
@@ -10,36 +21,25 @@ import Scrollable from '../components/ui/Scrollable'
 import Cargando from '../components/ui/Cargando'
 import { ALCANCE_DEL_ESTUDIANTE } from '../constants/alcanceDelConsentimiento'
 
-interface ConsentVersion {
-  id: string
-  version: string
-  title: string
-  body: string
-}
-
-// Backend `/users/me/consent-status` returns one of these per
-// `ConsentService.get_consent_status` in backend/app/services/consent_service.py.
-// We only treat `new_version_required` specially here; the rest collapses to
-// the "first-time / re-acceptance" copy because semantically the user is
-// agreeing to the SAME document for the first time (no prior acceptance to
-// contrast against).
-type ConsentStatusValue = 'ok' | 'no_consent' | 'revoked' | 'new_version_required'
-
 export default function Consent() {
   const navigate = useNavigate()
   const logout = useAuthStore((s) => s.logout)
-  const [version, setVersion] = useState<ConsentVersion | null>(null)
+  const [version, setVersion] = useState<VersionDelConsentimiento | null>(null)
   const [noVersion, setNoVersion] = useState(false)
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
-  const [scope, setScope] = useState<string>('')
+  const [scope, setScope] = useState<AlcanceDelConsentimiento | ''>('')
   const [accepted, setAccepted] = useState(false)
   const [scrolledToEnd, setScrolledToEnd] = useState(false)
   const [error, setError] = useState('')
   // Drives the copy contextual ("Hemos actualizado nuestras políticas..."
   // vs the default first-acceptance copy). Loaded in parallel with the
   // active version so the page renders the right framing on first paint.
-  const [consentStatus, setConsentStatus] = useState<ConsentStatusValue | null>(null)
+  // We only treat `new_version_required` specially here; the rest collapses to
+  // the "first-time / re-acceptance" copy because semantically the user is
+  // agreeing to the SAME document for the first time (no prior acceptance to
+  // contrast against).
+  const [consentStatus, setConsentStatus] = useState<EstadoDeConsentimiento | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -47,25 +47,24 @@ export default function Consent() {
     // consent status. We don't await one to start the other — both are
     // independent reads and shaving a round-trip matters here because
     // this is the first thing a returning user sees on login.
-    Promise.allSettled([
-      apiClient.get('/consent-versions/active'),
-      apiClient.get('/users/me/consent-status'),
-    ]).then(([versionRes, statusRes]) => {
-      if (versionRes.status === 'fulfilled') {
-        setVersion(versionRes.value.data)
-      } else {
-        const err = versionRes.reason as { response?: { status?: number } }
-        if (err.response?.status === 404) setNoVersion(true)
-        else setError('Error al cargar el consentimiento')
-      }
-      if (statusRes.status === 'fulfilled') {
-        setConsentStatus(statusRes.value.data?.status ?? null)
-      }
-      // If consent-status failed (auth issue, transient 5xx) we keep
-      // `consentStatus = null` which falls back to the default copy —
-      // safer than guessing.
-      setLoading(false)
-    })
+    Promise.allSettled([leerConsentimientoVigente(), leerSituacionDelConsentimiento()]).then(
+      ([versionRes, statusRes]) => {
+        if (versionRes.status === 'fulfilled') {
+          setVersion(versionRes.value)
+        } else {
+          const err = versionRes.reason as { response?: { status?: number } }
+          if (err.response?.status === 404) setNoVersion(true)
+          else setError('Error al cargar el consentimiento')
+        }
+        if (statusRes.status === 'fulfilled') {
+          setConsentStatus(statusRes.value?.status ?? null)
+        }
+        // If consent-status failed (auth issue, transient 5xx) we keep
+        // `consentStatus = null` which falls back to the default copy —
+        // safer than guessing.
+        setLoading(false)
+      },
+    )
   }, [])
 
   const handleScroll = useCallback(() => {
@@ -122,18 +121,17 @@ export default function Consent() {
 
     try {
       // Check if user has a revoked consent for this version (re-acceptance)
-      const statusRes = await apiClient.get('/users/me/consent-status')
-      const status = statusRes.data.status
+      const situacion = await leerSituacionDelConsentimiento()
 
-      if (status === 'revoked') {
-        await apiClient.patch('/consents/current', { action: 're-accept', scope })
+      if (situacion.status === 'revoked') {
+        await reaceptarConsentimiento(scope)
       } else {
-        await apiClient.post('/consents', { consent_version_id: version.id, scope })
+        await aceptarConsentimiento(version.id, scope)
       }
 
       // Conditional redirect: check if preferences exist
       try {
-        await apiClient.get('/preferences/me')
+        await leerPreferencias()
         navigate('/home', { replace: true })
       } catch {
         navigate('/home', { replace: true })
@@ -624,7 +622,7 @@ export default function Consent() {
                         name="scope"
                         value={opt.value}
                         checked={on}
-                        onChange={(e) => setScope(e.target.value)}
+                        onChange={(e) => setScope(e.target.value as AlcanceDelConsentimiento)}
                         style={{ accentColor: 'var(--mabel-600)', marginTop: 2 }}
                       />
                       <div style={{ flex: 1 }}>

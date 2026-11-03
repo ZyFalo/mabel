@@ -34,7 +34,9 @@ describe('Indicador de carga', () => {
     // árbol de accesibilidad, que es justo lo contrario de lo buscado.
     expect(e).not.toMatch(/display:\s*none/)
     expect(e).not.toMatch(/visibility:\s*hidden/)
-    expect(e, 'debe salir del flujo visual por recorte, no ocultándose').toMatch(/clip|position:\s*absolute/)
+    expect(e, 'debe salir del flujo visual por recorte, no ocultándose').toMatch(
+      /clip|position:\s*absolute/,
+    )
   })
 
   it('no duplica el anuncio con la rueda', () => {
@@ -73,7 +75,10 @@ describe('Armazón de las pantallas públicas', () => {
     const { container } = montar()
     const aside = container.querySelector('aside')
     expect(aside, 'el contenido complementario necesita su landmark').not.toBeNull()
-    expect(aside?.getAttribute('aria-label'), 'un landmark sin nombre no orienta a nadie').toBeTruthy()
+    expect(
+      aside?.getAttribute('aria-label'),
+      'un landmark sin nombre no orienta a nadie',
+    ).toBeTruthy()
   })
 
   it('deja todo el contenido dentro de algún landmark', async () => {

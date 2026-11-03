@@ -193,16 +193,16 @@ Hasta esta fecha la base tenía dos tablas para los instrumentos del estudio —
 
 ## 7. Endpoints
 
-> **Importante**: el toggle `save_history` NO se ejecuta vía `PUT /preferences`. El servicio `history_service.HistoryService.apply_history_toggle_off()` se invoca desde endpoints dedicados en `data_control_router.py` que sí ramifican por scope y emiten el `audit_log` correcto. `PUT /preferences` (preference_router) solo persiste el flag sin lógica adicional — usarlo NO dispara las acciones descritas en §2.
+> **Importante**: el toggle `save_history` NO se ejecuta vía `PUT /preferences`. El servicio `history_service.HistoryService.apply_history_toggle_off()` se invoca desde endpoints dedicados en `data_control_router.py` que sí ramifican por scope y emiten el `audit_log` correcto. Desde el 2026-11-03 cada uno de esos flujos (la acción, `save_history` cuando cambia y la fila de bitácora) se confirma una sola vez en `HistoryService`, y si algo falla antes no persiste nada (cambio `capas-y-transacciones`). `PUT /preferences` (preference_router) solo persiste el flag sin lógica adicional — usarlo NO dispara las acciones descritas en §2.
 
 | Verbo | Path | Acción | Audit log action | Implementación |
 |---|---|---|---|---|
-| `POST` | `/api/v1/users/me/history/toggle-off` | Toggle OFF `save_history` con ramificación por scope (soft hide para `uso_mejora_anon`; hard delete para `solo_uso`) | `history_toggle_off` | `data_control_router.py:49` → `history_service.apply_history_toggle_off()` |
-| `POST` | `/api/v1/users/me/history/toggle-on` | Toggle ON `save_history`. Sesiones nuevas nacen visibles; las existentes (soft-hidden previas) NO se re-exponen. | `history_toggle_on` | `data_control_router.py:102` |
+| `POST` | `/api/v1/users/me/history/toggle-off` | Toggle OFF `save_history` con ramificación por scope (soft hide para `uso_mejora_anon`; hard delete para `solo_uso`) | `history_toggle_off` | `data_control_router.py` → `HistoryService.turn_history_off()`, que llama a `apply_history_toggle_off()` y confirma la acción, `save_history` y la bitácora juntas (desde el 2026-11-03) |
+| `POST` | `/api/v1/users/me/history/toggle-on` | Toggle ON `save_history`. Sesiones nuevas nacen visibles; las existentes (soft-hidden previas) NO se re-exponen. | `history_toggle_on` | `data_control_router.py` → `HistoryService.turn_history_on()` |
 | `PUT` | `/api/v1/preferences` | Persiste preferencias sin lógica adicional. **NO usar para toggle save_history** — usa los dos endpoints anteriores. | (sin audit) | `preference_router.py:32` |
-| `PATCH` | `/api/v1/sessions/{id}/hide` | Soft hide individual | `session_hidden` | (existente) |
-| `DELETE` | `/api/v1/sessions/{id}` | Hard delete individual | `session_deleted_hard` | (existente) |
-| `DELETE` | `/api/v1/users/me/messages` | Hard delete todas las conversaciones (preserva cuenta). Exige `{"confirmation": "CONFIRMAR"}` | `user_messages_hard_delete` | `data_control_router.py` + `HistoryService.hard_delete_all_user_messages` |
+| `PATCH` | `/api/v1/sessions/{id}/hide` | Soft hide individual | `session_hidden` | `data_control_router.py` → `HistoryService.hide()` |
+| `DELETE` | `/api/v1/sessions/{id}` | Hard delete individual | `session_deleted_hard` | `data_control_router.py` → `HistoryService.delete_session()` |
+| `DELETE` | `/api/v1/users/me/messages` | Hard delete todas las conversaciones (preserva cuenta). Exige `{"confirmation": "CONFIRMAR"}` | `user_messages_hard_delete` | `data_control_router.py` → `HistoryService.delete_all_sessions()`, sobre `hard_delete_all_user_messages` |
 | `PATCH` | `/api/v1/consents/current` action=`re-accept` | Re-acepta consentimiento previo. No toca data. | `consent_granted` | `consent_router.py` |
 | `PATCH` | `/api/v1/consents/current` action=`reduce-scope` | Cambia scope a `solo_uso`. No borra retroactivamente. | `consent_revoked` (parcial) | `consent_router.py` |
 | `PATCH` | `/api/v1/consents/current` action=`revoke` | Revoca total: `revoked_at = NOW()`. Pierde acceso hasta re-aceptar. Tus datos NO se eliminan. | `consent_revoked` | `consent_router.py` |

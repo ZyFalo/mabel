@@ -190,10 +190,7 @@ class TestEsquemasAdmin:
         """Si `body` apareciera en un tercer modelo, la lista de excepciones
         se quedaría corta sin avisar. Esto lo detecta."""
         con_body = {
-            (modelo, campo)
-            for m in _modelos_de_admin()
-            for modelo, campo in _campos_recursivos(m)
-            if campo == "body"
+            (modelo, campo) for m in _modelos_de_admin() for modelo, campo in _campos_recursivos(m) if campo == "body"
         }
 
         assert con_body == set(EXCEPCIONES_JUSTIFICADAS)
@@ -294,8 +291,7 @@ class TestDeExtremoAExtremo:
         que el payload sea el que se escribe en producción, no uno inventado
         por el test."""
         mensaje = (
-            "ya no quiero vivir, mi pareja me dejó la semana pasada y en casa "
-            "nadie sabe que llevo meses en tratamiento"
+            "ya no quiero vivir, mi pareja me dejó la semana pasada y en casa nadie sabe que llevo meses en tratamiento"
         )
 
         await guardrails.pre(mensaje)
@@ -377,9 +373,7 @@ class TestElCodigoNoTocaLaColumna:
     def test_ningun_archivo_de_admin_referencia_message_content(self, ruta: Path):
         codigo = ruta.read_text(encoding="utf-8")
 
-        assert "Message.content" not in codigo, (
-            f"D-03: {ruta.name} referencia la columna de contenido de los mensajes"
-        )
+        assert "Message.content" not in codigo, f"D-03: {ruta.name} referencia la columna de contenido de los mensajes"
 
     def test_el_modelo_message_sigue_teniendo_la_columna_que_se_vigila(self):
         """Si `messages.content` se renombrara, la prueba de arriba pasaría

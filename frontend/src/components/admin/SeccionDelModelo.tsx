@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useId, useState } from 'react'
-import apiClient from '../../api/client'
+import {
+  cambiarMotorActivo,
+  leerInfoDelModelo,
+  probarElModelo,
+} from '../../api/admin/configuracion'
+import type { FichaDelMotor, InfoDelModelo } from '../../api/tipos'
 import { useToastStore } from '../../stores/toastStore'
 import { formatApiError } from '../../utils/apiError'
 import { haceCuanto } from '../../utils/formatoDeFechas'
@@ -23,62 +28,9 @@ import ConfirmModal from '../ui/ConfirmModal'
  * Vive en su propio archivo, y `Config.tsx` solo la monta en su tarjeta.
  */
 
-interface UltimaPrueba {
-  at: string
-  ok: boolean
-  latency_ms: number
-  // El modelo contra el que se probó: si no es el activo, la prueba no vale para él.
-  model?: string | null
-  error: string | null
-}
-
-/** Una ficha declarada, tal como la manda el servidor (`LLMEngineInfo`). */
-export interface FichaDelMotor {
-  id: string
-  name: string
-  description: string
-  active: boolean
-  adapter: string
-  adapter_label: string
-  base_url: string | null
-  base_url_env: string | null
-  model: string
-  model_env: string | null
-  api_key_env: string[]
-  api_key_source: string | null
-  api_key_masked: string
-  api_key_configured: boolean
-  timeout_ms: number
-  timeout_env: string | null
-  cold_start_deadline_s: number | null
-  max_tokens: number | null
-  title_max_tokens: number | null
-  context_window: number | null
-  context_margin: number | null
-  input_budget: number | null
-  reasoning_off: Record<string, unknown> | null
-  fixed_prompt: boolean
-  system_prompt: string
-  health_url: string | null
-  banned_families: string[]
-  banned_companies: string[]
-  warning_on_select: string | null
-}
-
-export interface InfoDelModelo {
-  provider: string
-  model: string
-  last_test: UltimaPrueba | null
-  engines: FichaDelMotor[]
-}
-
-interface ResultadoDeLaPrueba {
-  ok: boolean
-  latency_ms: number
-  model: string | null
-  error?: string | null
-  last_test?: UltimaPrueba | null
-}
+// Los tipos son los del contrato (`api/tipos.ts`); antes se copiaban aquí a mano, y la copia
+// ni siquiera nombraba `missing`, lo que el servidor dice cuando una ficha no se puede servir.
+export type { FichaDelMotor, InfoDelModelo }
 
 const numero = (n: number) => n.toLocaleString('es-CO')
 
@@ -103,8 +55,7 @@ export default function SeccionDelModelo() {
     setCargando(true)
     setErrorDeCarga(null)
     try {
-      const res = await apiClient.get<InfoDelModelo>('/admin/llm-info')
-      setInfo(res.data ?? null)
+      setInfo((await leerInfoDelModelo()) ?? null)
     } catch (err) {
       const mensaje = formatApiError(err, 'No se pudo cargar la información del modelo.')
       setErrorDeCarga(mensaje)
@@ -122,7 +73,7 @@ export default function SeccionDelModelo() {
     setPorConfirmar(null)
     setActivando(motor.id)
     try {
-      await apiClient.patch('/admin/config/llm_provider_active', { value: motor.id })
+      await cambiarMotorActivo(motor.id)
       addToast({
         type: 'success',
         message: `Motor activo: ${motor.name}. Aplica al próximo mensaje.`,
@@ -152,8 +103,7 @@ export default function SeccionDelModelo() {
   async function probar() {
     setProbando(true)
     try {
-      const res = await apiClient.post<ResultadoDeLaPrueba>('/admin/config/llm/test')
-      const datos = res.data
+      const datos = await probarElModelo()
       if (datos?.ok) {
         addToast({
           type: 'success',

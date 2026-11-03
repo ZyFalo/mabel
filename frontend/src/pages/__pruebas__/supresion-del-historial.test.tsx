@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import axe from 'axe-core'
 
-import Settings from '../Settings'
+import Settings from '../../components/settings/Settings'
 import apiClient from '../../api/client'
 import { useAuthStore } from '../../stores/authStore'
 import { useChatStore } from '../../stores/chatStore'

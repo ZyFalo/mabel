@@ -89,9 +89,7 @@ async def main() -> int:
         assert gone.scalar_one_or_none() is None, "disabled user not deleted"
 
         rows = await session.execute(
-            select(AuditLog)
-            .where(AuditLog.action == "delete_user")
-            .where(AuditLog.target_id == disabled.id)
+            select(AuditLog).where(AuditLog.action == "delete_user").where(AuditLog.target_id == disabled.id)
         )
         audit_rows = list(rows.scalars().all())
         assert len(audit_rows) == 1
