@@ -5,10 +5,10 @@ from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, String, tex
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.models.base import Base
+from app.models.base import Base, UUIDMixin
 
 
-class ConsentVersion(Base):
+class ConsentVersion(UUIDMixin, Base):
     __tablename__ = "consent_versions"
     __table_args__ = (
         CheckConstraint("status IN ('draft', 'active', 'archived')", name="chk_consent_versions_status"),
@@ -16,9 +16,6 @@ class ConsentVersion(Base):
         Index("idx_consent_versions_active", "status", postgresql_where=text("status = 'active'")),
     )
 
-    id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
-    )
     version: Mapped[str] = mapped_column(String, nullable=False, unique=True)
     title: Mapped[str] = mapped_column(String, nullable=False)
     body: Mapped[str] = mapped_column(String, nullable=False)

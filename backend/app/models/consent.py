@@ -5,10 +5,10 @@ from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, String, Uni
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.models.base import Base
+from app.models.base import Base, UUIDMixin
 
 
-class Consent(Base):
+class Consent(UUIDMixin, Base):
     __tablename__ = "consents"
     __table_args__ = (
         CheckConstraint("scope IN ('solo_uso', 'uso_mejora_anon')", name="chk_consents_scope"),
@@ -17,9 +17,6 @@ class Consent(Base):
         Index("idx_consents_user_latest", "user_id", text("accepted_at DESC")),
     )
 
-    id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
-    )
     user_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
     )

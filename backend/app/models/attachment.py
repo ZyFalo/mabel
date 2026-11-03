@@ -5,19 +5,16 @@ from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, String, tex
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.models.base import Base
+from app.models.base import Base, UUIDMixin
 
 
-class Attachment(Base):
+class Attachment(UUIDMixin, Base):
     __tablename__ = "attachments"
     __table_args__ = (
         CheckConstraint("kind IN ('audio', 'image', 'doc')", name="chk_attachments_kind"),
         Index("idx_attachments_message", "message_id"),
     )
 
-    id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
-    )
     message_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("messages.id", ondelete="CASCADE"), nullable=False
     )

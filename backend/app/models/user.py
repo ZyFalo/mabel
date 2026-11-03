@@ -1,14 +1,12 @@
-import uuid
 from datetime import datetime
 
 from sqlalchemy import CheckConstraint, DateTime, Index, Integer, String, Text, text
-from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.models.base import Base
+from app.models.base import Base, UUIDMixin
 
 
-class User(Base):
+class User(UUIDMixin, Base):
     __tablename__ = "users"
     __table_args__ = (
         # 'clinical_reviewer' (mig 014) es personal de bienestar de la UMB:
@@ -37,9 +35,6 @@ class User(Base):
         ),
     )
 
-    id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
-    )
     email: Mapped[str] = mapped_column(String, nullable=False, unique=True)
     hashed_password: Mapped[str] = mapped_column(String, nullable=False)
     display_name: Mapped[str | None] = mapped_column(String, nullable=True)

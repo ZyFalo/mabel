@@ -5,10 +5,10 @@ from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Index, St
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.models.base import Base
+from app.models.base import Base, UUIDMixin
 
 
-class Session(Base):
+class Session(UUIDMixin, Base):
     __tablename__ = "sessions"
     __table_args__ = (
         # Mirror DDL so autogenerate doesn't propose to drop these.
@@ -35,9 +35,6 @@ class Session(Base):
         ),
     )
 
-    id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
-    )
     user_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
     )
