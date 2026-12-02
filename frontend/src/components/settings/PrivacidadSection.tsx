@@ -1,4 +1,5 @@
 import SectionHeader from './primitives/SectionHeader'
+import { TEXTO_DE_SECCION } from './textosDeAjustes'
 import SettingsGroup from './primitives/SettingsGroup'
 import SettingsRow from './primitives/SettingsRow'
 import Interruptor from './primitives/Interruptor'
@@ -25,10 +26,10 @@ export default function PrivacidadSection({
   // `aria-labelledby` sin tocar ese primitivo compartido —y este encargo se
   // limita a las cuatro vistas—. Con la constante, el nombre anunciado y el
   // encabezado visible no pueden separarse aunque uno cambie.
-  const sectionTitle = 'Privacidad'
+  const sectionTitle = TEXTO_DE_SECCION.privacy.titulo
   return (
     <section aria-label={sectionTitle}>
-      <SectionHeader title={sectionTitle} desc="Qué guarda Mabel de ti y cómo lo usa." />
+      <SectionHeader title={sectionTitle} desc={TEXTO_DE_SECCION.privacy.descripcion} />
 
       <SettingsGroup titulo="Qué guarda Mabel">
         <SettingsRow

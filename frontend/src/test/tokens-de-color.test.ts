@@ -392,12 +392,6 @@ const EXCEPCIONES: Excepcion[] = [
     tipo: 'icono',
     motivo: 'el separador de la miga de pan: un glifo decorativo entre dos enlaces',
   },
-  {
-    archivo: 'components/settings/Settings.tsx',
-    fragmento: '}}>/</span>',
-    tipo: 'icono',
-    motivo: 'el separador de la miga de pan: un glifo decorativo entre dos textos',
-  },
   // Controles deshabilitados: WCAG 1.4.3 no les exige contraste.
   {
     archivo: 'components/chat/ConfirmDeleteSessionModal.tsx',

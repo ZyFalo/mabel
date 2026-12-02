@@ -12,7 +12,10 @@ interface SectionHeaderProps {
  */
 export default function SectionHeader({ title, desc }: SectionHeaderProps) {
   return (
-    <div style={{ marginBottom: 28 }}>
+    // En escritorio la cabecera del contenido ya lleva este título y esta
+    // descripción, y esta copia se oculta (`settings.css`); en el móvil esa
+    // cabecera no se muestra y esta es la que se ve.
+    <div className="ajustes-encabezado-seccion" style={{ marginBottom: 28 }}>
       <h2
         style={{
           fontSize: 22,

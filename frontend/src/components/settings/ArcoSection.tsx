@@ -1,5 +1,6 @@
 import { Trash2 } from 'lucide-react'
 import SectionHeader from './primitives/SectionHeader'
+import { TEXTO_DE_SECCION } from './textosDeAjustes'
 import SettingsGroup from './primitives/SettingsGroup'
 import SettingsRow from './primitives/SettingsRow'
 import SecondaryButton from './primitives/SecondaryButton'
@@ -17,10 +18,10 @@ export default function ArcoSection({
   onDeleteHistory,
   onIrACuenta,
 }: ArcoSectionProps) {
-  const sectionTitle = 'Mis datos'
+  const sectionTitle = TEXTO_DE_SECCION.arco.titulo
   return (
     <section aria-label={sectionTitle}>
-      <SectionHeader title={sectionTitle} desc="Consulta o retira lo que Mabel guarda de ti." />
+      <SectionHeader title={sectionTitle} desc={TEXTO_DE_SECCION.arco.descripcion} />
 
       <SettingsGroup titulo="Consultar">
         <SettingsRow

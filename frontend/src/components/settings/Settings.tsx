@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Lock, Volume2, User, Database } from 'lucide-react'
 import { usePreferencesStore } from '../../stores/preferencesStore'
 import { useAuthStore } from '../../stores/authStore'
+import { TEXTO_DE_SECCION } from './textosDeAjustes'
+import ResumenDeLaCuenta from './ResumenDeLaCuenta'
 import { useToastStore } from '../../stores/toastStore'
 import { useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts'
 import { useDialogoModal } from '../../hooks/useDialogoModal'
@@ -49,14 +51,14 @@ const SECTIONS: SectionDef[] = [
   {
     id: 'account',
     icon: <User size={16} />,
-    title: 'Cuenta',
-    subtitle: 'Tu perfil y seguridad',
+    title: TEXTO_DE_SECCION.account.titulo,
+    subtitle: TEXTO_DE_SECCION.account.subtitulo,
   },
   {
     id: 'privacy',
     icon: <Lock size={16} />,
-    title: 'Privacidad',
-    subtitle: 'Historial y check-in',
+    title: TEXTO_DE_SECCION.privacy.titulo,
+    subtitle: TEXTO_DE_SECCION.privacy.subtitulo,
   },
   // Hubo una pestaña «Accesibilidad» con alto contraste, tamaño de letra y
   // subtítulos. Los dos primeros nunca tuvieron efecto y se retiraron con el
@@ -65,14 +67,14 @@ const SECTIONS: SectionDef[] = [
   {
     id: 'voice',
     icon: <Volume2 size={16} />,
-    title: 'Voz',
-    subtitle: 'Lectura en voz alta y modo voz',
+    title: TEXTO_DE_SECCION.voice.titulo,
+    subtitle: TEXTO_DE_SECCION.voice.subtitulo,
   },
   {
     id: 'arco',
     icon: <Database size={16} />,
-    title: 'Mis datos',
-    subtitle: 'Consultar o retirar tus datos',
+    title: TEXTO_DE_SECCION.arco.titulo,
+    subtitle: TEXTO_DE_SECCION.arco.subtitulo,
   },
 ]
 
@@ -371,7 +373,8 @@ export default function Settings({
         aria-labelledby="ajustes-titulo"
         style={{
           background: '#fff',
-          width: 'min(100%, 1100px)',
+          // 980 px y contenido a todo el ancho (decisión del equipo de desarrollo, 2026-12-02).
+          width: 'min(100%, 980px)',
           height: 'min(100%, 720px)',
           borderRadius: 18,
           boxShadow: 'var(--shadow-xl)',
@@ -395,10 +398,10 @@ export default function Settings({
           <div
             className="settings-sidebar-header"
             style={{
-              padding: '20px 18px 14px',
+              padding: 'var(--space-3) 18px',
               borderBottom: '1px solid var(--ink-200)',
               display: 'flex',
-              alignItems: 'flex-start',
+              alignItems: 'center',
               justifyContent: 'space-between',
               gap: 12,
             }}
@@ -419,9 +422,9 @@ export default function Settings({
             </div>
             {/* Close × visible solo en mobile (CSS @media). El header
                 del sidebar es la barra superior fija en mobile, así que
-                queda visible siempre. En desktop, el close vive en el
-                breadcrumb del content area (más coherente con split
-                layout). Redesign mobile 2026-05-26. */}
+                queda visible siempre. En desktop, el close vive en la
+                cabecera del contenido, junto al título de la sección.
+                Redesign mobile 2026-05-26. */}
             <div className="settings-sidebar-close-mobile">
               <CloseButton onClose={handleClose} />
             </div>
@@ -450,6 +453,7 @@ export default function Settings({
               />
             ))}
           </nav>
+          <ResumenDeLaCuenta nombre={user?.display_name ?? null} correo={user?.email ?? ''} />
         </div>
 
         {/* RIGHT content area */}
@@ -463,24 +467,25 @@ export default function Settings({
             minWidth: 0,
           }}
         >
-          {/* Breadcrumb header */}
+          {/* Título y descripción de la sección, a la altura de «Ajustes» (2026-12-02);
+              en el móvil se oculta y el título va en la sección. */}
           <div
-            className="settings-breadcrumb-header"
+            className="settings-content-header"
             style={{
-              padding: '16px 28px',
+              padding: 'var(--space-3) var(--space-7)',
               borderBottom: '1px solid var(--ink-200)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
+              gap: 16,
               flexShrink: 0,
             }}
           >
-            <div style={{ fontSize: 12.5, color: 'var(--ink-500)' }}>
-              <span style={{ color: 'var(--ink-500)' }}>Ajustes</span>
-              <span style={{ margin: '0 8px', color: 'var(--ink-400)' }}>/</span>
-              <span style={{ color: 'var(--ink-800)', fontWeight: 600 }}>
-                {currentSection.title}
-              </span>
+            <div style={{ minWidth: 0 }}>
+              <h2 className="settings-content-header-title">{currentSection.title}</h2>
+              <p className="settings-content-header-desc">
+                {TEXTO_DE_SECCION[currentSection.id].descripcion}
+              </p>
             </div>
             <CloseButton onClose={handleClose} />
           </div>
@@ -489,9 +494,9 @@ export default function Settings({
           <Scrollable
             className="settings-content-inner"
             wrapperStyle={{ flex: 1 }}
-            style={{ padding: '28px 32px 32px' }}
+            style={{ padding: 'var(--space-6) var(--space-7) var(--space-7)' }}
           >
-            <div style={{ maxWidth: 580 }}>
+            <div>
               {activeTab === 'privacy' && (
                 <PrivacidadSection
                   saveHistory={saveHistory}
