@@ -8,9 +8,9 @@ import LayeredMabelAvatar from '../LayeredMabelAvatar'
  * El ciclo fijo de respaldo solo corría sin `wordTick`, y el chat y el modo voz
  * siempre lo pasan: con una voz que no informa las palabras (las de Google en
  * Chrome para Windows y Android) la boca se quedaba quieta mientras Mabel
- * hablaba. La tesis promete lo contrario (3.7.11): sin eventos de palabra, la
- * boca alterna a ritmo fijo. Ahora, si al empezar a hablar no llega ninguna
- * palabra en 700 ms, ciclo fijo hasta que llegue una.
+ * hablaba. La tesis promete lo contrario (3.7.11.7): la boca arranca a ritmo
+ * fijo, la primera palabra real le cede el control a la voz para siempre, y
+ * «en ningún caso el avatar queda con la boca inmóvil mientras suena la voz».
  */
 
 const REPOSO = 'Boca/boca.svg'
@@ -25,20 +25,25 @@ afterEach(() => {
 })
 
 describe('la boca de Mabel mientras habla', () => {
-  it('con una voz que no informa las palabras, la boca se mueve igual', () => {
+  it('con una voz que no informa las palabras, la boca nunca se queda quieta', () => {
     const { container } = render(<LayeredMabelAvatar state="speaking" wordTick={0} />)
-    act(() => {
-      vi.advanceTimersByTime(650)
-    })
-    expect(boca(container), 'antes de la espera, la boca sigue en reposo').toContain(REPOSO)
-    const vistas = new Set<string>()
-    for (let i = 0; i < 8; i++) {
-      act(() => {
-        vi.advanceTimersByTime(130)
-      })
-      vistas.add(boca(container))
+    // En cada par de ciclos hay al menos una boca abierta: el ciclo fijo alterna
+    // seis formas y solo una es la de reposo. Al empezar a hablar la boca se abre
+    // una vez y se cierra a los 360 ms; antes, desde ahí y hasta que arrancaba el
+    // ciclo (nunca, o a los 700 ms), se quedaba quieta mientras sonaba la voz.
+    for (let tramo = 1; tramo <= 6; tramo++) {
+      const formas: string[] = []
+      for (let i = 0; i < 2; i++) {
+        act(() => {
+          vi.advanceTimersByTime(130)
+        })
+        formas.push(boca(container))
+      }
+      expect(
+        formas.some((src) => !src.includes(REPOSO)),
+        `la boca se quedó quieta en el tramo ${tramo} mientras Mabel hablaba`,
+      ).toBe(true)
     }
-    expect(vistas.size, 'la boca se quedó quieta mientras Mabel hablaba').toBeGreaterThan(3)
   })
 
   it('con una voz que sí las informa, la boca sigue a la voz y respeta sus pausas', () => {
