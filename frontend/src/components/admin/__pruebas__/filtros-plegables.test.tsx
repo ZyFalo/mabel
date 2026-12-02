@@ -10,7 +10,7 @@ import FilterBar from '../FilterBar'
  *
  * Qué protege. En el teléfono, la cola de eventos enseñaba una pantalla
  * entera de filtros antes del primer evento. Plegarlos no puede esconder que
- * hay filtros puestos: el botón lo dice, y «Limpiar filtros» queda a la vista.
+ * hay filtros puestos: el botón lo dice, y «Quitar los filtros y ver todo» queda a la vista.
  */
 function simularPantalla(estrecha: boolean) {
   Object.defineProperty(window, 'matchMedia', {
@@ -57,18 +57,20 @@ describe('FilterBar en una pantalla estrecha', () => {
     expect(screen.queryByText('Escala de severidad')).not.toBeInTheDocument()
   })
 
-  it('con filtros puestos, «Limpiar filtros» se ve aunque esté plegada', async () => {
+  it('con filtros puestos, «Quitar los filtros y ver todo» se ve aunque esté plegada', async () => {
     const u = userEvent.setup()
     const limpiar = vi.fn()
     pintar(1, limpiar)
-    await u.click(screen.getByRole('button', { name: 'Limpiar filtros' }))
+    await u.click(screen.getByRole('button', { name: 'Quitar los filtros y ver todo' }))
     expect(limpiar).toHaveBeenCalledTimes(1)
   })
 
   it('sin filtros lo dice, y no ofrece limpiar', () => {
     pintar(0)
     expect(screen.getByRole('button', { name: /Filtros · ninguno aplicado/ })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Limpiar filtros' })).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Quitar los filtros y ver todo' }),
+    ).not.toBeInTheDocument()
   })
 
   it('al pulsar el botón aparecen los campos y lo que los acompaña', async () => {

@@ -5,6 +5,7 @@ import { eliminarSesion } from '../api/sesiones'
 import ConfirmDeleteSessionModal from '../components/chat/ConfirmDeleteSessionModal'
 import HeartRating from '../components/chat/HeartRating'
 import { useToastStore } from '../stores/toastStore'
+import { salirDeUnaConversacionInaccesible } from '../utils/guardianDeConversacion'
 import {
   ArrowLeft,
   Calendar,
@@ -170,9 +171,9 @@ export default function SessionDetail() {
         setSession(s as unknown as SessionData)
         return loadMessages(id)
       })
-      .catch(() => navigate('/403', { replace: true }))
+      .catch((err) => salirDeUnaConversacionInaccesible(err, navigate, addToast))
       .finally(() => setLoading(false))
-  }, [id, loadSession, loadMessages, navigate])
+  }, [id, loadSession, loadMessages, navigate, addToast])
 
   if (loading || !session) {
     return (

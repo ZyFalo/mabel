@@ -2668,7 +2668,7 @@ export interface components {
             /** Reports Pending */
             reports_pending: number;
             /** Latency Avg Ms */
-            latency_avg_ms: number;
+            latency_avg_ms: number | null;
             /** Rating Avg 30D */
             rating_avg_30d: number | null;
             /** Rating Count 30D */

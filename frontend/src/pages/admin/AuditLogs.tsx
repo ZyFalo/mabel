@@ -293,7 +293,7 @@ function ExpandedDetail({ row }: { row: AuditLogItem }) {
 
       <div>
         <p className="text-[11px] font-semibold uppercase tracking-wider text-text-primary/60 mb-2">
-          Detalle completo (JSON)
+          Detalle completo del registro
         </p>
         {/* Una región que recibe el foco: con un detalle largo se desplaza de
             lado, y sin foco no se alcanzaba con el teclado. */}

@@ -9,16 +9,18 @@ import { estadoDeError } from './apiError'
  * Hasta el 2026-10-17 cada pantalla lo resolvía a su manera (DEF-14): el chat
  * volvía a Inicio sin decir nada, el modo voz se quedaba en su pantalla con
  * «No se pudo cargar la sesión», y el cierre se quedaba también y decía
- * «Gracias por conversar conmigo» ante un id ajeno. Ahora el chat, el modo voz
- * y el cierre usan este guardián: avisan y llevan a Inicio. El detalle de una
- * conversación terminada conserva su `/403`.
+ * «Gracias por conversar conmigo» ante un id ajeno. Ahora el chat, el modo voz,
+ * el cierre y el detalle de una conversación terminada usan este guardián:
+ * avisan y llevan a Inicio. El detalle mostraba «Acceso denegado» con cualquier
+ * fallo, también un corte de red, hasta el 2026-12-02 (el Manual de Usuario,
+ * §6.8, promete el aviso y la vuelta a Inicio).
  *
  * El servidor responde 404 si no existe, 403 si es de otra persona y 422 si
  * el identificador no es un UUID. Al estudiante las tres le dicen lo mismo,
  * y a propósito: distinguir «no existe» de «es de otra persona» le contaría a
  * quien pruebe enlaces que esa conversación existe.
  */
-export const AVISO_CONVERSACION_NO_ENCONTRADA = 'No encontramos esa conversación.'
+export const AVISO_CONVERSACION_NO_ENCONTRADA = 'No encontramos esa conversación'
 export const AVISO_CONVERSACION_SIN_CONEXION =
   'No pudimos abrir esa conversación. Revisa tu conexión e inténtalo de nuevo.'
 

@@ -93,7 +93,9 @@ class ResumenDelPanel(RespuestaConClavesOpcionales):
     safety_events_today: int | None
     safety_events_active: int | None
     reports_pending: int
-    latency_avg_ms: int
+    # Nula sin respuestas medidas en los 30 días (2026-12-02): era 0, y el panel
+    # pintaba «0,00 s» con el punto verde del objetivo sobre «Sin tiempos medidos».
+    latency_avg_ms: int | None
     rating_avg_30d: float | None
     rating_count_30d: int
     sessions_per_day_30d: list[RecuentoPorDia]

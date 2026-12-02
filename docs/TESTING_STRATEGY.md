@@ -473,7 +473,7 @@ Con `npm run dev` (frontend) + backend en `:8000`, login como la cuenta de `fron
 4. **Streaming**: la respuesta llega ya con formato (negritas/listas) sin «salto» al terminar; cursor rojo solo durante el stream.
 5. **Scroll**: subir a releer durante una respuesta no devuelve al fondo; aparece «Ir al final» y funciona.
 6. **Finalizada**: píldora gris «Finalizada», tarjeta de solo lectura con fecha + «Nueva sesión» → `/home`; ribbon de corazones arriba.
-7. **Header**: una sola píldora de estado («Activa · Mabel lista»); SOS, «Modo voz», info, `···`. A 390 px: «Modo voz» solo icono, píldora sin prefijo, nada desborda.
+7. **Header**: una sola píldora de estado («Mabel lista»); SOS, «Modo voz», info, `···`. A 390 px: «Modo voz» solo icono, la píldora es un punto, nada desborda.
 8. **Composer**: a < 640 px solo iconos con `title`; «Hablar» rojo, grabando con borde rojo pulsante y texto interino «Escuchando …»; en Firefox el mic sale deshabilitado con explicación; «Ocultar Mabel» solo en escritorio.
 9. **Panel de Mabel**: fondo papel liso, «Mabel» en Fraunces, etiqueta en tercera persona; a < 768 px no existe `<aside>` en el DOM ni requests a `/avatar/capasAvatar/*` extra.
 10. **Cold start**: solo la píldora del header (+ popover) y el `StreamingIndicator` avisan; sin toast ni banner. Ningún texto que se anuncia lleva cifras: la duración típica va en palabras en «Mabel está despertando…», y la indicación «suele tardar 2–3 min» (fuera de la región viva, con `aria-hidden`) solo se ve en «sigue despertando», mientras no se pase de lo medido y el modelo siga cargando.

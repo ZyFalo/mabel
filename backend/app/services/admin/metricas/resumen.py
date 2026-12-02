@@ -128,7 +128,10 @@ class MetricasDelResumen(SuperficieDeMetricas):
             )
         latency_result = await self.db.execute(latency_avg_stmt)
         latency_raw = latency_result.scalar()
-        latency_avg_ms = int(latency_raw) if latency_raw is not None else 0
+        # Sin respuestas medidas no hay media: nula, no 0. Con 0 el panel pintaba
+        # «0,00 s» con el punto verde del objetivo (2026-12-02); su cliente ya
+        # esperaba la nula y dice «Aún no hay respuestas medidas».
+        latency_avg_ms = int(latency_raw) if latency_raw is not None else None
 
         # KPI: rating de corazones promedio (mig 011, 2026-05-23). Es
         # el indicador de satisfaccion subjetivo mas directo: el

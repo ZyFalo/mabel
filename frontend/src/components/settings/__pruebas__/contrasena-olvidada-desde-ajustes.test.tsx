@@ -72,7 +72,7 @@ describe('Cambiar contraseña sin recordar la actual', () => {
 
   it('si ya pidió varios, dice cuánto esperar y no finge que lo envió', async () => {
     const detalle =
-      'Ya pediste varios enlaces para este correo. Espera 40 minutos antes de pedir otro; revisa también la carpeta de spam.'
+      'Espera un poco antes de pedir otro enlace. Podrás pedir uno nuevo en 40 minutos; revisa también la carpeta de spam.'
     enviar.mockRejectedValue({ response: { status: 429, data: { detail: detalle } } })
     montar()
     fireEvent.click(screen.getByRole('button', { name: '¿No la recuerdas?' }))

@@ -199,9 +199,11 @@
 /* En escritorio las dos cabeceras miden lo mismo, así sus líneas inferiores
    quedan alineadas (antes: 60 px la del menú y 62 la del contenido). Es
    `min-height` y no `height`: con letra agrandada la cabecera crece en vez de
-   desbordarse. `width > 768px` es el complemento exacto de `max-width: 768px`,
-   sin el hueco que dejaba `min-width: 769px` a anchos fraccionarios (zoom). */
-@media (width > 768px) {
+   desbordarse. `not all and (max-width: 768px)` es el complemento exacto del
+   móvil, sin el hueco que dejaba `min-width: 769px` a anchos fraccionarios
+   (zoom), y sin la sintaxis de rango (`width > 768px`), que Safari no entiende
+   antes de la 16.4. */
+@media not all and (max-width: 768px) {
   .settings-sidebar-header,
   .settings-content-header {
     min-height: 84px;
@@ -211,22 +213,6 @@
   .settings-content-inner .ajustes-encabezado-seccion {
     display: none;
   }
-  /* Un degradado al pie avisa que hay más contenido bajo el borde; cae sobre
-     el relleno inferior del contenido (32 px), así que no tapa nada al final.
-     Solo en escritorio: en el móvil el relleno es de 16 px. */
-  .settings-content-area::after {
-    content: '';
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    height: var(--space-6);
-    pointer-events: none;
-    background: linear-gradient(to bottom, rgb(255 255 255 / 0), var(--white));
-  }
-}
-.settings-content-area {
-  position: relative;
 }
 .settings-content-header-title {
   margin: 0;

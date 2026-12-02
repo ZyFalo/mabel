@@ -155,7 +155,7 @@ Carga inicial cancellation-safe (flag `cancelled` para descartar respuestas tard
 
 #### `LlmStatusChip.tsx`
 
-> **Rediseño D-25**: es la ÚNICA píldora de estado del header. Props nuevas `sessionEnded` (píldora gris «Finalizada», sin popover) y `compact` (móvil: desde 2026-09-15, solo un punto de 10 px con aro blanco sobre un área táctil de 24 px sin fondo, pensado para ir sobre la esquina del escudo en `SessionHeader`; mismo nombre accesible y mismo popover). Etiquetas «Activa · Mabel lista / despertando / no disponible». El desplegable de `cold` no lleva cifra: dice que la primera respuesta tarda más y que las siguientes serán rápidas, sin dar la espera por fallida (el «hasta 90 segundos» se retiró el 2026-09-21). La única cifra que se dice en voz alta es la del estado listo, interpolada de `TYPICAL_WAIT_SECONDS` (`constants/llmWait.ts`). Tokens (`--text-xs`, `--r-full`, `--r-md`, `--white`).
+> **Rediseño D-25**: es la ÚNICA píldora de estado del header. Props nuevas `sessionEnded` (píldora gris «Finalizada», sin popover) y `compact` (móvil: desde 2026-09-15, solo un punto de 10 px con aro blanco sobre un área táctil de 24 px sin fondo, pensado para ir sobre la esquina del escudo en `SessionHeader`; mismo nombre accesible y mismo popover). Etiquetas «Mabel lista / despertando / no disponible», las del Manual de Usuario (hasta el 2026-12-02 llevaban delante «Activa ·»). El desplegable de `cold` no lleva cifra: dice que la primera respuesta tarda más y que las siguientes serán rápidas, sin dar la espera por fallida (el «hasta 90 segundos» se retiró el 2026-09-21). La única cifra que se dice en voz alta es la del estado listo, interpolada de `TYPICAL_WAIT_SECONDS` (`constants/llmWait.ts`). Tokens (`--text-xs`, `--r-full`, `--r-md`, `--white`).
 
 Píldora que muestra `LlmStatus` ('warm' | 'cold' | 'down' | 'unknown'). **Es un `<button>` toggle con popover-on-click** (fix a11y audit 2026-05-24 — antes era `<span title>` invisible en móvil/AT). El popover tiene `role="dialog"` y se cierra con Esc o click fuera.
 
@@ -565,7 +565,7 @@ interface DataTableProps<T> {
 Sort cíclico: none → asc → desc → none. Expanded rows con caret `▸/▾`. Maneja loading + empty internamente.
 
 ##### `FilterBar.tsx`
-Wrapper card para grupos de filtros. Slot `children` para los controles + opcional botón "Limpiar filtros" en el lado derecho con icono X. Tag uppercase opcional `title` arriba.
+Wrapper card para grupos de filtros. Slot `children` para los controles + opcional botón «Quitar los filtros y ver todo» (hasta el 2026-12-02, «Limpiar filtros»; el texto es el del Manual de Usuario) en el lado derecho con icono X. Tag uppercase opcional `title` arriba.
 
 ```ts
 interface FilterBarProps {
@@ -827,7 +827,7 @@ Constantes compartidas (`CHART_PALETTE`, `CHART_AXIS_STROKE`, `CHART_GRID_STROKE
 #### `Settings.tsx` y sus cuatro pestañas (2026-11-03, cambio `archivos-grandes`, A-10)
 El diálogo de Ajustes no es una ruta (`/settings` redirige a `/home`): lo abre `StudentLayout` con `openSettings(tab?)`. Vivía en la carpeta `pages/` con sus cuatro pestañas dentro (1 174 líneas); ahora `Settings.tsx` es el marco —estado de los interruptores, guardado automático, trampa de foco, Escape y sub-modales— y cada pestaña es un archivo hermano: `PrivacidadSection.tsx`, `VoiceSection.tsx`, `CuentaSection.tsx` y `ArcoSection.tsx`, más `CloseButton.tsx`. Tres hooks de `hooks/` sacan lo que tenía un recorrido propio: `useHistorialYAlcance` (el interruptor «Guardar historial», el diálogo de confirmación y el alcance del consentimiento que lee), `useVistaPreviaDeLaVoz` («Probar voz») y `useDesplazamientoDeAvisos` (aparta los avisos de la tira de pestañas en móvil). En ese cambio nada de lo que se ve cambió.
 
-**La cabecera y el resumen de la cuenta** (2026-12-02, por decisión del equipo de desarrollo). En escritorio la cabecera del contenido ya no es una miga de pan «Ajustes / Cuenta»: lleva el título y la descripción de la sección, y mide lo mismo que la del menú (`min-height: 84px`, `@media (width > 768px)`), así que sus líneas quedan alineadas. El diálogo pasó de 1100 a 980 px y el contenido ocupa todo el ancho (antes tenía un tope de 580 px). El menú termina con `ResumenDeLaCuenta.tsx` (iniciales, nombre y correo; el mismo `Avatar` y `getInitials` de la barra lateral). Los textos de cada sección —título, subtítulo del menú y descripción— salen de `textosDeAjustes.ts` (`TEXTO_DE_SECCION`), que leen el menú, la cabecera y el `SectionHeader` de cada pestaña; en escritorio esa copia se oculta y en el móvil, donde la cabecera no se muestra, es la que se ve. El móvil no cambia. Lo fija `settings/__pruebas__/cabecera-de-ajustes.test.tsx`.
+**La cabecera y el resumen de la cuenta** (2026-12-02, por decisión del equipo de desarrollo). En escritorio la cabecera del contenido ya no es una miga de pan «Ajustes / Cuenta»: lleva el título y la descripción de la sección, y mide lo mismo que la del menú (`min-height: 84px`, `@media not all and (max-width: 768px)`), así que sus líneas quedan alineadas. El diálogo pasó de 1100 a 980 px y el contenido ocupa todo el ancho (antes tenía un tope de 580 px). El menú termina con `ResumenDeLaCuenta.tsx` (iniciales, nombre y correo; el mismo `Avatar` y `getInitials` de la barra lateral). Los textos de cada sección —título, subtítulo del menú y descripción— salen de `textosDeAjustes.ts` (`TEXTO_DE_SECCION`), que leen el menú, la cabecera y el `SectionHeader` de cada pestaña; en escritorio esa copia se oculta y en el móvil, donde la cabecera no se muestra, es la que se ve. El móvil no cambia. Lo fija `settings/__pruebas__/cabecera-de-ajustes.test.tsx`.
 
 #### `ChangePasswordModal.tsx`
 Modal con campos current/new/confirm y las reglas a la vista (`PasswordRules`: las cuatro del backend —8+ chars, mayúscula, dígito, símbolo— más «Distinta de tu contraseña actual», propia de este diálogo). Toast + `useAuthStore` no se desloguea (cambio in-place). Lo montan `Settings`, para el estudiante, y `AdminLayout`, para el personal (2026-10-13).
@@ -1521,12 +1521,12 @@ Single source of truth para el rubric 1–5 compartido por `safety_events.severi
 
 ### `guardianDeConversacion.ts` (2026-10-17)
 ```ts
-const AVISO_CONVERSACION_NO_ENCONTRADA = 'No encontramos esa conversación.'
+const AVISO_CONVERSACION_NO_ENCONTRADA = 'No encontramos esa conversación'
 const AVISO_CONVERSACION_SIN_CONEXION = 'No pudimos abrir esa conversación. Revisa tu conexión e inténtalo de nuevo.'
 function avisoDeConversacionInaccesible(err: unknown): string | null
 function salirDeUnaConversacionInaccesible(err: unknown, navigate, addToast): void
 ```
-Qué hacer cuando una conversación no se puede abrir (DEF-14, `pulido-del-estudiante`). Lo usan `Chat`, `Voice` y `SessionEnd` al fallar la carga: avisan y llevan a `/home`. Con 404, 403 o 422 dice lo mismo, a propósito (distinguir «no existe» de «es de otra persona» le contaría a quien pruebe enlaces que existe); sin respuesta del servidor, que no se pudo abrir; con un 401 o con el 403 del consentimiento no dice nada, porque «Sesión expirada» y la redirección al consentimiento ya lo atienden. Hasta entonces el chat volvía a Inicio sin decir nada, el modo voz se quedaba con «No se pudo cargar la sesión» y el cierre decía «Gracias por conversar conmigo» ante un id ajeno. `SessionDetail` conserva su `/403`. Prueba: `utils/__pruebas__/guardian-de-conversacion.test.tsx`.
+Qué hacer cuando una conversación no se puede abrir (DEF-14, `pulido-del-estudiante`). Lo usan `Chat`, `Voice`, `SessionEnd` y, desde el 2026-12-02, `SessionDetail` al fallar la carga: avisan y llevan a `/home` (el detalle mostraba «Acceso denegado» con cualquier fallo, también un corte de red). Con 404, 403 o 422 dice lo mismo, a propósito (distinguir «no existe» de «es de otra persona» le contaría a quien pruebe enlaces que existe); sin respuesta del servidor, que no se pudo abrir; con un 401 o con el 403 del consentimiento no dice nada, porque «Sesión expirada» y la redirección al consentimiento ya lo atienden. Hasta entonces el chat volvía a Inicio sin decir nada, el modo voz se quedaba con «No se pudo cargar la sesión» y el cierre decía «Gracias por conversar conmigo» ante un id ajeno. Prueba: `utils/__pruebas__/guardian-de-conversacion.test.tsx`.
 
 ### `apiError.ts`
 ```ts

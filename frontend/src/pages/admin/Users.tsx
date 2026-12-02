@@ -471,7 +471,7 @@ export default function Users() {
         }}
         emptyMessage={
           activeFilterCount > 0
-            ? 'Ninguna cuenta coincide con los filtros. Revísalos arriba o pulsa «Limpiar filtros» para volver a ver todas.'
+            ? 'Ninguna cuenta coincide con los filtros. Revísalos arriba o pulsa «Quitar los filtros y ver todo».'
             : 'Todavía no hay ninguna cuenta registrada en Mabel IA.'
         }
       />

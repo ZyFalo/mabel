@@ -131,7 +131,7 @@ export default function Metrics() {
   }
 
   // True when any filter differs from the defaults (default range = last 30
-  // days, no cohort). Used to decide whether to surface "Limpiar filtros".
+  // days, no cohort). Used to decide whether to surface "Quitar los filtros y ver todo".
   const filtersDirty =
     cohortParam !== '' || range.from !== fallback.from || range.to !== fallback.to
 

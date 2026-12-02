@@ -717,7 +717,7 @@ Inventario exhaustivo de controles interactivos por pantalla (#01–#44), deriva
 | Elemento | Tipo | Acción / Endpoint | Visible cuando |
 |---|---|---|---|
 | `HeartRating` (1–5 corazones) | botones | `PUT /sessions/{id}/rating` — `session_ratings` | `sessionEnded === true` |
-| `LlmStatusChip` (header) | píldora + popover ARIA | «Activa · Mabel lista/despertando/no disponible» o «Finalizada»; popover con detalle (warm/cold/down/unknown) y motor activo | siempre |
+| `LlmStatusChip` (header) | píldora + popover ARIA | «Mabel lista/despertando/no disponible» o «Finalizada»; popover con detalle (warm/cold/down/unknown) y motor activo | siempre |
 | `SosButton` (header) | botón pill | `openCrisis()` → abre `SosPanel` | siempre |
 | Botón "Modo voz" (header; en el móvil, opción del ⋮) | botón | `navigate('/session/{id}/voice')` | `!sessionEnded && voiceModeEnabled` (master `voice_enabled` && sub `voice_mode_enabled`) |
 | `CheckinContextPopover` (header; en el móvil, «Cómo llegaste» del ⋮) | popover | muestra el `checkin_payload` de la sesión | siempre |

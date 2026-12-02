@@ -38,7 +38,7 @@ describe('Recuperar la contraseña con el límite de envíos', () => {
 
   it('con el límite alcanzado dice cuánto esperar, y no que lo envió', async () => {
     const detalle =
-      'Ya pediste varios enlaces para este correo. Espera 40 minutos antes de pedir otro; revisa también la carpeta de spam.'
+      'Espera un poco antes de pedir otro enlace. Podrás pedir uno nuevo en 40 minutos; revisa también la carpeta de spam.'
     enviar.mockRejectedValue({ response: { status: 429, data: { detail: detalle } } })
 
     pedir()

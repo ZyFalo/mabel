@@ -18,8 +18,8 @@ import {
  * Con un id inexistente (404), ajeno (403) o mal formado (422), el chat volvía
  * a Inicio sin decir nada, y el modo voz y el cierre se quedaban en su
  * pantalla con otra persona, o nadie, detrás: el cierre decía «Gracias por
- * conversar conmigo» ante un id ajeno. El detalle sí avisaba (`/403`). Ahora
- * los tres usan el mismo guardián.
+ * conversar conmigo» ante un id ajeno. El detalle mandaba a `/403` («Acceso
+ * denegado») con cualquier fallo. Ahora los cuatro usan el mismo guardián.
  */
 
 vi.mock('../../api/client', () => ({
@@ -75,6 +75,7 @@ describe.each([
   ['el cierre', 'SessionEnd', '/session/s9/end', '/session/:id/end', 403],
   ['el chat', 'Chat', '/session/s9/chat', '/session/:id/chat', 404],
   ['el modo voz', 'Voice', '/session/s9/voice', '/session/:id/voice', 422],
+  ['el detalle', 'SessionDetail', '/session/s9/detail', '/session/:id/detail', 404],
 ] as const)('en %s', (_d, pagina, ruta, patron, estado) => {
   beforeEach(() => {
     useToastStore.setState({ toasts: [] })

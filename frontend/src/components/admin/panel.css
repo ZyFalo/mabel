@@ -370,6 +370,12 @@
   margin: 0;
   padding: 0;
   list-style: none;
+  /* Como la tabla (DEF-13), pero en vertical (2026-12-02): el texto `sr-only`
+     de cada tarjeta es `position: absolute`, y sin un antepasado posicionado
+     se colocaba respecto a la página, fuera de <main>, que es lo que
+     desplaza. Con 30 cuentas estiraba el documento hasta 3970 px a 390×844, y
+     al llegar al final de la lista la página seguía bajando, en blanco. */
+  position: relative;
 }
 .tabla-en-tarjetas__fila {
   padding: 12px 14px;

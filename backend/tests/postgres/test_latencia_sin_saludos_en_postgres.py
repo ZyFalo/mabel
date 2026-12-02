@@ -120,6 +120,37 @@ async def test_las_cifras_del_panel_no_cuentan_el_saludo(fabrica, monkeypatch):
     assert sorted(fila[3] for fila in filas) == ["25000", "4000"]
 
 
+async def test_sin_respuestas_medidas_la_media_del_resumen_es_nula(fabrica, monkeypatch):
+    """Sin respuestas medidas no hay media: la cifra llega nula, no en 0.
+
+    Con 0, el Resumen pintaba «0,00 s» con el punto verde del objetivo encima de
+    «Sin tiempos medidos» (barrido visual del 2026-12-02). Un grupo propio con
+    solo el saludo, que no cuenta, deja la ventana de 30 días sin respuestas.
+    """
+    dia = datetime.now(BOGOTA).date() - timedelta(days=2)
+    mediodia = datetime.combine(dia, time(12, 0), tzinfo=BOGOTA)
+    persona = _persona(f"sin-medidas-{uuid.uuid4().hex[:8]}")
+    conversacion = SessionModel(id=uuid.uuid4(), user_id=persona.id, ended_at=mediodia + timedelta(hours=1))
+    saludo = _de_mabel(
+        conversacion, mediodia, 9_000, {"model": "m", "provider": "p", "greeting": True}, prompt=1, completion=1
+    )
+    mensajes = [saludo]
+    await _guardar(fabrica, persona, conversacion, mensajes)
+
+    async def elegibles(db):
+        return [persona.id]
+
+    monkeypatch.setattr(ResearchEligibilityRepository, "eligible_user_ids", elegibles)
+    try:
+        async with fabrica() as db:
+            resumen = await AdminMetricsService(db).dashboard_kpis(cohort=persona.cohort)
+    finally:
+        await _borrar(fabrica, persona, conversacion, mensajes)
+
+    assert resumen["latency_avg_ms"] is None, "sin respuestas medidas, la media del Resumen no es nula"
+    assert resumen["latency_per_day_30d"] == []
+
+
 async def test_la_consulta_del_guion_marca_el_saludo(fabrica):
     # Un día sin nada más en la base de pruebas: la consulta del guion no
     # filtra por persona.

@@ -88,7 +88,7 @@ describe('Opción B · la cabecera de Ajustes', () => {
   )
 
   it('en escritorio las dos cabeceras miden lo mismo y la copia del título se oculta', () => {
-    const inicio = cssAjustes.indexOf('@media (width > 768px)')
+    const inicio = cssAjustes.indexOf('@media not all and (max-width: 768px)')
     expect(inicio, 'el bloque de escritorio usa el complemento exacto del móvil').toBeGreaterThan(
       -1,
     )
@@ -97,11 +97,10 @@ describe('Opción B · la cabecera de Ajustes', () => {
       /\.settings-sidebar-header,\s*\.settings-content-header\s*\{\s*min-height:\s*84px/,
     )
     expect(escritorio).toMatch(/\.ajustes-encabezado-seccion\s*\{\s*display:\s*none/)
-    // El degradado del pie, solo en escritorio: en el móvil el relleno inferior es menor.
-    expect(escritorio).toMatch(/\.settings-content-area::after/)
-    expect(cssAjustes.match(/\.settings-content-area::after/g)).toHaveLength(1)
-    // Ningún bloque `min-width: 769px`: dejaba un hueco a anchos fraccionarios.
+    // Ningún bloque `min-width: 769px` (dejaba un hueco a anchos fraccionarios) ni
+    // sintaxis de rango (Safari no la entiende antes de la 16.4).
     expect(cssAjustes).not.toMatch(/@media\s*\(min-width:\s*769px\)/)
+    expect(cssAjustes).not.toMatch(/\(\s*width\s*[<>]/)
   })
 
   it('en el móvil la cabecera del contenido no se muestra', () => {

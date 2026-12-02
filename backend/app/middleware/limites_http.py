@@ -53,10 +53,16 @@ def demasiados_inicios(segundos: int) -> HTTPException:
 
 
 def demasiadas_recuperaciones(segundos: int) -> HTTPException:
-    """La recuperación frenada: cada una envía un correo real."""
+    """La recuperación frenada: cada una envía un correo real.
+
+    Empieza con la frase que cita el Manual de Usuario (§1.4), por decisión del
+    equipo de desarrollo (2026-12-02), y sigue diciendo cuánto falta: el
+    cliente muestra solo `detail` y no lee `Retry-After`, y el bloqueo puede
+    durar una hora.
+    """
     return demasiados(
-        f"Ya pediste varios enlaces para este correo. Espera {cuanto(segundos)} antes de pedir "
-        "otro; revisa también la carpeta de spam.",
+        f"Espera un poco antes de pedir otro enlace. Podrás pedir uno nuevo en {cuanto(segundos)}; "
+        "revisa también la carpeta de spam.",
         segundos,
     )
 

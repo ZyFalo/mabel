@@ -2990,8 +2990,15 @@
             "title": "Last 5 Safety Events"
           },
           "latency_avg_ms": {
-            "title": "Latency Avg Ms",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latency Avg Ms"
           },
           "latency_per_day_30d": {
             "items": {

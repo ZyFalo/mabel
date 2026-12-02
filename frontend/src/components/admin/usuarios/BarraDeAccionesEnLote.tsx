@@ -86,7 +86,7 @@ export default function BarraDeAccionesEnLote({
 
       {/* Lifecycle actions dropdown (disable / enable / delete) */}
       <MenuDeAcciones
-        etiqueta="Acciones"
+        etiqueta="Acciones en lote"
         deshabilitado={bulkSubmitting}
         opciones={[
           {
