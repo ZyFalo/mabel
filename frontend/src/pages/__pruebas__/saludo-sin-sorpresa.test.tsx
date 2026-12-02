@@ -130,10 +130,16 @@ describe('al saludar, Mabel se queda en su estado normal', () => {
   })
 
   it('en el modo voz', async () => {
+    // Desde el 2026-12-02 Mabel dice el saludo en voz alta en el modo voz (antes
+    // solo lo escribía): su cara normal es entonces la de hablar. Lo que se
+    // fija es lo de la decisión, ningún gesto encima. jsdom no trae `scrollTo`.
+    window.HTMLElement.prototype.scrollTo = vi.fn() as never
     servidor({ mood: 8 })
     renderEnRuta(<Voice />, { ruta: '/session/s1/voice', patron: '/session/:id/voice' })
-    await screen.findByText(SALUDO)
-    expect(estado()).toEqual(['layered-mabel--idle'])
+    // Mientras Mabel lo dice, el saludo va palabra a palabra (el resaltado).
+    await vi.waitFor(() => expect(document.body.textContent).toContain(SALUDO))
+    expect(estado()).toHaveLength(1)
+    expect(['layered-mabel--idle', 'layered-mabel--speaking']).toContain(estado()[0])
   })
 
   it('con malestar en el check-in, en el chat, serena', async () => {

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { crearEnunciado, vozDeMabel } from '../utils/vozDeMabel'
+import { avisoDeVozFallida, crearEnunciado, esperarVoces, vozDeMabel } from '../utils/vozDeMabel'
+import { useToastStore } from '../stores/toastStore'
 
 // Clave donde el botón del chat guardaba su silencio hasta el 2026-09-15.
 // Desde entonces el chat obedece a la preferencia `tts_enabled` y esta
@@ -167,6 +168,21 @@ export default function useTts({ muted, storageKey }: UseTtsOptions = {}) {
   // escribe. `cursor` marca hasta dónde del texto acumulado ya se encoló,
   // y `wordOffset` mantiene los índices de palabra continuos entre trozos
   // para que subtítulos y lip-sync no se reinicien en cada frase.
+  // Un aviso por respuesta cuando la voz no suena, no uno por frase: todas las
+  // frases de una respuesta bloqueada fallan igual (`avisoDeVozFallida`).
+  const avisadoRef = useRef<number | null>(null)
+  const avisarFallo = useCallback((codigo: string, gen: number) => {
+    if (avisadoRef.current === gen) return
+    avisadoRef.current = gen
+    useToastStore.getState().addToast({ type: 'warning', message: avisoDeVozFallida(codigo) })
+  }, [])
+
+  // Pedir la lista de voces al montar pone a Chrome a cargarla: cuando Mabel
+  // vaya a hablar, ya estará (`esperarVoces`).
+  useEffect(() => {
+    void esperarVoces()
+  }, [])
+
   const streamRef = useRef<{
     gen: number
     voice: SpeechSynthesisVoice | null
@@ -250,13 +266,14 @@ export default function useTts({ muted, storageKey }: UseTtsOptions = {}) {
           // corta este bucle: si no, retomaría en la frase siguiente.
           if (!['canceled', 'interrupted'].includes(event.error)) {
             console.error('[useTts] SpeechSynthesis:', event.error)
+            avisarFallo(event.error, gen)
           }
           resolve({ ms: 0, interrupted: true, words })
         }
 
         window.speechSynthesis.speak(utterance)
       }),
-    [],
+    [avisarFallo],
   )
 
   /** Vacía la cola hablando en orden. Solo hay un consumidor a la vez. */
@@ -273,6 +290,14 @@ export default function useTts({ muted, storageKey }: UseTtsOptions = {}) {
           if (stream.closed) break
           stream.draining = false
           return
+        }
+        // La emisión puede abrirse antes de que Chrome tenga su lista de voces:
+        // la de Mabel se busca otra vez antes de la primera frase.
+        if (!stream.voice && stream.wordOffset === 0) {
+          const pendingVoices = esperarVoces()
+          if (pendingVoices) await pendingVoices
+          if (streamRef.current !== stream || generationRef.current !== stream.gen) break
+          stream.voice = vozDeMabel()
         }
         const { ms, interrupted, words } = await speakChunk(
           next,
@@ -301,23 +326,30 @@ export default function useTts({ muted, storageKey }: UseTtsOptions = {}) {
    * emitir la primera palabra: con cuatro frases y ocho segundos de
    * generación, el estudiante escuchaba ocho segundos de silencio.
    */
-  const beginStream = useCallback((onWord?: OnWordCallback) => {
-    if (mutedRef.current || !('speechSynthesis' in window)) return
-    const gen = ++generationRef.current
-    window.speechSynthesis.cancel()
-    streamRef.current = {
-      gen,
-      voice: vozDeMabel(),
-      onWord,
-      cursor: 0,
-      wordOffset: 0,
-      queue: [],
-      draining: false,
-      closed: false,
-      ms: 0,
-    }
-    setIsSpeaking(true)
-  }, [])
+  const beginStream = useCallback(
+    (onWord?: OnWordCallback) => {
+      if (mutedRef.current) return
+      if (!('speechSynthesis' in window)) {
+        avisarFallo('no-disponible', -1)
+        return
+      }
+      const gen = ++generationRef.current
+      window.speechSynthesis.cancel()
+      streamRef.current = {
+        gen,
+        voice: vozDeMabel(),
+        onWord,
+        cursor: 0,
+        wordOffset: 0,
+        queue: [],
+        draining: false,
+        closed: false,
+        ms: 0,
+      }
+      setIsSpeaking(true)
+    },
+    [avisarFallo],
+  )
 
   /**
    * Recibe el texto acumulado hasta ahora. Solo se encola lo que ya forma
@@ -375,6 +407,7 @@ export default function useTts({ muted, storageKey }: UseTtsOptions = {}) {
 
       if (!('speechSynthesis' in window)) {
         console.error('SpeechSynthesis no está disponible.')
+        avisarFallo('no-disponible', -1)
         return 0
       }
 
@@ -383,6 +416,13 @@ export default function useTts({ muted, storageKey }: UseTtsOptions = {}) {
 
       const gen = ++generationRef.current
       window.speechSynthesis.cancel()
+      // Con la lista de voces todavía vacía, la primera frase salía con la voz
+      // por defecto del sistema (`esperarVoces`).
+      const pendingVoices = esperarVoces()
+      if (pendingVoices) {
+        await pendingVoices
+        if (generationRef.current !== gen || mutedRef.current) return 0
+      }
       // Una sola resolución de voz por respuesta, no por frase.
       const selectedVoice = vozDeMabel()
       setIsSpeaking(true)
@@ -412,7 +452,7 @@ export default function useTts({ muted, storageKey }: UseTtsOptions = {}) {
 
       return duration
     },
-    [speakChunk],
+    [speakChunk, avisarFallo],
   )
 
   /**

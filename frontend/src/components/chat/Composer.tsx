@@ -185,7 +185,13 @@ export default function Composer({
                 type="button"
                 onClick={onMuteToggle}
                 title={isMuted ? 'Activar voz de Mabel' : 'Silenciar voz de Mabel'}
-                aria-label={isMuted ? 'Activar voz de Mabel' : 'Silenciar voz de Mabel'}
+                // El nombre empieza por lo que se ve (WCAG 2.5.3): quien maneja
+                // la página con la voz dice «Voz activa» y tiene que encontrarlo.
+                aria-label={
+                  isMuted
+                    ? 'Voz silenciada: activar la voz de Mabel'
+                    : 'Voz activa: silenciar la voz de Mabel'
+                }
                 aria-pressed={isMuted}
                 className={`composer-pill${isMuted ? ' composer-pill--muted' : ''}`}
               >

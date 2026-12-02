@@ -277,7 +277,9 @@ export default function Chat() {
     // decía «Voz activa» y Mabel no abría la boca. El parámetro
     // `forceVoice` que distinguía «preguntado por voz» desapareció con
     // ella: dictar ya no necesita un permiso aparte del que da el botón.
-    if (!voiceEnabled || isMuted) {
+    // Con el panel SOS abierto por el turno, Mabel no lee encima del panel,
+    // como en el modo voz (HU-08). El panel se abría y la lectura empezaba igual.
+    if (!voiceEnabled || isMuted || useChatStore.getState().riskDetected) {
       return Promise.resolve()
     }
 

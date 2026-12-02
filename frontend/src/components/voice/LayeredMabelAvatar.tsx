@@ -94,6 +94,10 @@ const OPEN_MOUTHS = 5
 const RESTING_MOUTH = MOUTHS.length - 1
 /** Sin otra palabra en este tiempo, la frase acabó: la boca se cierra. */
 const MOUTH_CLOSE_MS = 360
+// Si al empezar a hablar no llega ninguna palabra en este tiempo, la voz no
+// las informa y la boca usa el ciclo fijo (ver «Lip sync»). La primera llega,
+// con una voz que sí las informa, a los pocos milisegundos de empezar.
+const FIRST_WORD_WAIT_MS = 700
 
 /**
  * Cuánto permanecen cerrados los ojos en cada parpadeo.
@@ -203,17 +207,45 @@ export default function LayeredMabelAvatar({
   }, [state, thinkingStage])
 
   // ── Lip sync ──────────────────────────────────────────
-  // Con señal de palabra la boca la marca la voz; sin ella, ciclo fijo.
+  // Con señal de palabra la boca la marca la voz; sin ella, ciclo fijo. Y con
+  // señal pero sin palabras también: no todas las voces dicen dónde empieza
+  // cada palabra (las de Google en Chrome para Windows y Android no lo hacen),
+  // así que si al empezar a hablar no llega ninguna en
+  // `FIRST_WORD_WAIT_MS`, ciclo fijo hasta que llegue una. Hasta
+  // el 2026-12-02 el ciclo solo corría sin `wordTick`, y Chat y Voz siempre lo
+  // pasan: con esas voces la boca se quedaba quieta mientras Mabel hablaba.
+  const lastWordTickRef = useRef(wordTick)
+  useEffect(() => {
+    lastWordTickRef.current = wordTick
+  }, [wordTick])
   useEffect(() => {
     if (state !== 'speaking' || prefersReducedMotion()) {
       setMouthIndex(RESTING_MOUTH)
       return
     }
-    if (hasWordSignal) return
-    const timer = window.setInterval(() => {
-      setMouthIndex((current) => (current + 1) % MOUTHS.length)
-    }, 130)
-    return () => window.clearInterval(timer)
+    const initialTick = lastWordTickRef.current
+    let cycle: number | undefined
+    const startCycle = () => {
+      cycle = window.setInterval(() => {
+        // Llegó una palabra: desde aquí la boca la marca la voz.
+        if (hasWordSignal && lastWordTickRef.current !== initialTick) {
+          window.clearInterval(cycle)
+          return
+        }
+        setMouthIndex((current) => (current + 1) % MOUTHS.length)
+      }, 130)
+    }
+    if (!hasWordSignal) {
+      startCycle()
+      return () => window.clearInterval(cycle)
+    }
+    const wait = window.setTimeout(() => {
+      if (lastWordTickRef.current === initialTick) startCycle()
+    }, FIRST_WORD_WAIT_MS)
+    return () => {
+      window.clearTimeout(wait)
+      window.clearInterval(cycle)
+    }
   }, [state, hasWordSignal])
 
   // Cada palabra abre la boca en un visema distinto del anterior (ciclar

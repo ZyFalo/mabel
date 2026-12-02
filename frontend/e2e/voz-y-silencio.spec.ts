@@ -309,7 +309,7 @@ test.describe('Modo voz', () => {
 test.describe('Chat: el botón y Ajustes son la misma preferencia', () => {
   test('el botón del chat cambia la preferencia guardada', async ({ page }) => {
     await preparar(page, { lectura: false, ruta: 'chat', navegador: {} })
-    await page.getByRole('button', { name: /activar voz de mabel/i }).click({ timeout: 15000 })
+    await page.getByRole('button', { name: /^Voz silenciada: activar/ }).click({ timeout: 15000 })
     await page.waitForTimeout(1200)
 
     expect(await lecturaGuardada(page), 'el botón no llegó a la preferencia').toBe(true)
@@ -337,7 +337,7 @@ test.describe('Chat: el botón y Ajustes son la misma preferencia', () => {
     await page.keyboard.press('Escape')
     await page.waitForTimeout(600)
 
-    await expect(page.getByRole('button', { name: /silenciar voz de mabel/i })).toBeVisible()
+    await expect(page.getByRole('button', { name: /^Voz activa: silenciar/ })).toBeVisible()
     await enviarEnChat(page)
     expect((await medir(page)).habladas, 'el chat abierto no se enteró del cambio').toBeGreaterThan(
       0,

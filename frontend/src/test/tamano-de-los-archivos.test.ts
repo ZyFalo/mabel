@@ -60,14 +60,14 @@ const TAMANOS = new Map(
  */
 const TECHOS: Record<string, { techo: number; motivo: string }> = {
   'pages/Voice.tsx': {
-    techo: 1012,
+    techo: 1015,
     motivo:
-      'La orquestación del turno de voz (escucha continua, interrumpir a Mabel, subtítulos, SOS, saludo) es una máquina de estados entrelazada; partirla pide pruebas de caracterización nuevas. Ya salieron las tres zonas, VoiceBubble y ControlButton (1 503 a 1 012).',
+      'La orquestación del turno de voz (escucha continua, interrumpir a Mabel, subtítulos, SOS, saludo) es una máquina de estados entrelazada; partirla pide pruebas de caracterización nuevas. Ya salieron las tres zonas, VoiceBubble y ControlButton (1 503 a 1 012). 1012 → 1015 el 2026-12-02: se marcan como dichas las respuestas que había al abrir, antes de pedir el saludo; Mabel no decía el saludo en voz alta.',
   },
   'pages/Chat.tsx': {
-    techo: 957,
+    techo: 958,
     motivo:
-      'La apertura de la conversación (saludo, mensaje pendiente, borrador), el envío y el reintento comparten estado; partirlos pide pruebas de caracterización nuevas. Ya salieron el hilo, el pie, el panel de Mabel y tres hooks (1 541 a 957).',
+      'La apertura de la conversación (saludo, mensaje pendiente, borrador), el envío y el reintento comparten estado; partirlos pide pruebas de caracterización nuevas. Ya salieron el hilo, el pie, el panel de Mabel y tres hooks (1 541 a 957). 957 → 958 el 2026-12-02: con el panel SOS abierto por el turno, el chat ya no lee la respuesta en voz alta (HU-08).',
   },
   'pages/SessionDetail.tsx': {
     techo: 910,

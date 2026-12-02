@@ -213,14 +213,13 @@ test('en el modo voz también, y el micrófono no se vuelve a abrir detrás del 
   // modelo falso. En la serie completa del 2026-10-17, con la máquina muy cargada,
   // la traza mostró 10 s entre leer la sesión y pedir sus mensajes, sin ninguna
   // petición en curso: 20 s se quedaban cortos sin que nada fallara.
-  const hablar = page.getByRole('button', { name: /^hablar$/i })
-  await expect(hablar, 'el saludo no terminó: «Hablar» sigue esperándolo').toBeEnabled({
-    timeout: 45000,
-  })
-  await hablar.click()
-
+  //
+  // Con la escucha continua encendida, al terminar el saludo el micrófono se abre
+  // solo, como tras cualquier respuesta, y oye el mensaje sin que nadie toque
+  // «Hablar» (desde el 2026-12-02: antes Mabel no decía el saludo en el modo voz
+  // y su final no reabría el micrófono). Ese es el único arranque permitido.
   await expect(panelSos(page), 'en el modo voz, la derivación no abrió el panel SOS').toBeVisible({
-    timeout: 30000,
+    timeout: 75000,
   })
   await expect.poll(() => aperturas.length, { timeout: 10000 }).toBe(1)
   await page.waitForTimeout(2000)
