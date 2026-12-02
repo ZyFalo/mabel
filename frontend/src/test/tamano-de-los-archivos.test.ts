@@ -70,9 +70,9 @@ const TECHOS: Record<string, { techo: number; motivo: string }> = {
       'La apertura de la conversación (saludo, mensaje pendiente, borrador), el envío y el reintento comparten estado; partirlos pide pruebas de caracterización nuevas. Ya salieron el hilo, el pie, el panel de Mabel y tres hooks (1 541 a 957).',
   },
   'pages/SessionDetail.tsx': {
-    techo: 902,
+    techo: 910,
     motivo:
-      'Pantalla de lectura de una conversación cerrada, fuera de la lista de este cambio; el trinquete impide que crezca hasta que se parta. 901 → 902 el 2026-12-02: la importación del guardián de conversación, que reemplaza el `/403` con el aviso y la vuelta a Inicio que promete el Manual de Usuario (§6.8).',
+      'Pantalla de lectura de una conversación cerrada, fuera de la lista de este cambio; el trinquete impide que crezca hasta que se parta. 901 → 910 el 2026-12-02: el guardián de conversación, que reemplaza el `/403` con el aviso y la vuelta a Inicio que promete el Manual de Usuario (§6.8), y la marca que descarta el efecto anterior (con StrictMode salían dos avisos).',
   },
   'pages/admin/Reports.tsx': {
     techo: 790,

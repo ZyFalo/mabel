@@ -162,6 +162,9 @@ export default function SessionDetail() {
 
   useEffect(() => {
     if (!id) return
+    // Solo el efecto vigente avisa, como en el cierre: con StrictMode (o un
+    // cambio de `id`) el anterior también falla, y salían dos avisos.
+    let cancelada = false
     loadSession(id)
       .then((s) => {
         if (!s.ended_at) {
@@ -171,8 +174,13 @@ export default function SessionDetail() {
         setSession(s as unknown as SessionData)
         return loadMessages(id)
       })
-      .catch((err) => salirDeUnaConversacionInaccesible(err, navigate, addToast))
+      .catch((err) => {
+        if (!cancelada) salirDeUnaConversacionInaccesible(err, navigate, addToast)
+      })
       .finally(() => setLoading(false))
+    return () => {
+      cancelada = true
+    }
   }, [id, loadSession, loadMessages, navigate, addToast])
 
   if (loading || !session) {
