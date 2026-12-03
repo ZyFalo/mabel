@@ -5,7 +5,7 @@
 ## 1. Dónde está hoy
 
 - **En producción** corre la versión **1.1.0** en `soymabel.com` (rama `master`). El motor activo es Mabel-Gemma4 v1, servido en Modal. Qué se desplegó y por qué: [`PLAN_DE_CIERRE_2026-10-13.md`](PLAN_DE_CIERRE_2026-10-13.md), §7 (estado) y §2 (decisiones, hasta la 87).
-- **`master` está congelado en la etiqueta `v1.1.0`** durante el piloto (decisiones 88 y 89, 2026-11-03). La 1.1.0 trae los refactors de arquitectura y estilo (⑨ ⑩ ⑪ ⑯), desplegados antes del piloto; lo que se haga ahora se valida e integra en `release/testing` y sale después del piloto. Un arreglo urgente de producción sale de una rama desde `master` y vuelve después a `release/testing`.
+- **`master` es la única rama** desde el 2026-12-03, por decisión del equipo de desarrollo: `release/testing`, `feat/*` y `wip/*` ya estaban integradas en ella y se borraron, en GitHub y en local. **Cada push a `master` despliega en producción**, así que lo nuevo se valida en local antes de subirlo. La 1.1.0 trae los refactors de arquitectura y estilo (⑨ ⑩ ⑪ ⑯); la fase de pulido llegó a `master` el 2026-12-03 sin cambiar la versión, y con ella dejó de aplicar la congelación de las decisiones 88 y 89.
 - **El piloto no ha empezado.** Lo que falta antes de invitar a los estudiantes está en la sección 2 y lo hace el PO.
 
 ## 2. Antes del piloto
@@ -26,7 +26,7 @@
 
 | Qué | Dónde |
 |---|---|
-| Código | Este repositorio, privado en GitHub. `master` es producción, `release/testing` es validación y `feat/*` es desarrollo |
+| Código | Este repositorio, privado en GitHub. `master` es la única rama y es producción: cada push despliega |
 | Modelo | El repositorio externo `ZyFalo/Gemma4-Mabel`, servido en Modal: app `mabel-api`, una T4, hasta 2 contenedores y 32 entradas a la vez ([`MODEL_TRAINING.md`](MODEL_TRAINING.md)) |
 | Aplicación y base | Railway, proyecto `mabel-app`: `mabel-umb` (el web), `Postgres` (18.6), `cron-redact` (03:00 UTC) y `cron-resumen` (12:00 UTC). Los dos crons se configuraron a mano, porque Railway ya no aplica `railway.cron.toml` ni `railway.resumen-diario.toml` a un servicio nuevo ([`DEPLOY_RUNBOOK.md`](DEPLOY_RUNBOOK.md) §5 y §5.bis) |
 | Dominio y correo | `soymabel.com`, detrás de Cloudflare. El correo saliente va por Resend, con el dominio verificado |
@@ -36,7 +36,7 @@
 
 - **Entorno local**: [`LOCAL_DEV_SETUP.md`](LOCAL_DEV_SETUP.md).
 - **Pruebas y CI**: [`TESTING_STRATEGY.md`](TESTING_STRATEGY.md). Las e2e corren a demanda, nunca en cada push (§4.4 y §5).
-- **Desplegar**: lo validado en `release/testing` pasa a `master`, y Railway lo despliega solo; durante el piloto, no (decisión 88). Si Railway no despliega: [`DEPLOY_RUNBOOK.md`](DEPLOY_RUNBOOK.md) §6.0.
+- **Desplegar**: Railway despliega solo cada push a `master`, así que se sube únicamente lo validado en local. Si Railway no despliega: [`DEPLOY_RUNBOOK.md`](DEPLOY_RUNBOOK.md) §6.0.
 - **Entregar el repositorio** a otra persona: se clona, no se copia la carpeta ([`DEPLOY_RUNBOOK.md`](DEPLOY_RUNBOOK.md) §8.bis).
 - **Cambiar de modelo**: [`COMO_CONECTAR_OTRO_MODELO.md`](COMO_CONECTAR_OTRO_MODELO.md). **Llevarlo a otra universidad**: [`COMO_ADAPTAR_A_OTRA_UNIVERSIDAD.md`](COMO_ADAPTAR_A_OTRA_UNIVERSIDAD.md).
 

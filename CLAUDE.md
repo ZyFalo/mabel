@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) and any other AI consuming this repository's documentation. It is the canonical entry point.
 
-> **Estado**: alineado al 2026-11-02 · rama `release/testing` (rediseño D1 del panel y del estudiante; retiro de los instrumentos del estudio, decisión 63; la institución en un solo archivo, C2; motores declarados; detección en dos capas; sesiones revocables y cabeceras de seguridad)
+> **Estado**: alineado al 2026-11-02 · rama `master`, la única desde el 2026-12-03 (rediseño D1 del panel y del estudiante; retiro de los instrumentos del estudio, decisión 63; la institución en un solo archivo, C2; motores declarados; detección en dos capas; sesiones revocables y cabeceras de seguridad)
 > **Para navegación de la documentación**: ver `docs/README.md`.
 
 ## Project Overview
@@ -11,7 +11,7 @@ This file provides guidance to Claude Code (claude.ai/code) and any other AI con
 
 **Current phase**: Fases 1-8 implemented and merged to `master` (pilotable + admin panel + retention cron). Fase 9 (avatar 3D) closed as a design decision (PO decision 3, 2026-10-13): the 2D layered avatar is final, and 3D is future work of the thesis. Fase 10 (testing/deployment polish) pending. See `docs/FASES_IMPLEMENTACION.md`.
 
-**Branches** (renamed 2026-09-08): `master` is the default branch — it replaced `main`, which was deleted from the remote. `release/testing` for validation, `feat/*` for development. **During the pilot `master` is frozen at the `v1.1.0` tag** (decisions 88 and 89, 2026-11-03): the ⑨ ⑩ ⑪ ⑯ refactors shipped before the pilot as 1.1.0; any further work is validated and merged into `release/testing` and ships after the pilot; never merge into `master` meanwhile. An urgent production fix branches from `master` and is merged back into `release/testing`. Any Railway service or clone still pointing at `main` must be repointed.
+**Branches** (renamed 2026-09-08): `master` is the default branch — it replaced `main`, which was deleted from the remote — and, since 2026-12-03, **the only one**, by decision of the development team: the source of truth. `release/testing`, `feat/*` and `wip/*` were already merged into it and were deleted that day, on GitHub and in the local clone. **Every push to `master` deploys production** (Railway deploys it on its own), so work is validated locally before it is pushed (the commands below; `docs/TESTING_STRATEGY.md`). The freeze of decisions 88 and 89 (2026-11-03) no longer applies: the polishing phase reached `master` on 2026-12-03 with the version still at 1.1.0. Any Railway service or clone still pointing at `main` or `release/testing` must be repointed.
 
 **Hosting**: hybrid Railway + Modal.com (NOT 100% local as earlier drafts said).
 - Backend (FastAPI), Frontend (built SPA), Postgres → Railway (container PaaS).
