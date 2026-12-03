@@ -204,6 +204,43 @@ test('los títulos caen en el mismo sitio en las siete páginas', async ({ page 
   }
 })
 
+test('el documento no se desplaza en vertical: lo que desplaza es <main>', async ({ page }) => {
+  // Barrido del 2026-12-02: a 390×844, el texto `sr-only` de cada tarjeta de
+  // Usuarios se colocaba respecto a la página, fuera de <main>, y estiraba el
+  // documento hasta 3970 px; al acabar la lista, la página seguía bajando en
+  // blanco. La matriz de los 17 tamaños mide el desplazamiento lateral, no
+  // este. Se mide en el teléfono y en la tableta, donde las tablas son
+  // tarjetas, y en escritorio.
+  test.setTimeout(120_000)
+  await entrarComoPersonal(page, 'admin')
+  const crecen: string[] = []
+  for (const t of [
+    { ancho: 390, alto: 844 },
+    { ancho: 768, alto: 1024 },
+    { ancho: 1440, alto: 900 },
+  ]) {
+    await page.setViewportSize({ width: t.ancho, height: t.alto })
+    for (const ruta of [
+      '/admin',
+      '/admin/safety-events',
+      '/admin/reports',
+      '/admin/users',
+      '/admin/metrics',
+      '/admin/config',
+      '/admin/logs',
+    ]) {
+      await page.goto(ruta)
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+      await esperarQuietud(page)
+      const sobra = await page.evaluate(
+        () => document.documentElement.scrollHeight - document.documentElement.clientHeight,
+      )
+      if (sobra > 1) crecen.push(`${t.ancho}×${t.alto} ${ruta}: ${sobra} px de más`)
+    }
+  }
+  expect(crecen, `\n${crecen.join('\n')}\n`).toEqual([])
+})
+
 test('en el móvil, el menú cerrado no asoma por el borde', async ({ page }) => {
   // Guardado a la izquierda, el cajón dejaba asomar su sombra: una franja
   // gris de 24 px en el borde de cada página. Abierto, la sombra sí va.

@@ -69,7 +69,7 @@ function BotonLimpiar({ onReset }: { onReset: () => void }) {
       }}
     >
       <X size={12} aria-hidden="true" />
-      <span>Limpiar filtros</span>
+      <span>Quitar los filtros y ver todo</span>
     </button>
   )
 }

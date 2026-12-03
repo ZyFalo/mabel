@@ -1,3 +1,4 @@
+import { StrictMode } from 'react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { act, render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
@@ -18,8 +19,8 @@ import {
  * Con un id inexistente (404), ajeno (403) o mal formado (422), el chat volvía
  * a Inicio sin decir nada, y el modo voz y el cierre se quedaban en su
  * pantalla con otra persona, o nadie, detrás: el cierre decía «Gracias por
- * conversar conmigo» ante un id ajeno. El detalle sí avisaba (`/403`). Ahora
- * los tres usan el mismo guardián.
+ * conversar conmigo» ante un id ajeno. El detalle mandaba a `/403` («Acceso
+ * denegado») con cualquier fallo. Ahora los cuatro usan el mismo guardián.
  */
 
 vi.mock('../../api/client', () => ({
@@ -75,6 +76,7 @@ describe.each([
   ['el cierre', 'SessionEnd', '/session/s9/end', '/session/:id/end', 403],
   ['el chat', 'Chat', '/session/s9/chat', '/session/:id/chat', 404],
   ['el modo voz', 'Voice', '/session/s9/voice', '/session/:id/voice', 422],
+  ['el detalle', 'SessionDetail', '/session/s9/detail', '/session/:id/detail', 404],
 ] as const)('en %s', (_d, pagina, ruta, patron, estado) => {
   beforeEach(() => {
     useToastStore.setState({ toasts: [] })
@@ -106,5 +108,54 @@ describe.each([
       AVISO_CONVERSACION_NO_ENCONTRADA,
     )
     expect(screen.queryByText('Gracias por conversar conmigo')).toBeNull()
+  })
+})
+
+/**
+ * Con StrictMode (desarrollo), React monta los efectos dos veces: el primero
+ * falla también, y el detalle avisaba dos veces (barrido del 2026-12-02). El
+ * cierre, el modo voz y el detalle descartan el efecto anterior con una marca.
+ * El chat no está aquí, y no es un olvido: carga una sola vez por conversación
+ * (`initRef`), y bajo StrictMode esa carga queda en el efecto descartado, así
+ * que en desarrollo un enlace roto al chat no avisa. En la compilación de
+ * producción no hay doble montaje y avisa, como fija el bloque de arriba.
+ */
+describe.each([
+  ['el cierre', 'SessionEnd', '/session/s9/end', '/session/:id/end', 403],
+  ['el modo voz', 'Voice', '/session/s9/voice', '/session/:id/voice', 422],
+  ['el detalle', 'SessionDetail', '/session/s9/detail', '/session/:id/detail', 404],
+] as const)('en %s, con StrictMode', (_d, pagina, ruta, patron, estado) => {
+  beforeEach(() => {
+    useToastStore.setState({ toasts: [] })
+    usePreferencesStore.setState({
+      preferences: PREFERENCIAS,
+      loading: false,
+      hasPreferences: true,
+    })
+    useChatStore.setState({ messages: [], currentSession: null, messagesSessionId: null })
+    vi.mocked(apiClient.get).mockImplementation((() => Promise.reject(error(estado))) as never)
+  })
+
+  it('avisa una sola vez aunque los efectos se monten dos veces', async () => {
+    const { default: Pagina } = await import(`../../pages/${pagina}.tsx`)
+    render(
+      <StrictMode>
+        <MemoryRouter initialEntries={[ruta]}>
+          <Routes>
+            <Route path={patron} element={<Pagina />} />
+            <Route path="/home" element={<p>Pantalla de inicio</p>} />
+          </Routes>
+        </MemoryRouter>
+      </StrictMode>,
+    )
+    expect(await screen.findByText('Pantalla de inicio')).toBeInTheDocument()
+    await act(async () => {
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    const avisos = useToastStore
+      .getState()
+      .toasts.filter((t) => t.message === AVISO_CONVERSACION_NO_ENCONTRADA)
+    expect(avisos).toHaveLength(1)
   })
 })

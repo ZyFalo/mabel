@@ -132,7 +132,7 @@ export default function ResetPassword() {
               letterSpacing: '-0.015em',
             }}
           >
-            Enlace inválido
+            Enlace no válido
           </h1>
           <p
             style={{

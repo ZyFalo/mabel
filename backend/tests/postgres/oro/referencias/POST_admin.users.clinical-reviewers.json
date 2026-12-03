@@ -151,7 +151,7 @@
         "estado": 409,
         "tipo": "application/json",
         "cuerpo": {
-          "detail": "Ya hay una cuenta con ese correo. Si es la persona de Bienestar, dale el rol desde su ficha."
+          "detail": "Ese correo ya tiene cuenta."
         }
       },
       "efecto": {}

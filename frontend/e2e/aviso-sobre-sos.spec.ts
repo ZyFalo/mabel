@@ -39,7 +39,7 @@ async function abrirChatConAviso(page: Page) {
   )
   await page.goto(`/session/${sesionId}/chat`)
   await expect(page.getByRole('button', { name: SOS })).toBeVisible()
-  await page.getByRole('button', { name: /^(Activar|Silenciar) voz de Mabel$/ }).click()
+  await page.getByRole('button', { name: /^Voz (activa|silenciada): / }).click()
   await expect(page.getByText(AVISO)).toBeVisible()
 }
 

@@ -322,6 +322,8 @@ class TestRecuperacion:
 
         assert frenado.value.status_code == 429
         assert servicio.llamadas == 5, "con la cuenta frenada se envió otro correo"
+        # Empieza con la frase del Manual de Usuario (§1.4, 2026-12-02) y dice cuánto falta.
+        assert frenado.value.detail.startswith("Espera un poco antes de pedir otro enlace.")
         assert "spam" in frenado.value.detail
 
 
@@ -451,7 +453,7 @@ _TEXTOS_DEL_FRENO = {
         "900",
     ),
     "recuperación": (
-        "Ya pediste varios enlaces para este correo. Espera 1 hora antes de pedir otro; "
+        "Espera un poco antes de pedir otro enlace. Podrás pedir uno nuevo en 1 hora; "
         "revisa también la carpeta de spam.",
         "3600",
     ),

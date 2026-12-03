@@ -1370,14 +1370,14 @@ body.modo-voz main {
    barra superior horizontal scrolleable + el contenido pasa debajo.
 
    Redesign mobile 2026-05-26: respetar safe-area-inset top/bottom
-   (notch + home indicator iOS PWA), eliminar el breadcrumb header
+   (notch + home indicator iOS PWA), ocultar la cabecera del contenido
    redundante, exponer close button prominente en la barra superior,
    y dejar el contenido fullscreen sin padding del backdrop.
    ============================================================ */
 
 /* Close button del sidebar header: visible SOLO en mobile. En desktop
-   el close vive en el breadcrumb header del content area (coherente
-   con el split layout). */
+   el close vive en la cabecera del contenido, junto al título de la
+   sección (coherente con el split layout). */
 .settings-sidebar-close-mobile {
   display: none;
 }
@@ -1407,7 +1407,7 @@ body.modo-voz main {
   }
   /* Header del sidebar es la barra superior fija en mobile.
      `padding-top` incluye safe-area-inset-top para que el reloj /
-     notch de iOS no tape el título "Ajustes / Preferencias". */
+     notch de iOS no tape el título «Ajustes». */
   .settings-sidebar-header {
     padding: calc(14px + var(--safe-top)) 16px 10px !important;
     border-bottom: 1px solid var(--ink-200) !important;
@@ -1463,11 +1463,10 @@ body.modo-voz main {
     flex: 1 1 auto !important;
     min-height: 0 !important;
   }
-  /* Breadcrumb redundante en mobile: ya tenemos la nav-list con la
-     tab activa visible arriba. Ocultar el breadcrumb "Ajustes /
-     Privacidad / ×" libera ~50px de vertical y elimina el "doble
-     header" feo. El close × ahora vive en el sidebar header. */
-  .settings-breadcrumb-header {
+  /* La cabecera del contenido (título de la sección y ×) no se muestra en
+     el móvil: la pestaña activa ya se ve arriba, el título va al comienzo
+     de la sección y la × vive en la barra superior. Libera ~50 px. */
+  .settings-content-header {
     display: none !important;
   }
   /* Content padding sin safe-area-bottom — decisión 2026-05-26

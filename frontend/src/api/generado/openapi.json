@@ -7172,7 +7172,14 @@
             "title": "Reports Pending"
           },
           "latency_avg_ms": {
-            "type": "integer",
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Latency Avg Ms"
           },
           "rating_avg_30d": {

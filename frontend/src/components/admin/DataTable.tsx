@@ -394,8 +394,10 @@ export default function DataTable<T>({
             <tr>
               {renderExpanded && (
                 // Texto para el lector y no `aria-label`: axe exige que una
-                // cabecera tenga texto propio (`empty-table-header`).
-                <th scope="col" style={{ width: 36 }}>
+                // cabecera tenga texto propio (`empty-table-header`). Lleva la
+                // línea inferior de las demás: sin ella la cabecera quedaba
+                // con una muesca sobre la columna de la flecha (2026-12-02).
+                <th scope="col" style={{ width: 36, borderBottom: '1px solid var(--ink-200)' }}>
                   <span className="sr-only">Detalle</span>
                 </th>
               )}

@@ -77,7 +77,7 @@
         "estado": 409,
         "tipo": "application/json",
         "cuerpo": {
-          "detail": "Este email ya está registrado"
+          "detail": "Este correo ya está registrado. Inicia sesión o recupera tu contraseña."
         }
       },
       "efecto": {}

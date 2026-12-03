@@ -1,5 +1,6 @@
 import { Volume2 } from 'lucide-react'
 import SectionHeader from './primitives/SectionHeader'
+import { TEXTO_DE_SECCION } from './textosDeAjustes'
 import SettingsGroup from './primitives/SettingsGroup'
 import SettingsRow from './primitives/SettingsRow'
 import Interruptor from './primitives/Interruptor'
@@ -26,10 +27,10 @@ export default function VoiceSection({
   previewPlaying,
   previewVoice,
 }: VoiceSectionProps) {
-  const sectionTitle = 'Voz'
+  const sectionTitle = TEXTO_DE_SECCION.voice.titulo
   return (
     <section aria-label={sectionTitle}>
-      <SectionHeader title={sectionTitle} desc="Si Mabel te habla en voz alta, y cómo." />
+      <SectionHeader title={sectionTitle} desc={TEXTO_DE_SECCION.voice.descripcion} />
 
       {/* Un solo grupo: la voz general arriba y, colgando de ella, lo que
           depende de ella. Hasta el 2026-09-15 los cuatro controles iban en

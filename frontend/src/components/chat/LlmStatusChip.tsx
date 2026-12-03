@@ -3,8 +3,9 @@
  *
  * Fusiona dos señales que antes iban separadas: si la sesión está activa
  * o finalizada, y cómo está el LLM (warm/cold/down/unknown, capa 4 del UX
- * de espera). En escritorio se lee «Activa · Mabel lista»; en móvil solo la
- * parte del LLM para no apretar el header.
+ * de espera). En escritorio se lee «Mabel lista», «Mabel despertando» o «Mabel
+ * no disponible», como lo cita el Manual de Usuario (hasta el 2026-12-02 llevaba
+ * delante «Activa ·»); en móvil, solo un punto para no apretar el header.
  *
  * ACCESIBILIDAD (audit 2026-05-24): es un <button> con popover-on-click
  * (Enter/Space abre, Esc cierra, click fuera cierra).
@@ -45,7 +46,7 @@ interface LlmStatusChipProps {
   provider?: LlmProvider
   /** Sesión terminada → píldora gris «Finalizada», sin popover. */
   sessionEnded?: boolean
-  /** Móvil: omite el prefijo «Activa ·». */
+  /** Móvil: un punto sin texto, con el mismo nombre accesible y el mismo popover. */
   compact?: boolean
   /**
    * Lo pinta el lado del estudiante (P05, 2026-10-17): el nombre accesible no
@@ -165,7 +166,7 @@ export default function LlmStatusChip({
     )
   }
 
-  const label = compact ? p.label : `Activa · ${p.label}`
+  const label = p.label
 
   return (
     <span style={{ position: 'relative', display: 'inline-flex', minWidth: 0 }}>

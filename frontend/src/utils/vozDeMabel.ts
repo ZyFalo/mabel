@@ -201,6 +201,58 @@ export function vozDeMabel(): SpeechSynthesisVoice | null {
 }
 
 /**
+ * Espera a que el navegador tenga su lista de voces, como mucho `ms`.
+ *
+ * En Chrome la primera consulta devuelve una lista vacía y las voces llegan
+ * después, con `voiceschanged`: medido en un Mac el 2026-12-02, 0 voces y,
+ * 296 ms más tarde, 180. Sin esperarla, la primera frase de Mabel salía con la
+ * voz por defecto del sistema y no con la suya. Consultar la lista es además
+ * lo que pone a Chrome a cargarla. Donde no existe ese evento (o en los dobles
+ * de las pruebas), no hay nada que esperar. Devuelve `null` cuando no hay nada
+ * que esperar, para que quien la llama no difiera la voz sin necesidad.
+ */
+export function esperarVoces(ms = 1000): Promise<void> | null {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return null
+  const sintesis = window.speechSynthesis
+  if (sintesis.getVoices().length > 0 || !('onvoiceschanged' in sintesis)) return null
+  // Una sola espera por navegador, compartida por quien llegue mientras dura:
+  // si las voces no llegaron a tiempo una vez, esperar otra no las trae.
+  if (vocesYaEsperadas.has(sintesis)) return null
+  const enCurso = esperasDeVoces.get(sintesis)
+  if (enCurso) return enCurso
+  const espera = new Promise<void>((resolve) => {
+    const listo = () => {
+      window.clearTimeout(tope)
+      sintesis.removeEventListener('voiceschanged', listo)
+      vocesYaEsperadas.add(sintesis)
+      resolve()
+    }
+    const tope = window.setTimeout(listo, ms)
+    sintesis.addEventListener('voiceschanged', listo)
+  })
+  esperasDeVoces.set(sintesis, espera)
+  return espera
+}
+const esperasDeVoces = new WeakMap<SpeechSynthesis, Promise<void>>()
+const vocesYaEsperadas = new WeakSet<SpeechSynthesis>()
+
+/**
+ * Qué decirle al estudiante cuando la voz de Mabel no pudo sonar (2026-12-02).
+ *
+ * Hasta entonces el fallo solo quedaba en la consola, y quien esperaba oírla no
+ * sabía por qué callaba. El más común es `not-allowed`: Chrome no deja hablar a
+ * una página hasta que se la toca, y al recargar el modo voz el saludo quedaba
+ * escrito y mudo. Sin síntesis de voz, el texto es el del Manual de Usuario.
+ */
+export function avisoDeVozFallida(codigo: string): string {
+  if (codigo === 'no-disponible') return 'La síntesis de voz no está disponible en este navegador.'
+  if (codigo === 'not-allowed') {
+    return 'El navegador no dejó que Mabel hablara todavía. Toca la pantalla y la escucharás en su próxima respuesta.'
+  }
+  return 'No pudimos reproducir la voz de Mabel. Su respuesta está escrita en pantalla.'
+}
+
+/**
  * Un enunciado con la voz de Mabel: la voz, el idioma, la velocidad y el tono
  * con que habla en el chat y en el modo voz. «Probar voz» usa este mismo, para
  * que el ejemplo suene como ella.

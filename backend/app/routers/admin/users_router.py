@@ -409,7 +409,7 @@ async def create_clinical_reviewer(
         if str(e) == "EMAIL_ALREADY_EXISTS":
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail="Ya hay una cuenta con ese correo. Si es la persona de Bienestar, dale el rol desde su ficha.",
+                detail="Ese correo ya tiene cuenta.",
             )
         raise
 

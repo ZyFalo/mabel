@@ -282,6 +282,10 @@ export default function Voice() {
         await loadMessages(id)
         if (cancelled) return
         const msgs = useChatStore.getState().messages
+        // Lo que había al abrir ya pasó; el saludo que viene, no. Marcarlo aquí y
+        // no al primer render con mensajes: ese era el del saludo, y Mabel no lo decía.
+        msgs.forEach((m) => m.role === 'assistant' && ttsHandledRef.current.add(m.id))
+        initialMessagesMarkedRef.current = true
         if (msgs.length === 0 && session.checkin_completed_at) {
           // Mientras llega el saludo, Mabel está pensando (2026-09-26). Es
           // la primera llamada al modelo de la sesión, la que más

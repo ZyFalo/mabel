@@ -285,7 +285,7 @@ export default function ReportModal({ messageId, onClose, onReported }: ReportMo
               onChange={(e) => setDetails(e.target.value.slice(0, 1000))}
               maxLength={1000}
               rows={3}
-              placeholder="Describe el problema..."
+              placeholder="Describe el problema…"
               style={{
                 width: '100%',
                 padding: '11px 14px',

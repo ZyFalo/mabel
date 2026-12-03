@@ -101,7 +101,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
   ```json
   {"id": "uuid", "email": "string", "display_name": "string", "role": "student", "created_at": "iso8601"}
   ```
-- **Errores**: 409 `"Este email ya está registrado"` (DUPLICATE_EMAIL); 422 validación.
+- **Errores**: 409 `"Este correo ya está registrado. Inicia sesión o recupera tu contraseña."` (el texto del Manual de Usuario, 2026-12-02) (DUPLICATE_EMAIL); 422 validación.
 - **Audit log**: `action="user_register"`, `details={email_masked}` (lo emite `AuthService.register` en la misma transacción — D-12 atómico). Hasta el 2026-09-22 llevaba el correo en claro (R-1).
 - **Implementación**: `auth_router.py:31` → `AuthService.register()`
 - **Notas**: solo emails `@academia.umb.edu.co` (configurable vía `INSTITUTIONAL_EMAIL_DOMAINS`). El admin no se registra por aquí (seed vía `scripts/seed_admin.py`), ni la revisión clínica, que se da de alta desde el panel (`POST /admin/users/clinical-reviewers`, desde el 2026-10-17).
@@ -643,7 +643,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
   - escribe su fila en la bitácora;
   - guarda un enlace para elegir contraseña en `password_reset_tokens`, que caduca a las **72 horas**.
   Después del commit manda el correo `alta_de_revision_clinica` con ese enlace (`/reset-password/<token>`).
-- **Errores**: 409 `"Ya hay una cuenta con ese correo. Si es la persona de Bienestar, dale el rol desde su ficha."` (EMAIL_ALREADY_EXISTS, sin distinguir mayúsculas; no crea nada; también cuando dos altas del mismo correo llegan a la vez y la base rechaza la segunda); 422 validación; 403 si no es administrador.
+- **Errores**: 409 `"Ese correo ya tiene cuenta."` (el texto del Manual de Usuario, 2026-12-02; el manual explica que entonces se le da el rol desde su ficha) (EMAIL_ALREADY_EXISTS, sin distinguir mayúsculas; no crea nada; también cuando dos altas del mismo correo llegan a la vez y la base rechaza la segunda); 422 validación; 403 si no es administrador.
 - **El enlace**: usar cualquier enlace de la cuenta cierra los demás, y retirarle el rol clínico (`PATCH /role`) también.
 - **Audit log**: `action="grant_clinical_reviewer"`, `target_type="user"`, `details={reason, previous_role: null, new_account: true}`: la misma acción que conceder el rol, para que el filtro de la bitácora responda «quién recibió acceso a identidades y por qué».
 - **Implementación**: `backend/app/routers/admin/users_router.py` (`create_clinical_reviewer`) → `AdminUsersService.create_clinical_reviewer`. Tests: `backend/tests/test_alta_de_revision_clinica.py`.
@@ -785,7 +785,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 - **Sin `sus_avg`** desde el 2026-10-18 (cambio `retiro-del-estudio`, decisión 63 del PO): la clave no llega, ni nula. Los cuestionarios del estudio se hacen y se analizan fuera de la aplicación, y el Resumen ya no consulta `survey_responses`.
 - **Sin `mood_distribution_30d`** desde el 2026-10-17 (cambio `alcances-del-admin`, decisión 35 del PO): el panel no lee el check-in. Con un grupo de una persona, «Cómo se sienten» era el ánimo de esa persona.
 - **`last_5_safety_events`** (2026-10-13): los cinco últimos eventos (hasta entonces, treinta para agruparlos por conversación), con `id`, `event_type`, `severity`, `status` y `created_on`, el día en Bogotá, y nada más: ni `created_at` ni la conversación (`eventos-sueltos`). El orden dentro de un día no sigue la hora. El Resumen es del administrador, que no recibe la hora de un evento.
-- **`latency_avg_ms` y `latency_per_day_30d`** (2026-10-17, `saludo-con-latido`): sin el saludo con que Mabel abre la conversación (`meta.greeting = true`). No responde a ningún mensaje, y su espera es sobre todo la del arranque del modelo. Ver `GET /admin/metrics/technical`.
+- **`latency_avg_ms` y `latency_per_day_30d`** (2026-10-17, `saludo-con-latido`): sin el saludo con que Mabel abre la conversación (`meta.greeting = true`). No responde a ningún mensaje, y su espera es sobre todo la del arranque del modelo. Ver `GET /admin/metrics/technical`. **`latency_avg_ms` es `null` si en los 30 días no hay ninguna respuesta medida** (2026-12-02): era 0, y el panel pintaba «0,00 s» con el punto verde del objetivo; el cliente dice entonces «Aún no hay respuestas medidas».
 - **Implementación**: `admin/metrics_router.py:43`
 
 #### GET /admin/metrics/usage

@@ -5,6 +5,7 @@ import { eliminarSesion } from '../api/sesiones'
 import ConfirmDeleteSessionModal from '../components/chat/ConfirmDeleteSessionModal'
 import HeartRating from '../components/chat/HeartRating'
 import { useToastStore } from '../stores/toastStore'
+import { salirDeUnaConversacionInaccesible } from '../utils/guardianDeConversacion'
 import {
   ArrowLeft,
   Calendar,
@@ -161,6 +162,9 @@ export default function SessionDetail() {
 
   useEffect(() => {
     if (!id) return
+    // Solo el efecto vigente avisa, como en el cierre: con StrictMode (o un
+    // cambio de `id`) el anterior también falla, y salían dos avisos.
+    let cancelada = false
     loadSession(id)
       .then((s) => {
         if (!s.ended_at) {
@@ -170,9 +174,14 @@ export default function SessionDetail() {
         setSession(s as unknown as SessionData)
         return loadMessages(id)
       })
-      .catch(() => navigate('/403', { replace: true }))
+      .catch((err) => {
+        if (!cancelada) salirDeUnaConversacionInaccesible(err, navigate, addToast)
+      })
       .finally(() => setLoading(false))
-  }, [id, loadSession, loadMessages, navigate])
+    return () => {
+      cancelada = true
+    }
+  }, [id, loadSession, loadMessages, navigate, addToast])
 
   if (loading || !session) {
     return (

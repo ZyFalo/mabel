@@ -58,7 +58,10 @@ async def register(
         )
     except ValueError as e:
         if str(e) == "DUPLICATE_EMAIL":
-            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Este email ya está registrado")
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Este correo ya está registrado. Inicia sesión o recupera tu contraseña.",
+            )
         raise
     return user
 

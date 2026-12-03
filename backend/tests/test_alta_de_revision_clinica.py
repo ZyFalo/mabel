@@ -205,7 +205,9 @@ class TestLasGuardas:
         respuesta = await _dar_de_alta(db)
 
         assert respuesta.status_code == 409
-        assert "dale el rol desde su ficha" in respuesta.json()["detail"]
+        # El texto del Manual de Usuario (§17.1, 2026-12-02); el manual explica que
+        # entonces se le da el rol desde su ficha.
+        assert respuesta.json()["detail"] == "Ese correo ya tiene cuenta."
         assert db.added == [] and db.commit_count == 0
         assert _Correo.enviados == []
         assert existente.role == "student"

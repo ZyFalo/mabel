@@ -40,6 +40,9 @@ Object.defineProperty(window, 'matchMedia', {
 
 window.HTMLElement.prototype.scrollIntoView = vi.fn()
 window.scrollTo = vi.fn() as never
+// jsdom tampoco trae `scrollTo` en los elementos: el modo voz lo usa para seguir
+// la línea que Mabel está diciendo, y desde el 2026-12-02 dice también el saludo.
+window.HTMLElement.prototype.scrollTo = vi.fn() as never
 
 Object.defineProperty(window, 'speechSynthesis', {
   writable: true,

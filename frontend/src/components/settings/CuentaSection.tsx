@@ -7,6 +7,7 @@ import { formatApiError } from '../../utils/apiError'
 import Input from './primitives/Input'
 import PrimaryButton from './primitives/PrimaryButton'
 import SectionHeader from './primitives/SectionHeader'
+import { TEXTO_DE_SECCION } from './textosDeAjustes'
 import SettingsGroup from './primitives/SettingsGroup'
 import SettingsRow from './primitives/SettingsRow'
 import SecondaryButton from './primitives/SecondaryButton'
@@ -22,7 +23,7 @@ export default function CuentaSection({
   onChangePassword,
   onDeleteAccount,
 }: CuentaSectionProps) {
-  const sectionTitle = 'Cuenta'
+  const sectionTitle = TEXTO_DE_SECCION.account.titulo
   const usuario = useAuthStore((s) => s.user)
   const setUser = useAuthStore((s) => s.setUser)
   const addToast = useToastStore((s) => s.addToast)
@@ -52,7 +53,7 @@ export default function CuentaSection({
 
   return (
     <section aria-label={sectionTitle}>
-      <SectionHeader title={sectionTitle} desc="Tu nombre, tu correo y tu contraseña." />
+      <SectionHeader title={sectionTitle} desc={TEXTO_DE_SECCION.account.descripcion} />
 
       {/* El nombre es el único dato personal que el estudiante puede
           cambiar. Da soporte al derecho de rectificación (Ley 1581 art. 8.c),

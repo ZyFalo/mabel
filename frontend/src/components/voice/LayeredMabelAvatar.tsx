@@ -203,17 +203,31 @@ export default function LayeredMabelAvatar({
   }, [state, thinkingStage])
 
   // ── Lip sync ──────────────────────────────────────────
-  // Con señal de palabra la boca la marca la voz; sin ella, ciclo fijo.
+  // Como lo describe la tesis (3.7.11.7): la boca arranca a ritmo fijo y, en
+  // cuanto la voz informa la primera palabra, la voz toma el control para el
+  // resto de la locución. Ninguna voz deja la boca quieta mientras suena,
+  // tampoco las que no informan las palabras (las de Google en Chrome para
+  // Windows y Android). Hasta el 2026-12-02 el ritmo fijo solo corría sin
+  // `wordTick`, y Chat y Voz siempre lo pasan: con esas voces, boca quieta.
+  const lastWordTickRef = useRef(wordTick)
+  useEffect(() => {
+    lastWordTickRef.current = wordTick
+  }, [wordTick])
   useEffect(() => {
     if (state !== 'speaking' || prefersReducedMotion()) {
       setMouthIndex(RESTING_MOUTH)
       return
     }
-    if (hasWordSignal) return
-    const timer = window.setInterval(() => {
+    const initialTick = lastWordTickRef.current
+    const cycle = window.setInterval(() => {
+      // Llegó una palabra: desde aquí la boca la marca la voz.
+      if (hasWordSignal && lastWordTickRef.current !== initialTick) {
+        window.clearInterval(cycle)
+        return
+      }
       setMouthIndex((current) => (current + 1) % MOUTHS.length)
     }, 130)
-    return () => window.clearInterval(timer)
+    return () => window.clearInterval(cycle)
   }, [state, hasWordSignal])
 
   // Cada palabra abre la boca en un visema distinto del anterior (ciclar

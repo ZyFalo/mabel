@@ -193,3 +193,78 @@
   line-height: 1.5;
   color: var(--ink-500);
 }
+
+/* ── Cabecera del contenido y menú (por decisión del equipo de desarrollo,
+   2026-12-02) ───────────────────────────────────────────────────────────── */
+/* En escritorio las dos cabeceras miden lo mismo, así sus líneas inferiores
+   quedan alineadas (antes: 60 px la del menú y 62 la del contenido). Es
+   `min-height` y no `height`: con letra agrandada la cabecera crece en vez de
+   desbordarse. `not all and (max-width: 768px)` es el complemento exacto del
+   móvil, sin el hueco que dejaba `min-width: 769px` a anchos fraccionarios
+   (zoom), y sin la sintaxis de rango (`width > 768px`), que Safari no entiende
+   antes de la 16.4. */
+@media not all and (max-width: 768px) {
+  .settings-sidebar-header,
+  .settings-content-header {
+    min-height: 84px;
+    box-sizing: border-box;
+  }
+  /* El título de la sección ya está en la cabecera del contenido. */
+  .settings-content-inner .ajustes-encabezado-seccion {
+    display: none;
+  }
+}
+.settings-content-header-title {
+  margin: 0;
+  font-size: var(--text-2xl);
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--ink-900);
+}
+.settings-content-header-desc {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-sm);
+  line-height: 1.4;
+  color: var(--ink-500);
+}
+/* La línea de las filas anidadas (Voz) terminaba contra el borde de la
+   tarjeta: la última fila ya no lleva relleno inferior propio. */
+.ajustes-fila--anidada:last-child {
+  padding-bottom: 0;
+  margin-bottom: var(--space-3);
+}
+/* Resumen de la cuenta al pie del menú, solo en escritorio. */
+.ajustes-resumen-cuenta {
+  margin: 0 var(--space-3) var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--ink-200);
+  border-radius: var(--r-md);
+  background: var(--white);
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+}
+.ajustes-resumen-texto {
+  min-width: 0;
+  display: grid;
+}
+.ajustes-resumen-nombre {
+  font-size: var(--text-sm);
+  font-weight: 700;
+  color: var(--ink-900);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ajustes-resumen-correo {
+  font-size: var(--text-xs);
+  color: var(--ink-500);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 768px) {
+  .ajustes-resumen-cuenta {
+    display: none;
+  }
+}

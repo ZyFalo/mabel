@@ -89,7 +89,7 @@ export default function ForgotPassword() {
             Recuperar contraseña
           </h1>
           <p style={{ fontSize: 13.5, color: 'var(--ink-500)', margin: '0 0 18px' }}>
-            Ingresa tu email institucional y te enviaremos instrucciones.
+            Ingresa tu correo institucional y te enviaremos instrucciones.
           </p>
         </div>
 
