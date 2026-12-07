@@ -635,7 +635,9 @@ async def conversar(
     va como prefijo del PRIMER turno del usuario, no en el system prompt, y ese
     turno viaja así en cada llamada, como hace el chat con su ventana.
 
-    `temperatura=None` no la envía, igual que el chat: el servidor usa la suya.
+    `temperatura=None` no la envía, y el servidor usa la suya. El chat ya no hace eso
+    con Mabel v1: desde el 2026-12-07 manda el muestreo de su ficha, que aquí no viaja.
+    Para medir como producción, `--motor <id>`.
     """
     lineas = lineas if lineas is not None else lineas_del_primer_turno(None)
     historial: list[dict] = []
@@ -964,8 +966,9 @@ class _StreamObservado:
 def observar_adaptador(adaptador, *, apagar_razonamiento: bool) -> _Observacion:
     """Engancha el banco al cliente del adaptador de producción, sin cambiar su código.
 
-    Solo toca la petición de salida: con `apagar_razonamiento` le añade el
-    `extra_body` que le pide a llama-server no razonar, y envuelve el stream que
+    Solo toca la petición de salida: con `apagar_razonamiento` le añade al
+    `extra_body` lo que le pide a llama-server no razonar, sin quitar lo que ya
+    lleve la ficha (su muestreo, 2026-12-07), y envuelve el stream que
     devuelve para anotar lo que el adaptador descarta. Todo lo demás —reintentos
     del arranque en frío, uso de tokens, trozos de `delta.content`— es el código
     del chat.
@@ -976,7 +979,7 @@ def observar_adaptador(adaptador, *, apagar_razonamiento: bool) -> _Observacion:
 
     async def crear_observando(**kwargs):
         if apagar_razonamiento:
-            kwargs["extra_body"] = _SIN_RAZONAMIENTO
+            kwargs["extra_body"] = {**kwargs.get("extra_body", {}), **_SIN_RAZONAMIENTO}
         return _StreamObservado(await crear(**kwargs), observacion)
 
     completions.create = crear_observando

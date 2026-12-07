@@ -550,6 +550,7 @@ SIN_AJUSTES = replace(
     id="prueba_sin_ajustes",
     alias=(),
     sin_razonamiento=None,
+    muestreo=None,
     tope_de_respuesta=None,
     tope_del_titulo=None,
     ventana_de_contexto=None,

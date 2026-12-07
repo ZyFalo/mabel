@@ -143,23 +143,34 @@ class OpenAICompatAdapter:
             # Both OpenAI and Gemini's OpenAI-compat endpoint honor this option.
             "stream_options": {"include_usage": True},
         }
+        extra_body: dict = {}
         if self.ficha.sin_razonamiento:
             # Sin esto, `llama-server` decide si razona, y razonaba en oculto y
             # en inglés en 10 de 36 respuestas del A/B (la ficha de Mabel v1 en
             # `motores.py`). Solo si la ficha lo declara: la capa compatible de
             # Gemini rechaza con un 400 los campos que no conoce. Una copia, para
             # que nada de la petición toque la ficha.
-            kwargs["extra_body"] = copy.deepcopy(self.ficha.sin_razonamiento)
+            extra_body.update(copy.deepcopy(self.ficha.sin_razonamiento))
+        if self.ficha.muestreo:
+            # El muestreo de la ficha, en el mismo cuerpo extra: el SDK lo pone en la
+            # raíz del JSON, donde `llama-server` lo lee. Sin él, el servidor usa la
+            # temperatura 1,0 de Gemma, y se rompían 10 de 204 respuestas (la ficha de
+            # Mabel v1 en `motores.py`, 2026-12-07).
+            extra_body.update(self.ficha.muestreo)
         if self.ficha.tope_de_respuesta:
             # Sin tope (`n_predict` −1), una degeneración llenaba la ranura.
             kwargs["max_tokens"] = self.ficha.tope_de_respuesta
         if config:
             if "temperature" in config:
                 kwargs["temperature"] = config["temperature"]
+                # Lo que pide la llamada manda sobre la ficha (la prueba del panel pide 0).
+                extra_body.pop("temperature", None)
             if "max_output_tokens" in config:
                 # OpenAI uses `max_tokens`; the chat_service layer keeps Gemini-style
                 # key for backwards compat with the existing adapter.
                 kwargs["max_tokens"] = config["max_output_tokens"]
+        if extra_body:
+            kwargs["extra_body"] = extra_body
 
         try:
             stream = await self._create_with_cold_start_retry(kwargs)

@@ -55,16 +55,22 @@ export default function StudentLayout() {
   // segundo SosPanel propio: dos overlays y dos POST /safety-events posibles.
   const [crisisOpen, setCrisisOpen] = useState(false)
   const [crisisTrigger, setCrisisTrigger] = useState<'manual' | 'auto'>('manual')
+  // Las pantallas saben si el panel está abierto (`sosOpen`), lo abra quien lo abra: mientras
+  // lo está, Mabel no habla ni el micrófono escucha (2026-12-07, MT-21). Al salir, cerrado.
   const openCrisis = useCallback(() => {
     setCrisisTrigger('manual')
     setCrisisOpen(true)
+    useChatStore.getState().setSosOpen(true)
   }, [])
   const openCrisisAuto = useCallback(() => {
     setCrisisTrigger('auto')
     setCrisisOpen(true)
+    useChatStore.getState().setSosOpen(true)
   }, [])
+  useEffect(() => () => useChatStore.getState().setSosOpen(false), [])
   const closeCrisis = useCallback(() => {
     setCrisisOpen(false)
+    useChatStore.getState().setSosOpen(false)
     // Si se abrió por riesgo, limpiar la bandera del chat al cerrar.
     useChatStore.getState().clearRisk()
   }, [])

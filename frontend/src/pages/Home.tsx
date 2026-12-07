@@ -149,6 +149,7 @@ export default function Home() {
     error: speechError,
     startListening,
     stopListening,
+    abortListening,
   } = useSpeechRecognition({
     onFinalTranscript: async (text) => {
       const recognizedText = text.trim()
@@ -191,6 +192,13 @@ export default function Home() {
       setDraft(transcript)
     }
   }, [isListening, transcript])
+
+  // Con el panel SOS abierto no se dicta: detrás del panel no se escucha a nadie, y lo dicho hasta
+  // ahí se queda en la caja sin enviarse (2026-12-07, MT-21).
+  const sosOpen = useChatStore((s) => s.sosOpen)
+  useEffect(() => {
+    if (sosOpen) abortListening()
+  }, [sosOpen, abortListening])
 
   useEffect(() => {
     if (!speechError) return

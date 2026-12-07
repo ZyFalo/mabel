@@ -67,6 +67,8 @@ export default function Voice() {
 
   const messages = useChatStore((s) => s.messages)
   const riskDetected = useChatStore((s) => s.riskDetected)
+  // Abierto por el botón o por un turno con riesgo (ver «El panel SOS, también en voz»).
+  const sosOpen = useChatStore((s) => s.sosOpen)
   const isStreaming = useChatStore((s) => s.isStreaming)
   const streamingText = useChatStore((s) => s.streamingText)
   const loadSession = useChatStore((s) => s.loadSession)
@@ -387,7 +389,8 @@ export default function Voice() {
   // generación, el estudiante escuchaba ocho segundos de silencio. Ahora
   // cada frase cerrada sale en cuanto está lista, y la espera percibida
   // pasa a ser la de la PRIMERA frase.
-  const liveStreamRef = useRef<{ active: boolean; text: string }>({ active: false, text: '' })
+  // `silenced`: el panel SOS calló esta respuesta, y al cerrarse no se retoma (MT-21).
+  const liveStreamRef = useRef({ active: false, text: '', silenced: false })
 
   // ── El panel SOS, también en voz ─────────────────────────────────
   // Hasta el 2026-10-17 el modo voz no miraba `riskDetected`: quien le decía a
@@ -398,15 +401,23 @@ export default function Voice() {
   // calla y el micrófono no escucha: no se reabre al terminar una respuesta ni lo
   // abre la interrupción por voz. El panel pide toda la atención, y quizá el
   // teléfono: una voz encima o un micrófono detrás trabajan en contra. Al
-  // cerrarlo, el estudiante sigue con «Hablar».
+  // cerrarlo, el estudiante sigue con «Hablar». Desde el 2026-12-07 (MT-21), lo mismo
+  // cuando es el estudiante quien abre el panel con el botón (`sosOpen`).
   useEffect(() => {
-    if (!riskDetected) return
+    if (!riskDetected && !sosOpen) return
     liveStreamRef.current.active = false
     stopTts()
     stopSubtitles()
     abortListening()
-    openCrisisAuto()
+    // Callada, no se queda la cara de hablar, ni con ella la interrupción por voz, que la escucha.
+    const next = useChatStore.getState().isStreaming ? 'thinking' : 'idle'
+    setState((current) => (current === 'speaking' ? next : current))
     // Como en el chat: solo cuando cambia la señal. Las demás son estables.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [riskDetected, sosOpen])
+  // Y el panel se abre como automático cuando un turno marca riesgo, una vez.
+  useEffect(() => {
+    if (riskDetected) openCrisisAuto()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [riskDetected])
   // A qué mensaje pertenece el resaltado activo, para no pintarlo sobre
@@ -464,9 +475,12 @@ export default function Voice() {
   const thinkingStage = espera.cara
 
   useEffect(() => {
-    // Con el panel SOS abierto, Mabel no empieza a hablar (ver «El panel SOS»).
-    if (!isStreaming || isMuted || !streamingText || riskDetected) return
+    if (!isStreaming || isMuted || !streamingText) return
     const live = liveStreamRef.current
+    // Con el panel SOS abierto, Mabel no empieza a hablar (ver «El panel SOS»), y lo que calló no
+    // lo retoma al cerrarse: esa respuesta se queda escrita. Antes la volvía a leer desde el principio.
+    if (riskDetected || sosOpen) live.silenced = true
+    if (live.silenced) return
     if (!live.active) {
       live.active = true
       beginStream((spokenIndex) => {
@@ -490,6 +504,7 @@ export default function Voice() {
     streamingText,
     isMuted,
     riskDetected,
+    sosOpen,
     beginStream,
     pushStream,
     syncWord,
@@ -526,6 +541,8 @@ export default function Voice() {
     const hilo = useChatStore.getState().messages
     const ultimo = hilo[hilo.length - 1]
     if (ultimo?.role === 'assistant' && !ttsHandledRef.current.has(ultimo.id)) return
+    // Sin respuesta que leer, lo que el panel SOS calló en este turno no pasa al siguiente.
+    liveStreamRef.current.silenced = false
     setState((actual) => (actual === 'thinking' ? 'idle' : actual))
   }, [isStreaming])
 
@@ -536,6 +553,8 @@ export default function Voice() {
     if (last.id.startsWith('temp-')) return
     if (ttsHandledRef.current.has(last.id)) return
     ttsHandledRef.current.add(last.id)
+    const silenced = liveStreamRef.current.silenced
+    liveStreamRef.current.silenced = false
 
     // Con la voz silenciada no hay nada que leer, pero la respuesta sí
     // llegó, y la pantalla tiene que enterarse.
@@ -553,12 +572,15 @@ export default function Voice() {
     // voz, no se lea de golpe una respuesta que ya pasó.
     //
     // Con el panel SOS abierto pasa lo mismo: la respuesta se queda escrita y
-    // Mabel no la lee encima del panel (ver «El panel SOS, también en voz»).
-    if (isMuted || useChatStore.getState().riskDetected) {
+    // Mabel no la lee encima del panel (ver «El panel SOS, también en voz»); ni
+    // la retoma si el panel la calló y ya se cerró.
+    const store = useChatStore.getState()
+    if (isMuted || silenced || store.riskDetected || store.sosOpen) {
       liveStreamRef.current.active = false
       stopSubtitles()
       setState('idle')
-      reabrirRef.current()
+      // Tras lo que el panel calló, el micrófono no se abre solo: se sigue con «Hablar».
+      if (!silenced) reabrirRef.current()
       return
     }
 
@@ -653,7 +675,7 @@ export default function Voice() {
   // reconocedor —que en Chrome sí manda audio a Google— se enciende después.
   useVoiceActivity({
     // Con el panel SOS abierto, nadie abre el micrófono hablando encima.
-    enabled: bargeInEnabled && state === 'speaking' && !riskDetected,
+    enabled: bargeInEnabled && state === 'speaking' && !riskDetected && !sosOpen,
     onSpeechStart: () => {
       interrumpidaRef.current = true
       stopTts()
@@ -722,7 +744,7 @@ export default function Voice() {
       if (!bargeInEnabled || !montadoRef.current) return
       if (escuchandoRef.current || useChatStore.getState().isStreaming) return
       // Ni con el panel SOS abierto: detrás de él no se escucha a nadie.
-      if (useChatStore.getState().riskDetected) return
+      if (useChatStore.getState().riskDetected || useChatStore.getState().sosOpen) return
       // En otra pestaña no hay nadie mirando a quién hablarle, y en Chrome el
       // audio del micrófono abierto viaja a Google.
       if (document.visibilityState !== 'visible') return

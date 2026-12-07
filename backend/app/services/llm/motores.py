@@ -29,6 +29,7 @@ Cómo añadir un motor: `docs/COMO_CONECTAR_OTRO_MODELO.md`.
 
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass
 from enum import StrEnum
@@ -138,6 +139,11 @@ class FichaDeMotor:
     # Lo que se añade a cada petición (`extra_body`) para que el servidor no razone en
     # oculto antes de contestar. `None`: no hace falta, o no se puede apagar.
     sin_razonamiento: dict[str, Any] | None = None
+    # Cómo elige cada palabra el servidor, añadido a cada petición en el mismo `extra_body`:
+    # `temperature`, `top_p` y los propios de `llama-server` (`min_p`, `repeat_penalty`,
+    # `repeat_last_n`). `None`: lo que traiga el servidor. Una llamada que pide su propia
+    # temperatura (la prueba del panel) manda sobre la de aquí.
+    muestreo: dict[str, int | float] | None = None
     # Plazo total de los reintentos mientras el servidor responde 503 «Loading model»
     # (arranque en frío). Acota también los reintentos por 429, 502 y 504.
     plazo_del_arranque_en_frio_s: int | None = None
@@ -242,6 +248,16 @@ class FichaDeMotor:
 #   los 86 s en uno de ellos. El plazo queda por debajo del tope del perfil frío de la
 #   interfaz (`frontend/src/constants/llmWait.ts`): el estudiante tiene que ver el
 #   aviso del servidor, no el de la espera fallida.
+# - **El muestreo, declarado** (2026-12-07, por decisión del equipo de desarrollo). Sin
+#   él, `llama-server` toma los valores de Gemma de los metadatos del GGUF: temperatura
+#   1,0, top_k 64, top_p 0,95, min_p 0,05 y sin penalización de repetición. Medido en
+#   Modal con 816 generaciones (2026-12-02; la entrada armada por `entrada_del_turno` y
+#   las guardas reales), así se rompían 10 de 204 respuestas: cascadas de asteriscos,
+#   listas en inglés, el tope de 1000 fichas. Con temperatura 0,7, top_p 0,9, min_p 0,1
+#   y `repeat_penalty` 1,05 sobre las últimas 128 fichas, 0 de 204 (p ≈ 0,002); bajar
+#   solo la temperatura no bastaba (5 de 90). Con él bajaron los cortes de identidad
+#   (7 → 1), en crisis preguntó más veces si la persona estaba a salvo (3 → 7 de 9) y la
+#   mediana de la latencia subió unos 0,4 s.
 #
 # Hasta este cambio, todo esto se encendía si `LLM_MODEL` empezaba por `mabel-gemma4`
 # (`fine_tune.es_el_fine_tune`). Ahora lo lleva la ficha, y el alias del modelo en
@@ -265,6 +281,7 @@ MABEL_GEMMA4_V1 = FichaDeMotor(
     ventana_de_contexto=8192,
     margen_de_la_ventana=256,
     sin_razonamiento={"chat_template_kwargs": {"enable_thinking": False}},
+    muestreo={"temperature": 0.7, "top_p": 0.9, "min_p": 0.1, "repeat_penalty": 1.05, "repeat_last_n": 128},
     tiempo_de_espera_ms=DelEntorno("LLM_TIMEOUT_MS"),
     plazo_del_arranque_en_frio_s=225,
     familias_vetadas=("gemma",),
@@ -423,8 +440,19 @@ def _problemas(motor: FichaDeMotor) -> list[str]:
         isinstance(motor.plazo_del_arranque_en_frio_s, int) and motor.plazo_del_arranque_en_frio_s > 0
     ):
         problemas.append("un motor compatible con la API de OpenAI necesita el plazo total del arranque en frío")
-    if not compatible and motor.sin_razonamiento is not None:
+    if not compatible and (motor.sin_razonamiento is not None or motor.muestreo is not None):
         problemas.append("solo el adaptador compatible con la API de OpenAI puede añadir campos a la petición")
+    if motor.muestreo is not None and not (
+        isinstance(motor.muestreo, dict)
+        and all(isinstance(nombre, str) and nombre for nombre in motor.muestreo)
+        and all(
+            isinstance(valor, int | float) and not isinstance(valor, bool) and math.isfinite(valor)
+            for valor in motor.muestreo.values()
+        )
+    ):
+        problemas.append("su muestreo lleva números con su nombre: la temperatura, los cortes y la penalización")
+    elif motor.muestreo and (pisados := sorted(_LO_QUE_LA_PETICION_YA_LLEVA & motor.muestreo.keys())):
+        problemas.append(f"su muestreo pisaría lo que la petición ya lleva: {', '.join(pisados)}")
     if motor.direccion is None and not motor.sondeo:
         problemas.append("sin dirección, necesita la dirección que sondea la salud del modelo")
     for nombre, tope in (("tope de respuesta", motor.tope_de_respuesta), ("tope del título", motor.tope_del_titulo)):
@@ -446,6 +474,15 @@ def _problemas(motor: FichaDeMotor) -> list[str]:
                 f"el nombre vetado {vetado!r} tiene que ir en minúsculas, sin tildes ni espacios, como lo ve el filtro"
             )
     return problemas
+
+
+# Lo que la petición ya lleva con nombre propio, o lo que pone `sin_razonamiento`: desde el
+# muestreo lo pisaría, porque el SDK pone el cuerpo extra en la raíz del JSON, encima de los
+# parámetros con nombre (un `max_tokens` anularía el tope del título). La temperatura sí puede ir:
+# el adaptador la quita cuando la llamada pide la suya.
+_LO_QUE_LA_PETICION_YA_LLEVA = frozenset(
+    {"model", "messages", "stream", "stream_options", "max_tokens", "max_completion_tokens", "chat_template_kwargs"}
+)
 
 
 def comprobar_el_registro(motores: tuple[FichaDeMotor, ...] | None = None) -> None:

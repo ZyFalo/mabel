@@ -20,8 +20,9 @@ import { camposConDatos, ensuciar } from '../../test/almacen-del-chat'
  */
 
 // Lo único que sobrevive: `saveHistoryEnabled` es la preferencia «guardar
-// historial» (se lee de /preferences/me), no un dato de ninguna conversación.
-const CONSERVADOS = ['saveHistoryEnabled']
+// historial» (se lee de /preferences/me), no un dato de ninguna conversación; y
+// `sosOpen` dice si el panel SOS está abierto, que sigue igual (2026-12-07).
+const CONSERVADOS = ['saveHistoryEnabled', 'sosOpen']
 
 describe('vaciarHistorial', () => {
   beforeEach(() => {
@@ -46,6 +47,14 @@ describe('vaciarHistorial', () => {
     useChatStore.getState().vaciarHistorial()
 
     expect(useChatStore.getState().saveHistoryEnabled).toBe(true)
+  })
+
+  it('con el panel SOS abierto, las pantallas siguen sabiéndolo (MT-21)', () => {
+    useChatStore.setState({ sosOpen: true })
+
+    useChatStore.getState().vaciarHistorial()
+
+    expect(useChatStore.getState().sosOpen).toBe(true)
   })
 
   it('las acciones siguen siendo las mismas: el almacén sigue funcionando', () => {

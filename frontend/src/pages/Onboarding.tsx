@@ -111,7 +111,11 @@ export default function Onboarding() {
     setForm((prev) => ({ ...prev, [key]: value }))
   }
 
-  async function handleSave() {
+  // Guarda unas preferencias y entra. Con «Comenzar», el formulario entero; con «Omitir» en el
+  // último paso, lo elegido en el primero y este paso sin elegir, con los valores por defecto que
+  // enseña la pantalla (2026-12-07). Antes «Omitir» guardaba unas preferencias vacías y se perdía
+  // también lo elegido en el primer paso (MU-11 de las correcciones al manual).
+  async function saveChoices(values: FormState) {
     setSaving(true)
     try {
       // Se guarda lo que la persona eligió, también con la voz apagada.
@@ -120,20 +124,18 @@ export default function Onboarding() {
       // recuperaba el modo voz, y se quedaba sin él sin saber por qué.
       // Que no se hable sin permiso lo garantiza quien lee la preferencia
       // (`Chat.tsx`, `Home.tsx`), que exigen el maestro. 2026-09-17.
-      const effectiveVoiceMode = form.voice_mode_enabled
-      const effectiveTtsEnabled = form.tts_enabled
       await updatePreferences({
-        save_history: form.save_history,
-        checkin_enabled: form.checkin_enabled,
+        save_history: values.save_history,
+        checkin_enabled: values.checkin_enabled,
         // Solo los tres interruptores de la voz: `contrast`, `font_size` y
         // `subtitles` se retiraron (decisiones 25 y 49) y el servidor ya no
         // los guarda.
         accessibility: {
-          voice_enabled: form.voice_enabled,
-          voice_mode_enabled: effectiveVoiceMode,
-          tts_enabled: effectiveTtsEnabled,
+          voice_enabled: values.voice_enabled,
+          voice_mode_enabled: values.voice_mode_enabled,
+          tts_enabled: values.tts_enabled,
         },
-        preferred_chat_mode: form.preferred_chat_mode,
+        preferred_chat_mode: values.preferred_chat_mode,
       })
       addToast({ type: 'success', message: 'Preferencias guardadas' })
       navigate('/home')
@@ -144,26 +146,22 @@ export default function Onboarding() {
     }
   }
 
-  // Skip the CURRENT step — does not jump straight to /home. Advances
-  // by one. Only on the final step does it complete onboarding (PUTs
-  // whatever the form has so far, including any defaults the user
-  // didn't explicitly set). Earlier behavior was "Omitir = skip
-  // entire onboarding"; users complained that pressing it on step 1
-  // bypassed the other two pages they wanted to see.
+  const handleSave = () => saveChoices(form)
+
+  // «Omitir» salta el paso actual sin elegir, como dice el Manual de Usuario: ese paso queda con los
+  // valores por defecto. En el primero pasa al segundo; en el último termina, con lo del primero.
   async function handleSkip() {
     if (step < STEPS.length - 1) {
+      const { save_history, checkin_enabled } = DEFAULT_STATE
+      setForm((prev) => ({ ...prev, save_history, checkin_enabled }))
       setStep(step + 1)
       return
     }
-    setSaving(true)
-    try {
-      await updatePreferences({})
-      navigate('/home')
-    } catch {
-      addToast({ type: 'error', message: 'Error al guardar preferencias' })
-    } finally {
-      setSaving(false)
-    }
+    await saveChoices({
+      ...DEFAULT_STATE,
+      save_history: form.save_history,
+      checkin_enabled: form.checkin_enabled,
+    })
   }
 
   const progressPct = ((step + 1) / STEPS.length) * 100

@@ -279,7 +279,8 @@ export default function Chat() {
     // ella: dictar ya no necesita un permiso aparte del que da el botón.
     // Con el panel SOS abierto por el turno, Mabel no lee encima del panel,
     // como en el modo voz (HU-08). El panel se abría y la lectura empezaba igual.
-    if (!voiceEnabled || isMuted || useChatStore.getState().riskDetected) {
+    const store = useChatStore.getState()
+    if (!voiceEnabled || isMuted || store.riskDetected || store.sosOpen) {
       return Promise.resolve()
     }
 
@@ -607,15 +608,22 @@ export default function Chat() {
     })
 
   // PRESERVED: Crisis automatica — riskDetected triggers SOS + stops audio/TTS/subtitles.
+  // Y con el panel abierto por el botón también calla, y el dictado deja de escuchar: lo dicho
+  // detrás del panel no se le manda a Mabel (2026-12-07, MT-21).
   const riskDetected = useChatStore((s) => s.riskDetected)
+  const sosOpen = useChatStore((s) => s.sosOpen)
   useEffect(() => {
-    if (riskDetected) {
-      window.speechSynthesis?.cancel()
-      document.querySelectorAll('audio').forEach((a) => a.pause())
-      stopTts()
-      stopSubtitles()
-      openCrisisAuto()
-    }
+    if (!riskDetected && !sosOpen) return
+    window.speechSynthesis?.cancel()
+    document.querySelectorAll('audio').forEach((a) => a.pause())
+    stopTts()
+    stopSubtitles()
+    abortListening()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [riskDetected, sosOpen])
+  // El panel se abre como automático cuando un turno marca riesgo, una vez: abrirlo pone `sosOpen`.
+  useEffect(() => {
+    if (riskDetected) openCrisisAuto()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [riskDetected])
 

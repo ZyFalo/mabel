@@ -115,6 +115,30 @@ class TestLaComprobacion:
     def test_el_sdk_no_puede_anadir_campos_a_la_peticion(self):
         with pytest.raises(ValueError, match="solo el adaptador compatible"):
             comprobar_el_registro((replace(GEMINI, sin_razonamiento={"x": 1}),))
+        with pytest.raises(ValueError, match="solo el adaptador compatible"):
+            comprobar_el_registro((replace(GEMINI, muestreo={"temperature": 0.7}),))
+
+    def test_el_muestreo_lleva_numeros(self):
+        # También lo que no es un diccionario, o un número sin nombre: antes, una lista
+        # tumbaba el arranque con un AttributeError en vez de nombrar la ficha.
+        for raro in (
+            {"temperature": "0.7"},
+            {"repeat_last_n": True},
+            {"top_p": None},
+            [("temperature", 0.7)],
+            {"": 0.7},
+            {"temperature": float("nan")},
+            {"top_p": float("inf")},
+        ):
+            with pytest.raises(ValueError, match="su muestreo lleva números"):
+                comprobar_el_registro((replace(MABEL_GEMMA4_V1, muestreo=raro),))
+
+    def test_el_muestreo_no_pisa_lo_que_la_peticion_ya_lleva(self):
+        """El SDK pone el cuerpo extra encima de los parámetros con nombre: un `max_tokens`
+        en el muestreo anularía el tope del título (64) y el de la prueba del panel."""
+        for pisa in ({"max_tokens": 2048}, {"stream": 0}, {"model": 1}, {"chat_template_kwargs": 0}):
+            with pytest.raises(ValueError, match="su muestreo pisaría lo que la petición ya lleva"):
+                comprobar_el_registro((replace(MABEL_GEMMA4_V1, muestreo=pisa),))
 
 
 # ---------------------------------------------------------------------
@@ -133,6 +157,14 @@ class TestLasFichasDeHoy:
         assert m.adaptador is Adaptador.COMPATIBLE_CON_OPENAI
         assert m.prompt == MABEL_GEMMA4_SYSTEM_PROMPT and m.prompt_fijo is True
         assert m.sin_razonamiento == {"chat_template_kwargs": {"enable_thinking": False}}
+        # El muestreo medido el 2026-12-02 (0 de 204 respuestas rotas, frente a 10 de 204).
+        assert m.muestreo == {
+            "temperature": 0.7,
+            "top_p": 0.9,
+            "min_p": 0.1,
+            "repeat_penalty": 1.05,
+            "repeat_last_n": 128,
+        }
         assert (m.tope_de_respuesta, m.tope_del_titulo) == (1000, 64)
         assert (m.ventana_de_contexto, m.margen_de_la_ventana) == (8192, 256)
         assert m.presupuesto_de_entrada == 8192 - 1000 - 256
@@ -155,7 +187,8 @@ class TestLasFichasDeHoy:
         assert g.tiempo_de_espera_ms == DelEntorno("GEMINI_TIMEOUT_MS")
         assert g.clave == (DelEntorno("GEMINI_API_KEY"), DelEntorno("LLM_API_KEY"))
         assert g.direccion is None and g.sondeo == "https://generativelanguage.googleapis.com/v1beta/openai/models"
-        assert (g.sin_razonamiento, g.tope_de_respuesta, g.tope_del_titulo, g.ventana_de_contexto) == (
+        assert (g.sin_razonamiento, g.muestreo, g.tope_de_respuesta, g.tope_del_titulo, g.ventana_de_contexto) == (
+            None,
             None,
             None,
             None,

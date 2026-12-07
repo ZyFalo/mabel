@@ -84,6 +84,16 @@ MODELO_DEL_FINE_TUNE = "mabel-gemma4-e4b-Q4_K_M"
 # encendían por el prefijo del nombre del modelo; las pruebas que comprueban un
 # valor lo escriben con su número, el que decidió el PO.
 SIN_RAZONAMIENTO = MABEL_GEMMA4_V1.sin_razonamiento
+# Lo que la ficha añade a cada petición, escrito con su valor: lo que apaga el
+# razonamiento (2026-09-26) y el muestreo (2026-12-07; 0 de 204 respuestas rotas).
+CUERPO_EXTRA_DEL_FINE_TUNE = {
+    "chat_template_kwargs": {"enable_thinking": False},
+    "temperature": 0.7,
+    "top_p": 0.9,
+    "min_p": 0.1,
+    "repeat_penalty": 1.05,
+    "repeat_last_n": 128,
+}
 TOPE_DE_RESPUESTA = MABEL_GEMMA4_V1.tope_de_respuesta
 TOPE_DEL_TITULO = MABEL_GEMMA4_V1.tope_del_titulo
 PRESUPUESTO_DE_ENTRADA = MABEL_GEMMA4_V1.presupuesto_de_entrada
@@ -96,6 +106,7 @@ FICHA_SIN_AJUSTES = replace(
     id="prueba_sin_ajustes",
     alias=(),
     sin_razonamiento=None,
+    muestreo=None,
     tope_de_respuesta=None,
     tope_del_titulo=None,
     ventana_de_contexto=None,
@@ -242,7 +253,8 @@ class TestSinRazonamiento:
         cliente = ClienteFalso()
         await consumir(adaptador_con(monkeypatch, MODELO_DEL_FINE_TUNE, cliente))
 
-        assert cliente.llamadas[0].get("extra_body") == SIN_RAZONAMIENTO, (
+        extra = cliente.llamadas[0].get("extra_body") or {}
+        assert extra.get("chat_template_kwargs") == {"enable_thinking": False}, (
             "la petición al fine-tune no apaga el razonamiento: `llama-server` decide, y en el A/B 10 de 36 "
             f"respuestas razonaron en oculto ({cliente.llamadas[0]!r})"
         )
@@ -263,7 +275,8 @@ class TestSinRazonamiento:
     async def test_las_tres_llamadas_del_chat_piden_no_razonar_con_su_tope(self, monkeypatch):
         """El envío, el saludo y el titulado pasan por el mismo adaptador. Los topes
         van escritos con su valor, el que decidió el PO: comparar con la constante
-        dejaba pasar cualquier cambio (validación del grupo 9, P5)."""
+        dejaba pasar cualquier cambio (validación del grupo 9, P5). Y su muestreo
+        (2026-12-07): el saludo y el título también se escriben con él."""
         cliente = ClienteFalso(texto="Ansiedad académica")
         adaptador = adaptador_con(monkeypatch, MODELO_DEL_FINE_TUNE, cliente)
         sesion = make_session(uuid.uuid4(), topic_hint=None)
@@ -279,7 +292,9 @@ class TestSinRazonamiento:
             ("el envío", envio, 1000),
             ("el titulado", titulo, 64),
         ):
-            assert llamada.get("extra_body") == SIN_RAZONAMIENTO, f"{nombre} no apaga el razonamiento"
+            assert llamada.get("extra_body") == CUERPO_EXTRA_DEL_FINE_TUNE, (
+                f"{nombre} no apaga el razonamiento o no lleva el muestreo: {llamada!r}"
+            )
             assert llamada.get("max_tokens") == tope, f"{nombre} no lleva su tope de {tope} fichas: {llamada!r}"
 
     async def test_con_una_ficha_sin_ajustes_ninguna_llamada_del_chat_lleva_nada(self, monkeypatch):
@@ -315,11 +330,28 @@ class TestSinRazonamiento:
 
         saludo, envio = cliente.llamadas[0], cliente.llamadas[1]
         for nombre, llamada in (("el saludo", saludo), ("el envío", envio)):
-            assert llamada.get("extra_body") == {"chat_template_kwargs": {"enable_thinking": False}}, (
-                f"con el modelo 'mabel-falso', {nombre} no apaga el razonamiento: los ajustes dependen del nombre "
+            assert llamada.get("extra_body") == CUERPO_EXTRA_DEL_FINE_TUNE, (
+                f"con el modelo 'mabel-falso', {nombre} no lleva los ajustes: los ajustes dependen del nombre "
                 f"del modelo y no de la ficha ({llamada!r})"
             )
             assert llamada.get("max_tokens") == 1000, f"{nombre} no lleva el tope de 1000 fichas: {llamada!r}"
+
+    async def test_una_llamada_que_pide_su_temperatura_manda_sobre_la_de_la_ficha(self, monkeypatch):
+        """La prueba del panel pide temperatura 0 y su propio tope (`config_service`).
+        Esa temperatura va en la petición, y la de la ficha no: si fueran las dos, el
+        cuerpo extra podría pisarla. El resto del muestreo sigue, y la ficha no se toca."""
+        cliente = ClienteFalso(texto="Hola")
+        adaptador = adaptador_con(monkeypatch, MODELO_DEL_FINE_TUNE, cliente)
+
+        await consumir(adaptador, config={"temperature": 0.0, "max_output_tokens": 256})
+
+        llamada = cliente.llamadas[0]
+        assert llamada["temperature"] == 0.0
+        assert "temperature" not in llamada["extra_body"], llamada
+        assert llamada["extra_body"]["repeat_penalty"] == 1.05
+        assert llamada["extra_body"]["chat_template_kwargs"] == {"enable_thinking": False}
+        assert llamada["max_tokens"] == 256
+        assert MABEL_GEMMA4_V1.muestreo["temperature"] == 0.7, "la petición tocó la ficha"
 
     async def test_el_titulo_lleva_el_tope_de_la_ficha_con_cualquier_nombre_de_modelo(self, monkeypatch):
         cliente = ClienteFalso(texto="Ansiedad académica")

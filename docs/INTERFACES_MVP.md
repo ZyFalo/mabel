@@ -666,7 +666,7 @@ Inventario exhaustivo de controles interactivos por pantalla (#01–#44), deriva
 | Toggle "Mabel lee sus respuestas en el chat" | toggle | `update('tts_enabled', v)` (gated) | paso 2 |
 | Tooltips (i) por opción (`InfoHint`) | hover popover | copy largo explicativo | siempre |
 | "Anterior" | botón | `setStep(step-1)` | `step > 0` |
-| "Omitir" | botón | si no es último paso → avanza; si es último → `PUT /preferences` con defaults y navega a `/home` | siempre |
+| "Omitir" | botón | si no es último paso → avanza, con ese paso en sus valores por defecto; si es último → `PUT /preferences` con lo elegido en el primer paso y los valores por defecto del último (desde el 2026-12-07, MU-11: antes mandaba unas preferencias vacías y se perdía lo del primer paso), y navega a `/home` | siempre |
 | "Continuar" | botón | `setStep(step+1)` | `step < STEPS.length-1` |
 | "Comenzar" | botón submit | `PUT /preferences` con coerción si voice off → navega a `/home` | último paso |
 

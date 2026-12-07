@@ -115,6 +115,13 @@ interface ChatState {
   saveHistoryEnabled: boolean
   riskDetected: boolean
   /**
+   * Si el panel SOS está abierto, lo abra quien lo abra: el botón o un turno con riesgo
+   * (2026-12-07, MT-21 de las correcciones al manual). Mientras lo está, el chat y el modo
+   * voz no hablan ni escuchan. `riskDetected` sigue siendo solo la señal del turno, que abre
+   * el panel como automático. Lo pone `StudentLayout`, que es quien tiene el panel.
+   */
+  sosOpen: boolean
+  /**
    * De qué conversación son los `messages` que hay ahora en memoria.
    *
    * No es lo mismo que `currentSession.id`: esa dice qué conversación se
@@ -163,6 +170,7 @@ interface ChatState {
   endSession: (sessionId: string) => Promise<void>
   loadPreferences: () => Promise<void>
   clearRisk: () => void
+  setSosOpen: (open: boolean) => void
   /**
    * Deja el almacén como al entrar sin conversaciones: lo que tenía de ellas
    * (la lista, la que se mira, el hilo, los saludos pendientes, lo que se
@@ -171,8 +179,9 @@ interface ChatState {
    *
    * Vacía TODO lo que el almacén declara, sin una lista de campos aquí: un campo
    * nuevo con datos de una conversación queda cubierto sin acordarse de
-   * añadirlo. Lo único que sobrevive es `saveHistoryEnabled`, que es la
-   * preferencia «guardar historial» y no un dato de ninguna conversación.
+   * añadirlo. Solo sobreviven `saveHistoryEnabled`, que es la preferencia
+   * «guardar historial» y no un dato de ninguna conversación, y `sosOpen`: el
+   * panel SOS sigue como estaba, abierto o cerrado (2026-12-07).
    * `stores/__pruebas__/vaciar-historial.test.ts` lo vigila campo por campo.
    */
   vaciarHistorial: () => void
@@ -231,6 +240,7 @@ export const useChatStore = create<ChatState>((set) => ({
   isLoadingMessages: false,
   saveHistoryEnabled: false,
   riskDetected: false,
+  sosOpen: false,
   messagesSessionId: null,
   saludosPendientes: {},
 
@@ -760,8 +770,12 @@ export const useChatStore = create<ChatState>((set) => ({
     set({ riskDetected: false })
   },
 
+  setSosOpen: (open) => {
+    set({ sosOpen: open })
+  },
+
   vaciarHistorial: () => {
-    const { saveHistoryEnabled } = useChatStore.getState()
-    set({ ...useChatStore.getInitialState(), saveHistoryEnabled })
+    const { saveHistoryEnabled, sosOpen } = useChatStore.getState()
+    set({ ...useChatStore.getInitialState(), saveHistoryEnabled, sosOpen })
   },
 }))

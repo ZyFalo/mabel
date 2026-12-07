@@ -25,13 +25,15 @@ vi.mock('../../api/client', () => ({
   },
 }))
 
+const { abrirElPanel } = vi.hoisted(() => ({ abrirElPanel: vi.fn() }))
+
 vi.mock('react-router-dom', async () => {
   const real = await vi.importActual<typeof import('react-router-dom')>('react-router-dom')
   return {
     ...real,
     useOutletContext: () => ({
       openCrisis: vi.fn(),
-      openCrisisAuto: vi.fn(),
+      openCrisisAuto: abrirElPanel,
       openSettings: vi.fn(),
     }),
   }
@@ -87,6 +89,7 @@ function montarConRiesgo(riesgo: boolean) {
     isStreaming: false,
     streamingText: '',
     riskDetected: false,
+    sosOpen: false,
     // Como el almacén de verdad: el riesgo del turno llega antes que su cierre.
     sendMessage: async () => {
       useChatStore.setState({
@@ -146,11 +149,75 @@ describe('HU-08 · el chat no lee la respuesta con el panel SOS abierto', () => 
     expect(hablado, 'Mabel leyó la respuesta encima del panel SOS').not.toHaveBeenCalled()
   })
 
+  it('un turno con riesgo abre el panel una sola vez', async () => {
+    abrirElPanel.mockReset()
+    // Como el diseño: abrir el panel lo dice a las pantallas, y eso no lo vuelve a abrir.
+    abrirElPanel.mockImplementation(() => useChatStore.setState({ sosOpen: true }))
+    try {
+      montarConRiesgo(true)
+      await abrirChatConMensaje()
+      expect(abrirElPanel).toHaveBeenCalledTimes(1)
+    } finally {
+      abrirElPanel.mockReset()
+    }
+  })
+
   it('el botón de la voz se llama como se ve (WCAG 2.5.3)', async () => {
     montarConRiesgo(false)
     await abrirChatConMensaje()
     const boton = screen.getByRole('button', { name: /^Voz activa/ })
     expect(boton).toHaveTextContent('Voz activa')
+  })
+
+  it('con el panel abierto por el botón, Mabel tampoco lee en voz alta (MT-21)', async () => {
+    montarConRiesgo(false)
+    useChatStore.setState({ sosOpen: true })
+    await abrirChatConMensaje()
+    expect(
+      hablado,
+      'Mabel leyó la respuesta encima del panel abierto por el botón',
+    ).not.toHaveBeenCalled()
+  })
+
+  it('con el panel abierto por el botón, el dictado deja de escuchar (MT-21)', async () => {
+    const abortado = vi.fn()
+    class ReconocimientoFalso {
+      lang = ''
+      continuous = false
+      interimResults = false
+      maxAlternatives = 1
+      onstart: (() => void) | null = null
+      onend: (() => void) | null = null
+      onresult: (() => void) | null = null
+      onerror: (() => void) | null = null
+      start() {
+        this.onstart?.()
+      }
+      stop() {
+        this.onend?.()
+      }
+      abort() {
+        abortado()
+        this.onend?.()
+      }
+    }
+    ;(window as unknown as Record<string, unknown>).SpeechRecognition = ReconocimientoFalso
+    try {
+      montarConRiesgo(false)
+      await abrirChatConMensaje()
+      await act(async () => {
+        screen.getByRole('button', { name: 'Hablar con Mabel' }).click()
+      })
+      expect(screen.getByRole('button', { name: 'Terminar y enviar' })).toBeInTheDocument()
+
+      await act(async () => {
+        useChatStore.setState({ sosOpen: true })
+      })
+
+      expect(abortado, 'el dictado siguió escuchando detrás del panel').toHaveBeenCalled()
+    } finally {
+      delete (window as unknown as Record<string, unknown>).SpeechRecognition
+    }
   })
 
   it('sin riesgo, la lectura en voz alta sigue igual', async () => {

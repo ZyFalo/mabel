@@ -60,14 +60,14 @@ const TAMANOS = new Map(
  */
 const TECHOS: Record<string, { techo: number; motivo: string }> = {
   'pages/Voice.tsx': {
-    techo: 1015,
+    techo: 1037,
     motivo:
-      'La orquestación del turno de voz (escucha continua, interrumpir a Mabel, subtítulos, SOS, saludo) es una máquina de estados entrelazada; partirla pide pruebas de caracterización nuevas. Ya salieron las tres zonas, VoiceBubble y ControlButton (1 503 a 1 012). 1012 → 1015 el 2026-12-02: se marcan como dichas las respuestas que había al abrir, antes de pedir el saludo; Mabel no decía el saludo en voz alta.',
+      'La orquestación del turno de voz (escucha continua, interrumpir a Mabel, subtítulos, SOS, saludo) es una máquina de estados entrelazada; partirla pide pruebas de caracterización nuevas. Ya salieron las tres zonas, VoiceBubble y ControlButton (1 503 a 1 012). 1012 → 1015 el 2026-12-02: se marcan como dichas las respuestas que había al abrir, antes de pedir el saludo; Mabel no decía el saludo en voz alta. 1015 → 1037 el 2026-12-07: con el panel SOS abierto por el botón, Mabel también calla y el micrófono no escucha; lo que el panel calló no se relee al cerrarlo, sin la cara de hablar ni el micrófono abierto solo (MT-21).',
   },
   'pages/Chat.tsx': {
-    techo: 958,
+    techo: 966,
     motivo:
-      'La apertura de la conversación (saludo, mensaje pendiente, borrador), el envío y el reintento comparten estado; partirlos pide pruebas de caracterización nuevas. Ya salieron el hilo, el pie, el panel de Mabel y tres hooks (1 541 a 957). 957 → 958 el 2026-12-02: con el panel SOS abierto por el turno, el chat ya no lee la respuesta en voz alta (HU-08).',
+      'La apertura de la conversación (saludo, mensaje pendiente, borrador), el envío y el reintento comparten estado; partirlos pide pruebas de caracterización nuevas. Ya salieron el hilo, el pie, el panel de Mabel y tres hooks (1 541 a 957). 957 → 958 el 2026-12-02: con el panel SOS abierto por el turno, el chat ya no lee la respuesta en voz alta (HU-08). 958 → 966 el 2026-12-07: también calla con el panel abierto por el botón, el dictado deja de escuchar y el panel se abre como automático una vez por turno (MT-21).',
   },
   'pages/SessionDetail.tsx': {
     techo: 918,
@@ -110,9 +110,9 @@ const TECHOS: Record<string, { techo: number; motivo: string }> = {
       'Los tres pasos del onboarding en un solo componente, fuera de la lista de este cambio; el trinquete impide que crezca hasta que se parta. 641 → 662 el 2026-12-07: sin respuesta del servidor (un 5xx, o 20 s sin contestar) espera, con su aviso a la vista, y vuelve a preguntar, en vez de enseñar el formulario, que guardaría encima de las preferencias que ya tenía.',
   },
   'pages/Home.tsx': {
-    techo: 608,
+    techo: 616,
     motivo:
-      'Pantalla de inicio del estudiante, apenas por encima del umbral y fuera de la lista de este cambio; el trinquete impide que crezca. 604 → 608 el 2026-12-07: si no se pudo empezar la conversación (sin red), lo escrito o lo dictado vuelve a la caja.',
+      'Pantalla de inicio del estudiante, apenas por encima del umbral y fuera de la lista de este cambio; el trinquete impide que crezca. 604 → 608 el 2026-12-07: si no se pudo empezar la conversación (sin red), lo escrito o lo dictado vuelve a la caja. 608 → 616 el mismo día: con el panel SOS abierto no se dicta (MT-21).',
   },
 }
 

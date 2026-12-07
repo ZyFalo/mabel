@@ -257,10 +257,11 @@ describe('Ajustes → Mis datos → Borrar todas mis conversaciones', () => {
     ).toBe(false)
     expect(vivas.has('mabel-google-fonts'), 'se borró una caché que no es de la API').toBe(true)
     // El chat en memoria queda como al entrar sin conversaciones: todos sus
-    // campos, no los que esta prueba conozca. Solo sobrevive la preferencia de
-    // guardar historial, que no es de ninguna conversación.
+    // campos, no los que esta prueba conozca. Solo sobreviven la preferencia de
+    // guardar historial, que no es de ninguna conversación, y si el panel SOS
+    // está abierto, que sigue igual (2026-12-07).
     expect(
-      camposConDatos(['saveHistoryEnabled']),
+      camposConDatos(['saveHistoryEnabled', 'sosOpen']),
       'estos campos del chat en memoria siguen con datos de lo que se borró',
     ).toEqual([])
     // Avisa de cuántas y cierra Ajustes.
@@ -302,7 +303,7 @@ describe('Ajustes → Mis datos → Borrar todas mis conversaciones', () => {
     // Lo que no se borró en el servidor no se borra del navegador ni de la memoria.
     expect(vivas.has('mabel-sessions-history')).toBe(true)
     expect(useChatStore.getState().sessions).toHaveLength(2)
-    expect(camposConDatos(['saveHistoryEnabled'])).not.toEqual([])
+    expect(camposConDatos(['saveHistoryEnabled', 'sosOpen'])).not.toEqual([])
     // El diálogo sigue ahí, con la palabra escrita, para reintentar.
     expect(within(dialogo).getByRole('button', { name: 'Borrar todo' })).toBeEnabled()
   })

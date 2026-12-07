@@ -23,6 +23,7 @@ Cada motor que la plataforma sabe usar es una `FichaDeMotor` declarada en `backe
 | `tope_de_respuesta`, `tope_del_titulo` | `max_tokens` del envío y del saludo, y del título de la conversación | el adaptador, el chat |
 | `ventana_de_contexto`, `margen_de_la_ventana` | Fichas que caben en una ranura del servidor, y el margen para la plantilla y el error de la estimación. Si se declara, el chat recorta los turnos más viejos para que lo que manda quepa en ventana − tope − margen | el chat |
 | `sin_razonamiento` | Lo que se añade a cada petición (`extra_body`) para que el servidor no razone en oculto antes de contestar | el adaptador |
+| `muestreo` | Cómo elige cada palabra el servidor (`temperature`, `top_p` y los propios de llama-server, como `min_p` y `repeat_penalty`), añadido a cada petición en el mismo `extra_body`. Sin él, lo que traiga el servidor; una llamada que pide su propia temperatura (la prueba del panel) manda sobre la de aquí | el adaptador |
 | `tiempo_de_espera_ms` | Por petición. Es también lo que espera cada lectura del stream | el adaptador |
 | `plazo_del_arranque_en_frio_s` | Plazo total de los reintentos mientras el servidor responde 503 «Loading model»; acota también los de 429, 502 y 504 | el adaptador |
 | `sondeo` | La dirección que sondea `/llm/health` para saber si está despierto. Sin ella, `direccion` + `/models` | la ruta de salud |
@@ -91,6 +92,7 @@ OLLAMA_LLAMA31 = FichaDeMotor(
     ventana_de_contexto=8192,
     margen_de_la_ventana=256,
     sin_razonamiento=None,  # Llama 3.1 no razona en oculto
+    muestreo=None,  # lo que traiga el servidor; mídelo en el banco antes de fijar uno (§5)
     tiempo_de_espera_ms=120_000,  # cubre la carga del modelo en la primera petición
     plazo_del_arranque_en_frio_s=60,  # aquí solo acota los reintentos por 429, 502 y 504
     familias_vetadas=(),  # «llama» NO: es un verbo («tu familia llama a la Línea 106»), §6
@@ -112,6 +114,14 @@ MOTORES: tuple[FichaDeMotor, ...] = (MABEL_GEMMA4_V1, GEMINI, OLLAMA_LLAMA31)
 ```
 
 Comprueba en la documentación de tu servidor qué campo usa: uno que no conozca puede responder 400 (la capa compatible de Gemini lo hace), y lo verás en el banco (§5).
+
+**El muestreo** (`muestreo`): sin él, el servidor usa los valores que traiga el modelo. Mabel v1 lo declara desde el 2026-12-07, por decisión del equipo de desarrollo: con los de Gemma que `llama-server` toma del GGUF (temperatura 1,0, sin penalización de repetición) se rompían 10 de 204 respuestas, medidas en Modal con 816 generaciones (cascadas de asteriscos, listas en inglés, el tope de 1000 fichas), y con el suyo, 0 de 204:
+
+```python
+    muestreo={"temperature": 0.7, "top_p": 0.9, "min_p": 0.1, "repeat_penalty": 1.05, "repeat_last_n": 128},
+```
+
+Los nombres son los de `llama-server`; otro servidor puede llamarlos distinto o no aceptarlos (vLLM, por ejemplo, usa `repetition_penalty`). Mídelo con el banco antes de fijarlo. La ficha no arranca si un valor no es un número finito o si un nombre pisaría lo que la petición ya lleva (`model`, `messages`, `stream`, `stream_options`, `max_tokens`, `max_completion_tokens`, `chat_template_kwargs`): el SDK pone el cuerpo extra encima de los parámetros con nombre, y un `max_tokens` anularía el tope del título.
 
 ### 3.2 Si un valor tiene que cambiar según el despliegue
 
