@@ -55,7 +55,13 @@ function barra(mobileDrawer: boolean) {
 describe('Sin red, la barra muestra la lista que guarda el navegador', () => {
   // Al abrir la aplicación sin red, las preferencias no se pueden leer: antes la
   // barra decía «Historial desactivado» y escondía la lista que el aviso promete.
-  function lista({ offlineReread }: { offlineReread: boolean }) {
+  function lista({
+    offlineReread,
+    waitingForServer = false,
+  }: {
+    offlineReread: boolean
+    waitingForServer?: boolean
+  }) {
     useChatStore.setState({
       sessions: [
         {
@@ -72,6 +78,7 @@ describe('Sin red, la barra muestra la lista que guarda el navegador', () => {
       loading: false,
       hasPreferences: false,
       offlineReread,
+      waitingForServer,
     })
     render(
       <MemoryRouter>
@@ -83,6 +90,11 @@ describe('Sin red, la barra muestra la lista que guarda el navegador', () => {
   it('sin red y con la lista guardada, la muestra', () => {
     lista({ offlineReread: true })
     expect(screen.getByText('Dormir mejor')).toBeInTheDocument()
+    expect(screen.queryByText('Historial desactivado')).not.toBeInTheDocument()
+  })
+
+  it('esperando al servidor no dice «Historial desactivado»: no se sabe (2026-12-07)', () => {
+    lista({ offlineReread: false, waitingForServer: true })
     expect(screen.queryByText('Historial desactivado')).not.toBeInTheDocument()
   })
 

@@ -105,9 +105,9 @@ const TECHOS: Record<string, { techo: number; motivo: string }> = {
       'Bitácora de auditoría con sus filtros y su detalle, fuera de la lista de este cambio; el trinquete impide que crezca hasta que se parta.',
   },
   'pages/Onboarding.tsx': {
-    techo: 641,
+    techo: 662,
     motivo:
-      'Los tres pasos del onboarding en un solo componente, fuera de la lista de este cambio; el trinquete impide que crezca hasta que se parta.',
+      'Los tres pasos del onboarding en un solo componente, fuera de la lista de este cambio; el trinquete impide que crezca hasta que se parta. 641 → 662 el 2026-12-07: sin respuesta del servidor (un 5xx, o 20 s sin contestar) espera, con su aviso a la vista, y vuelve a preguntar, en vez de enseñar el formulario, que guardaría encima de las preferencias que ya tenía.',
   },
   'pages/Home.tsx': {
     techo: 608,

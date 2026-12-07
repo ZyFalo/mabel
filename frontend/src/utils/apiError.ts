@@ -90,3 +90,27 @@ export function esFalloDeRed(err: unknown): boolean {
   const e = err as { response?: unknown; code?: unknown } | null | undefined
   return !!e && e.response === undefined && e.code === 'ERR_NETWORK'
 }
+
+/**
+ * Si el servidor no dio una respuesta que decida: la petición no llegó (sin
+ * red), se agotó su tope, el servidor falló (un 5xx, por ejemplo en un
+ * despliegue) o el 4xx no viene de la API, sino de lo que hay delante (el reto
+ * de Cloudflare, un 408 o un 429 de un proxy, que no traen el `detail` en JSON
+ * de FastAPI). Un 4xx de la API sí es una respuesta: una cuenta deshabilitada,
+ * una sesión que ya no vale (2026-12-07).
+ */
+export function sinRespuestaDelServidor(err: unknown): boolean {
+  const e = err as
+    | { response?: { status?: unknown; data?: unknown }; code?: unknown }
+    | null
+    | undefined
+  if (!e) return false
+  if (e.response === undefined) {
+    return e.code === 'ERR_NETWORK' || e.code === 'ECONNABORTED' || e.code === 'ETIMEDOUT'
+  }
+  const { status, data } = e.response
+  if (typeof status !== 'number') return false
+  if (status >= 500) return true
+  const deLaApi = typeof data === 'object' && data !== null && 'detail' in data
+  return status >= 400 && !deLaApi
+}

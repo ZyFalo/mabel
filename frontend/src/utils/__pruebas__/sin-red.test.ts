@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { esFalloDeRed } from '../apiError'
+import { esFalloDeRed, sinRespuestaDelServidor } from '../apiError'
 import { hayHistorialGuardado } from '../sesionEnElDispositivo'
 
 /**
@@ -38,6 +38,39 @@ describe('esFalloDeRed', () => {
     expect(esFalloDeRed(undefined)).toBe(false)
     expect(esFalloDeRed(null)).toBe(false)
     expect(esFalloDeRed(new Error('otra cosa'))).toBe(false)
+  })
+})
+
+describe('sinRespuestaDelServidor', () => {
+  it('sin red, con el tope agotado o con un 5xx, el servidor no dio una respuesta que decida', () => {
+    expect(sinRespuestaDelServidor({ code: 'ERR_NETWORK', message: 'Network Error' })).toBe(true)
+    expect(sinRespuestaDelServidor({ code: 'ECONNABORTED', message: 'timeout of 20000ms' })).toBe(
+      true,
+    )
+    expect(sinRespuestaDelServidor({ code: 'ETIMEDOUT' })).toBe(true)
+    expect(sinRespuestaDelServidor({ response: { status: 502 } })).toBe(true)
+    expect(sinRespuestaDelServidor({ response: { status: 500 } })).toBe(true)
+  })
+
+  it('un 4xx de la API (con su `detail`) sí es una respuesta: una cuenta deshabilitada, una sesión que ya no vale', () => {
+    const deLaApi = (status: number) => ({ response: { status, data: { detail: 'x' } } })
+    expect(sinRespuestaDelServidor(deLaApi(403))).toBe(false)
+    expect(sinRespuestaDelServidor(deLaApi(401))).toBe(false)
+    expect(sinRespuestaDelServidor(deLaApi(404))).toBe(false)
+  })
+
+  it('un 4xx que no viene de la API (el reto de Cloudflare, un proxy) cuenta como sin respuesta', () => {
+    expect(sinRespuestaDelServidor({ response: { status: 403, data: '<html>reto</html>' } })).toBe(
+      true,
+    )
+    expect(sinRespuestaDelServidor({ response: { status: 429, data: '' } })).toBe(true)
+    expect(sinRespuestaDelServidor({ response: { status: 408 } })).toBe(true)
+  })
+
+  it('cualquier otra cosa tampoco cuenta como sin respuesta', () => {
+    expect(sinRespuestaDelServidor(undefined)).toBe(false)
+    expect(sinRespuestaDelServidor(new Error('otra cosa'))).toBe(false)
+    expect(sinRespuestaDelServidor({ code: 'ERR_CANCELED' })).toBe(false)
   })
 })
 

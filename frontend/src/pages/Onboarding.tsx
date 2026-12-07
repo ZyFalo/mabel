@@ -4,9 +4,12 @@ import { ArrowLeft, ArrowRight, Sparkles } from 'lucide-react'
 import Toggle from '../components/ui/Toggle'
 import InfoHint from '../components/admin/InfoHint'
 import { usePreferencesStore } from '../stores/preferencesStore'
+import { READ_REQUEST_TIMEOUT_SECONDS } from '../constants/llmWait'
+import { useReintentoSinRed } from '../hooks/useReintentoSinRed'
 import { useToastStore } from '../stores/toastStore'
 import AuthShell from '../components/auth/AuthShell'
 import Cargando from '../components/ui/Cargando'
+import EsperandoRespuesta from '../components/ui/EsperandoRespuesta'
 
 // Small helper to render an option title with an inline info tooltip.
 // Keeps the JSX of each step readable by collapsing the `<p>title</p> +
@@ -56,7 +59,13 @@ const DEFAULT_STATE: FormState = {
 export default function Onboarding() {
   const navigate = useNavigate()
   const updatePreferences = usePreferencesStore((s) => s.updatePreferences)
-  const { hasPreferences, loadPreferences, loading: prefsLoading } = usePreferencesStore()
+  const {
+    hasPreferences,
+    loadPreferences,
+    loading: prefsLoading,
+    offlineReread,
+    waitingForServer,
+  } = usePreferencesStore()
   const addToast = useToastStore((s) => s.addToast)
   const [step, setStep] = useState(0)
   const [form, setForm] = useState<FormState>(DEFAULT_STATE)
@@ -73,7 +82,18 @@ export default function Onboarding() {
   useEffect(() => {
     loadPreferences()
   }, [loadPreferences])
+  // Sin una respuesta que diga si ya las tiene (un error del servidor, o 20 s sin contestar),
+  // espera y vuelve a preguntar: el formulario guardaría encima de lo que tuviera (2026-12-07).
+  useReintentoSinRed(waitingForServer, () => loadPreferences(READ_REQUEST_TIMEOUT_SECONDS * 1000))
 
+  if (waitingForServer) {
+    return (
+      <EsperandoRespuesta
+        className="min-h-screen"
+        texto="Aún no pudimos cargar tus preferencias. Lo seguimos intentando."
+      />
+    )
+  }
   if (prefsLoading) {
     return (
       <div className="flex items-center justify-center min-h-screen">
@@ -82,7 +102,8 @@ export default function Onboarding() {
     )
   }
 
-  if (hasPreferences) {
+  // Releyendo sin red ya tiene historial, y por tanto preferencias: a Inicio, donde se relee.
+  if (hasPreferences || offlineReread) {
     return <Navigate to="/home" replace />
   }
 

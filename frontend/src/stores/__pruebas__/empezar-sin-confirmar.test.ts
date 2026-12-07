@@ -61,7 +61,9 @@ describe('Empezar una conversación', () => {
 
   it('si el servidor dice que no las hay (404), tampoco empieza', async () => {
     releyendoSinRed()
-    leer.mockRejectedValue({ response: { status: 404 } })
+    leer.mockRejectedValue({
+      response: { status: 404, data: { detail: 'Preferencias no encontradas' } },
+    })
     await expect(useChatStore.getState().createSession()).rejects.toThrow()
     expect(crear).not.toHaveBeenCalled()
   })

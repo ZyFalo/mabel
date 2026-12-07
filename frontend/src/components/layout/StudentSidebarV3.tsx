@@ -68,6 +68,7 @@ export default function StudentSidebarV3({
     )
   const preferences = usePreferencesStore((s) => s.preferences)
   const offlineReread = usePreferencesStore((s) => s.offlineReread)
+  const waitingForServer = usePreferencesStore((s) => s.waitingForServer)
   const addToast = useToastStore((s) => s.addToast)
 
   // Estado del flujo "eliminar sesión" — el modal de confirmación se
@@ -168,7 +169,7 @@ export default function StudentSidebarV3({
   const historyEnabled =
     preferences && typeof preferences.save_history === 'boolean'
       ? preferences.save_history
-      : offlineReread || saveHistoryEnabled
+      : offlineReread || waitingForServer || saveHistoryEnabled
 
   function handleNewSession() {
     // Lazy session creation (2026-05-23): el sidebar "Nueva sesión"

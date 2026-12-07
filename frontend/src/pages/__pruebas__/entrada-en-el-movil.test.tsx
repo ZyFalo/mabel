@@ -54,7 +54,10 @@ beforeEach(() => {
     if (url === '/users/me/consent-status')
       return Promise.resolve({ data: { status: 'no_consent' } })
     // Sin preferencias: el onboarding se queda en su pantalla.
-    if (url === '/preferences/me') return Promise.reject({ response: { status: 404 } })
+    if (url === '/preferences/me')
+      return Promise.reject({
+        response: { status: 404, data: { detail: 'Preferencias no encontradas' } },
+      })
     return Promise.resolve({ data: null })
   }) as never)
   usePreferencesStore.setState({ preferences: null, loading: false, hasPreferences: false })
