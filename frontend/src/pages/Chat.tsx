@@ -130,8 +130,8 @@ export default function Chat() {
   const [comprobandoSaludo, setComprobandoSaludo] = useState(true)
 
   const preferences = usePreferencesStore((s) => s.preferences)
-  // Lo que el estudiante eligió en Ajustes. `OnboardingGuard` no deja llegar
-  // aquí sin las preferencias cargadas, así que no hay un «todavía no se sabe».
+  // Lo que eligió en Ajustes. Solo faltan releyendo sin red (`offlineReread`), y
+  // sin confirmarlas no se empieza ni se envía nada (createSession, sendMessage).
   const sinHistorial = preferences?.save_history === false
   const acc = preferences?.accessibility as Record<string, unknown> | null
   // OPT-IN, no opt-out: el chat de texto NO debe leer en voz alta

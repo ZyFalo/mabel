@@ -1354,7 +1354,7 @@ interface PreferencesState {
 }
 ```
 
-`loadPreferences` resuelve `hasPreferences:false` ante 404 (`OnboardingGuard` lo usa para redirigir a `/onboarding`). Sin persistencia. Consumido por `OnboardingGuard`, `Settings.tsx`, `CheckIn.tsx`, `StudentSidebarV3` (`save_history`).
+`loadPreferences` resuelve `hasPreferences:false` ante 404 (`OnboardingGuard` lo usa para redirigir a `/onboarding`). Desde el 2026-12-07, si la lectura falla por falta de red (`esFalloDeRed`) y el navegador guarda historial de la cuenta (`hayHistorialGuardado`), pone `offlineReread:true`, salvo que las preferencias ya estuvieran cargadas. Entonces `OnboardingGuard` deja entrar a releer el historial y vuelve a cargarlas cuando hay red (`useReintentoSinRed`, con un tope por petición: `loadPreferences(plazoMs)`), `StudentSidebarV3` muestra la lista guardada en vez de «Historial desactivado», `chatStore.createSession` y `chatStore.sendMessage` no empiezan una conversación ni envían un mensaje sin confirmarlas y `updatePreferences` no guarda nada sin conocerlas (el cambio se habría armado sin conocer lo guardado, y `accessibility` se reemplaza entera). Solo una respuesta del servidor (las preferencias o un 404) lo apaga; otro error lo deja como estaba, y si una respuesta llega mientras una lectura fallida mira la caché, manda la respuesta. Si las preferencias llegan con `save_history: false`, borra las cachés de la API. `authStore.login` y `logout` lo reinician (`clear`): las preferencias de una cuenta no pasan a la siguiente, y lo que responda el servidor a una petición de la cuenta anterior ya no se aplica. Sin persistencia. Consumido por `OnboardingGuard`, `Settings.tsx`, `CheckIn.tsx`, `StudentSidebarV3` (`save_history`).
 
 ### `toastStore.ts`
 
@@ -1408,8 +1408,8 @@ Los dominios de correo que acepta el servidor. Parte de `INSTITUCION.dominiosDeC
 | `ProtectedRoute` | `isAuthenticated === true` | `/login` |
 | `PublicRoute` | NO autenticado | `homeForRole(user.role)` — el mismo mapa que usa `RoleGuard` |
 | `RoleGuard` | `roles.includes(user.role)` | casa del rol si **personal** cae en zona de estudiante (mejor UX); `/403` en los demás rechazos (security boundary) |
-| `ConsentGuard` | `GET /users/me/consent-status === 'ok'` | `/consent-required` |
-| `OnboardingGuard` | `hasPreferences === true` | `/onboarding` (si pathname distinto) |
+| `ConsentGuard` | `GET /users/me/consent-status === 'ok'`. Sin red (`esFalloDeRed`) y con historial guardado (`hayHistorialGuardado`), deja entrar a releerlo y vuelve a preguntar cuando hay red (`useReintentoSinRed`); al volver a preguntar solo decide una respuesta del servidor. Si el servidor dice que no está vigente, borra las cachés de la API (2026-12-07) | `/consent-required` |
+| `OnboardingGuard` | `hasPreferences === true`, o `offlineReread` (sin red y con historial guardado; vuelve a cargar las preferencias cuando hay red) | `/onboarding` (si pathname distinto) |
 
 Orden de aplicación en `App.tsx`:
 
@@ -1488,6 +1488,8 @@ Lo que el navegador guarda de una sesión y cuándo lo borra (`sesion-y-cabecera
 ```ts
 const CACHES_DE_LA_API: readonly string[]            // ['mabel-sessions-history']
 function purgarCachesDeLaApi(): Promise<void>          // nunca rechaza; no hace nada sin `caches`
+const EDAD_MAXIMA_DEL_HISTORIAL_S                       // 7 días: el maxAgeSeconds de la regla del historial
+function hayHistorialGuardado(): Promise<boolean>      // solo lee: la lista y los mensajes de alguna conversación, de menos de 7 días (2026-12-07)
 function cuentaConSesion(): string | null              // el id de `mabel_user`, o el último que vio
 function soltarLaCuenta(): void                        // logout()
 function guardarBorrador(texto, cuenta): void          // mabel_draft = {cuenta, texto}
@@ -1534,6 +1536,8 @@ Qué hacer cuando una conversación no se puede abrir (DEF-14, `pulido-del-estud
 ### `apiError.ts`
 ```ts
 function formatApiError(err: unknown, fallback: string): string
+function estadoDeError(err: unknown): number | undefined
+function esFalloDeRed(err: unknown): boolean   // sin respuesta y `ERR_NETWORK`; un plazo agotado no cuenta (2026-12-07)
 ```
 Coerciona Axios errors a string. Maneja FastAPI 422 `detail: Array<{type,loc,msg,...}>` (sin esto el array llegaba a `<p>{message}</p>` y React crasheaba con "Objects are not valid as a React child"). Usar **siempre** antes de pipear a toast/alert/React text.
 
@@ -1699,6 +1703,19 @@ Lo único que se importa de `api/client` fuera de `api/` son sus dos funciones d
 
 ## Cambios recientes notables (post-2026-03-01)
 
+- **La aplicación sin red (2026-12-07)**: arreglos de la ronda de validación de la PWA, con las correcciones de la revisión de código.
+  1. Al abrir la aplicación instalada sin conexión, `ConsentGuard` y `OnboardingGuard` tomaban la petición fallida como «sin consentimiento» y «sin configuración inicial». Ahora, si no hubo respuesta (`esFalloDeRed`) y el navegador guarda historial de la cuenta, dejan entrar a releerlo. `hayHistorialGuardado` solo lee la caché `mabel-sessions-history`, y cuenta si guarda la lista y los mensajes de alguna de sus conversaciones, de menos de 7 días. Son los mensajes los que dicen que hay algo que releer: con el historial apagado el servidor no guarda ninguno, y un título no lo prueba, porque el estudiante puede poner nombre a una conversación sin historial. Vuelven a preguntar cuando hay red, con `useReintentoSinRed`: al evento `online` y cada 20 s con red, sin empezar otro intento mientras el anterior siga en curso, y cada petición con un tope de 20 s (`READ_REQUEST_TIMEOUT_SECONDS`), para que una colgada no detenga los reintentos. Al volver a preguntar solo decide una respuesta del servidor, así que un fallo de red, un tope agotado o un 5xx no echan a nadie, aunque la lista guardada haya caducado mientras tanto. Sin ese historial, o ante otra respuesta en la primera pregunta, deciden como antes. Sin red, `StudentSidebarV3` muestra la lista guardada en vez de «Historial desactivado» (`offlineReread`). Mientras las preferencias sigan sin confirmar, `chatStore.createSession` las confirma antes de empezar una conversación, y `chatStore.sendMessage` antes de enviar un mensaje (si el historial está apagado, el aviso de que no se guarda ya está a la vista cuando el mensaje sale). Si no puede, falla como sin red y la pantalla lo dice: el chat las necesita (el historial, el check-in, la voz). Tampoco se guardan cambios de Ajustes sin conocer lo guardado. Al entrar y al salir, el almacén de preferencias vuelve a empezar. No se guarda nada nuevo en el dispositivo. Lo que se cambie desde otro aparato (revocar, apagar o borrar el historial) llega a este cuando tiene red, y entonces se borra: es el límite de leer sin red, que ya existía con la aplicación abierta.
+  2. Las cachés de la API se borran también en estos casos, porque sin un consentimiento vigente, o con el historial apagado, no se relee nada sin red:
+     - al revocar el consentimiento (`RevokeConsentModal`, que espera el borrado);
+     - ante el 403 de consentimiento (`atenderErrorDeSesion`);
+     - cuando `ConsentGuard` o la pantalla `ConsentRequired` reciben un estado distinto de `ok`. Este segundo borrado recoge lo que una petición en vuelo pudo guardar;
+     - al apagar el historial (`useHistorialYAlcance`), antes de volver a pedir la lista;
+     - cuando las preferencias llegan con el historial apagado (`preferencesStore`), por si se apagó desde otro aparato;
+     - al quitar o borrar una sola conversación, desde la barra lateral (`StudentSidebarV3`) o desde su detalle (`SessionDetail`, que ahora también vuelve a pedir la lista), antes de volver a pedirla.
+  3. `ForgotPassword`: sin conexión decía «Si el correo está registrado, recibirás un enlace…» sin haber enviado nada. Ahora, si el fallo es de red y el aparato sabe que no tiene red (`navigator.onLine === false`), avisa «No pudimos enviar la solicitud. Revisa tu conexión e inténtalo de nuevo.». Cualquier respuesta del servidor, un plazo agotado o un corte con red siguen mostrando lo de siempre (anti-enumeración, D-03).
+  4. `StudentSidebarV3` reserva `--offline-banner-h` como el `<main>`: el aviso tapaba el menú de la cuenta (Ajustes, Cerrar sesión).
+  5. `Home`: si no se pudo empezar la conversación, lo escrito o lo dictado vuelve a la caja.
+  Pruebas: `guards/__pruebas__/guardianes-sin-red.test.tsx`, `hooks/__pruebas__/reintento-sin-red.test.tsx`, `hooks/__pruebas__/apagar-historial-borra-la-cache.test.tsx`, `pages/__pruebas__/consentimiento-requerido-borra-la-cache.test.tsx`, `stores/__pruebas__/preferencias-sin-red.test.ts`, `stores/__pruebas__/empezar-sin-confirmar.test.ts`, `components/layout/__pruebas__/quitar-una-conversacion-borra-la-cache.test.tsx`, `pages/__pruebas__/detalle-borrar-borra-la-cache.test.tsx`, `utils/__pruebas__/sin-red.test.ts`, `stores/__pruebas__/sesion-en-el-dispositivo.test.ts` (el plazo de la regla), `api/__pruebas__/errores-de-sesion.test.ts` (el 403), `components/settings/__pruebas__/revocar-borra-la-cache.test.tsx`, `components/layout/__pruebas__/barra-lateral-sin-red.test.tsx`, `pages/__pruebas__/inicio-sin-red.test.tsx` y `pages/__pruebas__/recuperar-con-limite.test.tsx`.
 - **Lo que el navegador guarda de una sesión (cambio `sesion-y-cabeceras`, grupo 3, 2026-10-17)**: `utils/sesionEnElDispositivo.ts` borra las cachés de la API del service worker al entrar, salir, recibir un 401, borrar la cuenta y suprimir el historial (`DeleteHistoryModal`, grupo 5); el borrador de `mabel_draft` lleva el id de su cuenta y solo vuelve a ella; `DeleteAccountModal` pasa por `logout()`. Una prueba lee `vite.config.js` y falla si una regla guarda `/api/` en una caché que la purga no conoce.
 - **Saludo con latido (cambio `saludo-con-latido`, 2026-10-17)**: el saludo llega en un stream de eventos con latido, como los mensajes, y `Chat.tsx` y `Voice.tsx` lo piden con `pedirSaludo` (`stores/chatStore.ts`), que lo lee entero con axios y lanza `SaludoSinRespuesta` si el stream termina sin el saludo. No cambia nada visible. Las e2e que simulan `/greeting` responden con `respuestaDelSaludo` (`e2e/apoyo.ts`).
 

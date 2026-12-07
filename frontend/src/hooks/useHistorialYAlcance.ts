@@ -3,6 +3,7 @@ import { leerSituacionDelConsentimiento } from '../api/consentimiento'
 import { apagarElHistorial, reactivarElHistorial } from '../api/controlDeDatos'
 import { leerPreferencias } from '../api/preferencias'
 import { usePreferencesStore } from '../stores/preferencesStore'
+import { purgarCachesDeLaApi } from '../utils/sesionEnElDispositivo'
 import { useToastStore } from '../stores/toastStore'
 import { useChatStore } from '../stores/chatStore'
 import { READ_REQUEST_TIMEOUT_SECONDS } from '../constants/llmWait'
@@ -139,6 +140,11 @@ export function useHistorialYAlcance(open: boolean) {
             ? `Tu historial se borró (${data.affected_sessions} conversación${data.affected_sessions === 1 ? '' : 'es'})`
             : `Tu historial se ocultó (${data.affected_sessions} conversación${data.affected_sessions === 1 ? '' : 'es'})`,
       })
+      // Lo que la caché guardaba de esas conversaciones (sus mensajes, hasta
+      // siete días) se va con ellas: quien apaga el historial no quiere que se
+      // pueda releer sin red (2026-12-07). Antes de pedir la lista otra vez,
+      // para que esa respuesta nueva sea lo único que quede.
+      await purgarCachesDeLaApi()
       // Refrescar la lista en el sidebar para que las conversaciones
       // ocultas/eliminadas desaparezcan inmediatamente.
       await loadSessions()

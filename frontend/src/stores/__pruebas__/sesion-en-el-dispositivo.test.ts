@@ -1,6 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { useAuthStore, type User } from '../authStore'
-import { CACHES_DE_LA_API, purgarCachesDeLaApi } from '../../utils/sesionEnElDispositivo'
+import { usePreferencesStore } from '../preferencesStore'
+import {
+  CACHES_DE_LA_API,
+  EDAD_MAXIMA_DEL_HISTORIAL_S,
+  purgarCachesDeLaApi,
+} from '../../utils/sesionEnElDispositivo'
 
 /**
  * Lo que el navegador guarda de una sesión no pasa a otra cuenta
@@ -85,6 +90,29 @@ describe('la sesión borra las cachés de la API del navegador', () => {
       vivas.has('mabel-sessions-history'),
       'entrar dejó el historial de la cuenta anterior en la caché del navegador',
     ).toBe(false)
+  })
+
+  it('entrar y salir reinician las preferencias: las de la cuenta anterior no pasan, ni su modo sin red (2026-12-07)', () => {
+    const deAna = () =>
+      usePreferencesStore.setState({
+        preferences: { user_id: 'ana', save_history: true } as never,
+        hasPreferences: true,
+        loading: false,
+        offlineReread: true,
+      })
+    const reiniciadas = {
+      preferences: null,
+      hasPreferences: false,
+      loading: true,
+      offlineReread: false,
+    }
+    ponerCaches(CACHES_DEL_NAVEGADOR)
+    deAna()
+    useAuthStore.getState().login('token-beto', BETO)
+    expect(usePreferencesStore.getState()).toEqual(expect.objectContaining(reiniciadas))
+    deAna()
+    useAuthStore.getState().logout()
+    expect(usePreferencesStore.getState()).toEqual(expect.objectContaining(reiniciadas))
   })
 
   it('solo borra las cachés de la API: las fuentes, las imágenes y el precaché se quedan', async () => {
@@ -235,6 +263,18 @@ describe('toda caché de la API está en la purga', () => {
         `Añade su cacheName a CACHES_DE_LA_API (utils/sesionEnElDispositivo.ts) o no la guardes:\n` +
         desconocidas.join('\n'),
     ).toEqual([])
+  })
+
+  it('el plazo con que se lee el historial sin red es el de su regla (2026-12-07)', async () => {
+    // `hayHistorialGuardado` no cuenta una lista más vieja que este plazo, porque
+    // Workbox ya no la serviría: si la regla cambia su plazo, este tiene que seguirla.
+    // @ts-expect-error — ver arriba.
+    await import('../../../vite.config.js')
+    const reglas = (capturado.opciones?.workbox?.runtimeCaching ?? []) as ReglaDeCache[]
+    const delHistorial = reglas.find((r) => casa(r, '/api/v1/sessions')) as ReglaDeCache & {
+      options?: { expiration?: { maxAgeSeconds?: number } }
+    }
+    expect(delHistorial?.options?.expiration?.maxAgeSeconds).toBe(EDAD_MAXIMA_DEL_HISTORIAL_S)
   })
 
   it('la regla del historial sigue existiendo, y es la que la purga nombra', async () => {

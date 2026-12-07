@@ -70,9 +70,9 @@ const TECHOS: Record<string, { techo: number; motivo: string }> = {
       'La apertura de la conversación (saludo, mensaje pendiente, borrador), el envío y el reintento comparten estado; partirlos pide pruebas de caracterización nuevas. Ya salieron el hilo, el pie, el panel de Mabel y tres hooks (1 541 a 957). 957 → 958 el 2026-12-02: con el panel SOS abierto por el turno, el chat ya no lee la respuesta en voz alta (HU-08).',
   },
   'pages/SessionDetail.tsx': {
-    techo: 910,
+    techo: 918,
     motivo:
-      'Pantalla de lectura de una conversación cerrada, fuera de la lista de este cambio; el trinquete impide que crezca hasta que se parta. 901 → 910 el 2026-12-02: el guardián de conversación, que reemplaza el `/403` con el aviso y la vuelta a Inicio que promete el Manual de Usuario (§6.8), y la marca que descarta el efecto anterior (con StrictMode salían dos avisos).',
+      'Pantalla de lectura de una conversación cerrada, fuera de la lista de este cambio; el trinquete impide que crezca hasta que se parta. 901 → 910 el 2026-12-02: el guardián de conversación, que reemplaza el `/403` con el aviso y la vuelta a Inicio que promete el Manual de Usuario (§6.8), y la marca que descarta el efecto anterior (con StrictMode salían dos avisos). 910 → 918 el 2026-12-07: al borrar la conversación se borra la caché del historial y se vuelve a pedir la lista, para que sin red no se pueda releer.',
   },
   'pages/admin/Reports.tsx': {
     techo: 790,
@@ -110,9 +110,9 @@ const TECHOS: Record<string, { techo: number; motivo: string }> = {
       'Los tres pasos del onboarding en un solo componente, fuera de la lista de este cambio; el trinquete impide que crezca hasta que se parta.',
   },
   'pages/Home.tsx': {
-    techo: 604,
+    techo: 608,
     motivo:
-      'Pantalla de inicio del estudiante, apenas por encima del umbral y fuera de la lista de este cambio; el trinquete impide que crezca.',
+      'Pantalla de inicio del estudiante, apenas por encima del umbral y fuera de la lista de este cambio; el trinquete impide que crezca. 604 → 608 el 2026-12-07: si no se pudo empezar la conversación (sin red), lo escrito o lo dictado vuelve a la caja.',
   },
 }
 

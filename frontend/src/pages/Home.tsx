@@ -156,7 +156,8 @@ export default function Home() {
       if (!recognizedText) return
 
       setDraft('')
-      await launchSession(recognizedText, true)
+      // Si no se pudo empezar la conversación (sin red), lo dictado vuelve a la caja.
+      if (!(await launchSession(recognizedText, true))) setDraft((a) => a || recognizedText)
     },
   })
 
@@ -200,8 +201,8 @@ export default function Home() {
     })
   }, [speechError, addToast])
 
-  async function launchSession(pendingMessage?: string, startedByVoice = false) {
-    if (creating) return
+  async function launchSession(pendingMessage?: string, startedByVoice = false): Promise<boolean> {
+    if (creating) return false
     setCreating(true)
     try {
       const result = await createSession()
@@ -213,11 +214,13 @@ export default function Home() {
       }
       const state = pendingMessage ? { pendingMessage, startedByVoice } : undefined
       navigate(`/session/${result.id}/chat`, { state })
+      return true
     } catch {
       addToast({
         type: 'error',
         message: 'No pudimos empezar la conversación. Inténtalo de nuevo.',
       })
+      return false
     } finally {
       setCreating(false)
     }
@@ -243,7 +246,8 @@ export default function Home() {
     const text = draft.trim()
     if (!text) return
     setDraft('')
-    void launchSession(text)
+    // Si no se pudo empezar (sin red, por ejemplo), lo escrito vuelve a la caja (2026-12-07).
+    void launchSession(text).then((started) => started || setDraft((a) => a || text))
   }
 
   const homeAvatarState: AvatarState = isListening ? 'listening' : creating ? 'thinking' : 'idle'

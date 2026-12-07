@@ -122,6 +122,11 @@ export function atenderErrorDeSesion(
       typeof detalle === 'object' && detalle !== null
         ? (detalle as { consent_status?: unknown }).consent_status
         : undefined
+    // El consentimiento ya no está vigente: lo que guardan las cachés de la API
+    // solo se obtuvo con él, y sin borrarlas la próxima vez sin red dejarían
+    // releerlo (2026-12-07). Antes del filtro de abajo, que solo evita
+    // redirigir dos veces.
+    if (consentStatus) void purgarCachesDeLaApi()
     if (consentStatus && !consentRedirecting && window.location.pathname !== '/consent-required') {
       consentRedirecting = true
       // setTimeout(_, 0): deja que el handler actual termine de

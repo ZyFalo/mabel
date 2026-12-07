@@ -8,10 +8,16 @@ import apiClient from '../../api/client'
 /**
  * «¿Olvidaste tu contraseña?» frente al límite de R-4 (2026-09-23).
  *
- * La pantalla muestra «enviado» ante CUALQUIER error, a propósito: así no se
+ * La pantalla muestra «enviado» ante cualquier respuesta, a propósito: así no se
  * distingue un correo registrado de uno que no lo está (D-03). Con el límite,
  * un 429 habría dicho «te lo enviamos» sin enviar nada. El 429 sí se enseña,
  * porque el límite cuenta igual exista el correo o no: no revela nada.
+ *
+ * Sin conexión (2026-12-07) la petición no sale, y decía igual «te lo
+ * enviamos». Tampoco revela nada de la cuenta, así que se avisa, pero solo si el
+ * aparato sabe que no tiene red: un corte después de que el servidor envió el
+ * correo también da un fallo de red. Un plazo agotado sigue por el camino de
+ * siempre: pudo tardar por lo que el servidor hacía con la cuenta.
  */
 
 vi.mock('../../api/client', () => ({
@@ -34,7 +40,10 @@ function pedir() {
 
 describe('Recuperar la contraseña con el límite de envíos', () => {
   beforeEach(() => vi.clearAllMocks())
-  afterEach(() => cleanup())
+  afterEach(() => {
+    cleanup()
+    vi.restoreAllMocks()
+  })
 
   it('con el límite alcanzado dice cuánto esperar, y no que lo envió', async () => {
     const detalle =
@@ -49,6 +58,41 @@ describe('Recuperar la contraseña con el límite de envíos', () => {
 
   it('cualquier otro fallo sigue por el camino de siempre (D-03)', async () => {
     enviar.mockRejectedValue({ response: { status: 500 } })
+
+    pedir()
+
+    expect(await screen.findByText(/recibirás un enlace en breve/)).toBeInTheDocument()
+  })
+
+  it('sin red dice que no pudo enviarla, y no que la envió', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    enviar.mockRejectedValue({ code: 'ERR_NETWORK', message: 'Network Error' })
+
+    pedir()
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'No pudimos enviar la solicitud. Revisa tu conexión e inténtalo de nuevo.',
+    )
+    expect(screen.queryByText(/recibirás un enlace en breve/)).not.toBeInTheDocument()
+    // El formulario sigue ahí para volver a intentarlo.
+    expect(screen.getByLabelText('Correo institucional')).toHaveValue(
+      'ana.perez@academia.umb.edu.co',
+    )
+  })
+
+  it('con red, un corte de la conexión sigue por el camino de siempre (D-03)', async () => {
+    // El servidor pudo enviar el correo antes de que se cortara la respuesta:
+    // decir que no se envió invitaría a pedir otro y gastar el límite.
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true)
+    enviar.mockRejectedValue({ code: 'ERR_NETWORK', message: 'Network Error' })
+
+    pedir()
+
+    expect(await screen.findByText(/recibirás un enlace en breve/)).toBeInTheDocument()
+  })
+
+  it('un plazo agotado sigue por el camino de siempre (D-03)', async () => {
+    enviar.mockRejectedValue({ code: 'ECONNABORTED', message: 'timeout of 1000ms exceeded' })
 
     pedir()
 

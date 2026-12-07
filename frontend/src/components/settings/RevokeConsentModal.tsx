@@ -2,6 +2,7 @@ import { useId, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { X } from 'lucide-react'
 import { reducirAlcanceDelConsentimiento, revocarConsentimiento } from '../../api/consentimiento'
+import { purgarCachesDeLaApi } from '../../utils/sesionEnElDispositivo'
 import { useToastStore } from '../../stores/toastStore'
 import { useDialogoModal } from '../../hooks/useDialogoModal'
 import Scrollable from '../ui/Scrollable'
@@ -73,6 +74,9 @@ export default function RevokeConsentModal({
       // El backend (`require_consent`) responderá 403 con
       // detail.consent_status='revoked' en la próxima ruta protegida;
       // ConsentRequired carga su variante "revoked" sin problema.
+      // Lo que guardan las cachés de la API solo se obtuvo con consentimiento:
+      // sin borrarlas, la próxima vez sin red dejarían releerlo (2026-12-07).
+      await purgarCachesDeLaApi()
       navigate('/consent-required')
     } catch {
       addToast({ type: 'error', message: 'Error al revocar consentimiento' })

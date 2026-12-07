@@ -299,6 +299,13 @@ const CASOS: Caso[] = [
     devuelveDatos: true,
   },
   {
+    funcion: 'leerPreferencias con tope',
+    llamar: () => leerPreferencias(20000),
+    metodo: 'get',
+    args: ['/preferences/me', { timeout: 20000 }],
+    devuelveDatos: true,
+  },
+  {
     funcion: 'guardarPreferencias',
     llamar: () => guardarPreferencias({ save_history: false }),
     metodo: 'put',

@@ -52,6 +52,76 @@ export async function purgarCachesDeLaApi(): Promise<void> {
   }
 }
 
+/**
+ * Lo que dura el historial en la caché: el `maxAgeSeconds` de la regla de
+ * `mabel-sessions-history` en `vite.config.js` (una prueba los ata). Pasado ese
+ * plazo, Workbox ya no sirve la entrada aunque siga guardada.
+ */
+export const EDAD_MAXIMA_DEL_HISTORIAL_S = 60 * 60 * 24 * 7
+
+/**
+ * Si el navegador guarda historial de la cuenta con sesión para releer sin red.
+ *
+ * Solo lee, no guarda nada: lo que guardó Workbox en la caché del historial.
+ * Cuenta si guarda la lista de conversaciones y los mensajes de alguna de ellas,
+ * las dos respuestas buenas y de menos de siete días. Son los mensajes los que
+ * dicen que hay algo que releer: con el historial apagado el servidor no guarda
+ * ninguno y su lista llega vacía, y un título no lo dice, porque el estudiante
+ * puede poner nombre a una conversación sin historial. El servidor entrega esas
+ * respuestas solo con un consentimiento vigente (`require_consent`), y la caché
+ * se vacía al entrar, al salir, ante un 401 y en cuanto el servidor dice que el
+ * consentimiento ya no está vigente o que el historial está apagado. Si cuenta,
+ * es de esta cuenta, que la última vez que este aparato tuvo red tenía el
+ * consentimiento y el historial encendido (lo que se cambie desde otro aparato
+ * llega a este cuando tiene red: es el límite de leer sin red). Sin red, los
+ * guardianes del estudiante y la barra lateral la toman como esa última
+ * respuesta del servidor: con ella dejan releer el historial, como promete el
+ * aviso de «Sin conexión»; sin ella, deciden como siempre. La fecha de cada
+ * respuesta solo se lee con la API en el mismo origen, como en producción (otro
+ * origen no expone `Date` por CORS, y entonces nunca cuenta). Nunca rechaza.
+ */
+export async function hayHistorialGuardado(): Promise<boolean> {
+  try {
+    if (typeof caches === 'undefined') return false
+    const base = import.meta.env.VITE_API_URL || 'http://localhost:8000/api/v1'
+    const sesiones = await leerDeLaCache(`${base}/sessions`)
+    if (!Array.isArray(sesiones)) return false
+    for (const sesion of sesiones) {
+      const id = (sesion as { id?: unknown } | null)?.id
+      if (typeof id !== 'string' || id === '') continue
+      const mensajes = await leerDeLaCache(`${base}/sessions/${id}/messages`)
+      if (Array.isArray(mensajes) && mensajes.length > 0) return true
+    }
+    return false
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Lo que guarda la caché del historial para `ruta`, si es una respuesta buena y
+ * de menos de siete días; si no, `undefined`. Con `caches.match` y `cacheName`,
+ * no `caches.open`: abrir una caché que no existe la crearía vacía, y aquí no se
+ * escribe nada.
+ */
+async function leerDeLaCache(ruta: string): Promise<unknown> {
+  const url = new URL(ruta, window.location.origin).href
+  for (const nombre of CACHES_DE_LA_API) {
+    const respuesta = await caches.match(url, { cacheName: nombre, ignoreVary: true })
+    if (!respuesta?.ok) continue
+    const fecha = Date.parse(respuesta.headers.get('date') ?? '')
+    if (!Number.isFinite(fecha) || Date.now() - fecha > EDAD_MAXIMA_DEL_HISTORIAL_S * 1000) {
+      continue
+    }
+    try {
+      return await respuesta.clone().json()
+    } catch {
+      continue // Una entrada que no se puede leer no cuenta, y no corta la búsqueda.
+    }
+  }
+  return undefined
+}
+
 // ---------------------------------------------------------------------------
 // La cuenta que tiene la sesión
 // ---------------------------------------------------------------------------

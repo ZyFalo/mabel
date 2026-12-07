@@ -5,6 +5,7 @@ import {
   purgarCachesDeLaApi,
   soltarLaCuenta,
 } from '../utils/sesionEnElDispositivo'
+import { usePreferencesStore } from './preferencesStore'
 
 /**
  * Los roles del sistema. Desde el 2026-11-03 la unión sale del contrato de la
@@ -175,6 +176,9 @@ export const useAuthStore = create<AuthState>((set) => ({
     // pedir nada con la cuenta nueva.
     void purgarCachesDeLaApi()
     borrarBorradorAjeno(user.id)
+    // Tampoco sus preferencias, ni el modo de releer sin red: se cargan con la cuenta nueva
+    // (2026-12-07).
+    usePreferencesStore.getState().clear()
     localStorage.setItem('mabel_token', token)
     localStorage.setItem('mabel_user', JSON.stringify(user))
     set({ token, user, isAuthenticated: true })
@@ -190,6 +194,7 @@ export const useAuthStore = create<AuthState>((set) => ({
     // de que la misma persona vuelva a entrar, y es justo para ella.
     void purgarCachesDeLaApi()
     soltarLaCuenta()
+    usePreferencesStore.getState().clear()
     localStorage.removeItem('mabel_token')
     localStorage.removeItem('mabel_user')
     set({ token: null, user: null, isAuthenticated: false })

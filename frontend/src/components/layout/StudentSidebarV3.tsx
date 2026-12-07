@@ -13,6 +13,7 @@ import ListaDeSesiones from './barraLateral/ListaDeSesiones'
 import PieDeLaBarra from './barraLateral/PieDeLaBarra'
 import ConfirmDeleteSessionModal from '../chat/ConfirmDeleteSessionModal'
 import { eliminarSesion, ocultarSesion } from '../../api/sesiones'
+import { purgarCachesDeLaApi } from '../../utils/sesionEnElDispositivo'
 import type { TabId as SettingsTabId } from '../../types/studentOutlet'
 import { COLLAPSE_DURATION, SIDEBAR_COLLAPSED, SIDEBAR_EXPANDED } from './barraLateral/constantes'
 import { SessionItem, getInitials, groupByDate, nombrePorDefecto } from './barraLateral/ayudas'
@@ -66,6 +67,7 @@ export default function StudentSidebarV3({
       })),
     )
   const preferences = usePreferencesStore((s) => s.preferences)
+  const offlineReread = usePreferencesStore((s) => s.offlineReread)
   const addToast = useToastStore((s) => s.addToast)
 
   // Estado del flujo "eliminar sesión" — el modal de confirmación se
@@ -90,6 +92,9 @@ export default function StudentSidebarV3({
       // Si estabas viendo esta sesión, navegar al Home (ya no la verás
       // en el listado, mejor sacar al usuario del estado huérfano).
       if (params.id === s.id) navigate('/home')
+      // Lo que la caché guardaba de ella se va con ella: si no, sin red se
+      // podría releer (2026-12-07). Antes de volver a pedir la lista.
+      await purgarCachesDeLaApi()
       await loadSessions()
     } catch {
       addToast({
@@ -138,6 +143,7 @@ export default function StudentSidebarV3({
         message: 'Conversación eliminada definitivamente',
       })
       if (params.id === pendingDelete.id) navigate('/home')
+      await purgarCachesDeLaApi() // Como al ocultarla (2026-12-07).
       await loadSessions()
       setPendingDelete(null)
     } catch {
@@ -154,10 +160,15 @@ export default function StudentSidebarV3({
     loadSessions()
   }, [loadSessions])
 
+  // Sin red, al abrir la aplicación, las preferencias no se pueden leer y no se
+  // sabe si el historial está encendido. Si el navegador guarda la lista de la
+  // cuenta (`offlineReread`), se muestra esa lista, que es lo que promete el
+  // aviso de «Sin conexión», en vez de decir «Historial desactivado» (2026-12-07).
+  // Al volver la red manda la preferencia.
   const historyEnabled =
     preferences && typeof preferences.save_history === 'boolean'
       ? preferences.save_history
-      : saveHistoryEnabled
+      : offlineReread || saveHistoryEnabled
 
   function handleNewSession() {
     // Lazy session creation (2026-05-23): el sidebar "Nueva sesión"
@@ -214,6 +225,11 @@ export default function StudentSidebarV3({
           zIndex: 30,
           transition: mobileDrawer ? undefined : `width ${COLLAPSE_DURATION}ms var(--ease-out)`,
           fontFamily: 'var(--font-sans)',
+          // Sin conexión, el aviso de `OfflineBanner` (fijo abajo, por encima)
+          // tapaba el pie de la barra: el menú de la cuenta, con Ajustes y
+          // Cerrar sesión, no se podía pulsar (2026-12-07). Como el <main>,
+          // la barra reserva su alto; con red la variable no existe y vale 0.
+          paddingBottom: 'var(--offline-banner-h, 0px)',
           // NOTE: NO overflow:hidden here. The floating collapse toggle
           // overflows 12px to the right (right: -12px) and must remain
           // visible. Internal overflow is handled per-section (sessions

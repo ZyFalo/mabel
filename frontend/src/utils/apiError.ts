@@ -79,3 +79,14 @@ export function formatApiError(err: unknown, fallback: string): string {
 export function estadoDeError(err: unknown): number | undefined {
   return (err as { response?: { status?: number } })?.response?.status
 }
+
+/**
+ * Si la petición no llegó al servidor porque no hay red: sin conexión, el
+ * nombre que no resuelve, la conexión rechazada (axios lo marca `ERR_NETWORK`,
+ * y no hay respuesta). No cuenta un plazo agotado (`ECONNABORTED`), que pudo
+ * deberse a lo que hacía el servidor con la petición.
+ */
+export function esFalloDeRed(err: unknown): boolean {
+  const e = err as { response?: unknown; code?: unknown } | null | undefined
+  return !!e && e.response === undefined && e.code === 'ERR_NETWORK'
+}

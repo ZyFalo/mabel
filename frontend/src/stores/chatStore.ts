@@ -20,6 +20,7 @@ import type {
 } from '../api/tipos'
 import { READ_REQUEST_TIMEOUT_SECONDS } from '../constants/llmWait'
 import { RECORDATORIO_DEL_SOS } from '../constants/recordatorioDelSos'
+import { usePreferencesStore } from './preferencesStore'
 import { useToastStore } from './toastStore'
 
 /**
@@ -249,6 +250,17 @@ export const useChatStore = create<ChatState>((set) => ({
     // sola transacción (backend atómico). Si solo viene el primer
     // mensaje, se llama sin checkinPayload y la sesión nace
     // limpia para que el primer POST /messages la pueble.
+    //
+    // Si se entró sin red a releer el historial, las preferencias están sin
+    // confirmar (`offlineReread`), y el chat las necesita: el historial, el
+    // check-in, la voz. Se confirman antes de empezar; si no se puede, falla
+    // como sin red y quien llamó lo dice (2026-12-07).
+    if (usePreferencesStore.getState().offlineReread) {
+      await usePreferencesStore.getState().loadPreferences(READ_REQUEST_TIMEOUT_SECONDS * 1000)
+      if (!usePreferencesStore.getState().hasPreferences) {
+        throw new Error('Las preferencias no se pudieron confirmar')
+      }
+    }
     const body: DatosDeSesionNueva = {}
     if (opts?.topicHint) body.topic_hint = opts.topicHint
     if (opts?.checkinPayload && Object.keys(opts.checkinPayload).length > 0) {
@@ -402,6 +414,19 @@ export const useChatStore = create<ChatState>((set) => ({
     content: string,
     opts?: { voiceMode?: boolean; reintento?: boolean },
   ) => {
+    // Releyendo sin red, las preferencias están sin confirmar (`offlineReread`).
+    // Antes de enviar se confirman, como al empezar una conversación: así, si el
+    // historial está apagado, el aviso de que no se guarda ya está a la vista
+    // (2026-12-07). Si no se puede, no se envía, y la pantalla devuelve el texto.
+    if (usePreferencesStore.getState().offlineReread) {
+      await usePreferencesStore.getState().loadPreferences(READ_REQUEST_TIMEOUT_SECONDS * 1000)
+      if (!usePreferencesStore.getState().hasPreferences) {
+        throw new MensajeNoEnviado(
+          'No pudimos enviar tu mensaje. Revisa tu conexión e inténtalo de nuevo.',
+          0,
+        )
+      }
+    }
     // Sin historial, lo hablado solo existe aquí: los turnos firmados del
     // hilo viajan como `contexto` para que Mabel lo recuerde (2.bis del
     // diseño). Con historial no hay firmas y no se manda nada: la memoria es

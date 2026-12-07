@@ -6,6 +6,7 @@ import ConfirmDeleteSessionModal from '../components/chat/ConfirmDeleteSessionMo
 import HeartRating from '../components/chat/HeartRating'
 import { useToastStore } from '../stores/toastStore'
 import { salirDeUnaConversacionInaccesible } from '../utils/guardianDeConversacion'
+import { purgarCachesDeLaApi } from '../utils/sesionEnElDispositivo'
 import {
   ArrowLeft,
   Calendar,
@@ -146,6 +147,13 @@ export default function SessionDetail() {
     setDeleteSubmitting(true)
     try {
       await eliminarSesion(id)
+      // Lo que la caché guardaba de ella se va con ella, y la lista se vuelve a
+      // pedir sin ella: si no, sin red se podría releer (2026-12-07).
+      await purgarCachesDeLaApi()
+      void useChatStore
+        .getState()
+        .loadSessions()
+        .catch(() => {})
       addToast({
         type: 'success',
         message: 'Conversación eliminada definitivamente',

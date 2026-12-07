@@ -2,7 +2,7 @@ import { FormEvent, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Mail, ArrowLeft, ArrowRight, Check } from 'lucide-react'
 import { pedirEnlaceDeRecuperacion } from '../api/cuenta'
-import { estadoDeError, formatApiError } from '../utils/apiError'
+import { esFalloDeRed, estadoDeError, formatApiError } from '../utils/apiError'
 import AuthShell from '../components/auth/AuthShell'
 import EscudoDeBienvenida from '../components/auth/EscudoDeBienvenida'
 import Input from '../components/settings/primitives/Input'
@@ -27,6 +27,14 @@ export default function ForgotPassword() {
       // o no, así que no revela nada, y decir «te lo enviamos» sería falso.
       if (estadoDeError(err) === 429) {
         setError(formatApiError(err, 'Espera un poco antes de pedir otro enlace.'))
+      } else if (esFalloDeRed(err) && navigator.onLine === false) {
+        // Sin conexión la petición no salió: tampoco revela nada de la cuenta,
+        // y decir «te lo enviamos» sería falso (2026-12-07). Solo si el aparato
+        // sabe que no tiene red: una conexión que se corta después de que el
+        // servidor envió el correo también da un fallo de red, y ahí el enlace
+        // sí salió. Un plazo agotado tampoco entra: pudo deberse a lo que el
+        // servidor hacía con la cuenta.
+        setError('No pudimos enviar la solicitud. Revisa tu conexión e inténtalo de nuevo.')
       } else {
         // Mismo path success que el OK por anti-enumeracion (D-03): el
         // usuario nunca debe poder distinguir "email existe" de "email no

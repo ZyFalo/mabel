@@ -4,6 +4,7 @@ import { FileText, Hand, Lock, ArrowRight } from 'lucide-react'
 import { leerSituacionDelConsentimiento } from '../api/consentimiento'
 import type { SituacionDelConsentimiento } from '../api/tipos'
 import { useAuthStore } from '../stores/authStore'
+import { purgarCachesDeLaApi } from '../utils/sesionEnElDispositivo'
 import AuthShell from '../components/auth/AuthShell'
 import Cargando from '../components/ui/Cargando'
 
@@ -21,7 +22,12 @@ export default function ConsentRequired() {
     leerSituacionDelConsentimiento()
       .then((situacion) => {
         if (situacion.status === 'ok') navigate('/home', { replace: true })
-        else setData(situacion)
+        else {
+          // Sin consentimiento vigente no se relee nada sin red: se borra otra vez lo
+          // que una petición en vuelo pudo guardar después del primer borrado (2026-12-07).
+          void purgarCachesDeLaApi()
+          setData(situacion)
+        }
       })
       .catch(() => setData({ status: 'no_consent' }))
       .finally(() => setLoading(false))

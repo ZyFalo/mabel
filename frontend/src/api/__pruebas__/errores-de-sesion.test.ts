@@ -121,4 +121,31 @@ describe('el interceptor atiende los errores de sesión', () => {
     // La redirección se rearma a los 5 s: se deja rearmada para la siguiente.
     vi.advanceTimersByTime(5000)
   })
+
+  it('un 403 de consentimiento borra las cachés de la API (2026-12-07)', async () => {
+    // Lo que guardan solo se obtuvo con consentimiento: sin borrarlas, la
+    // próxima vez sin red dejarían releerlo a quien ya no lo tiene vigente.
+    vi.useFakeTimers()
+    vi.stubGlobal('location', { pathname: '/home', href: '/home' })
+    const almacen = { delete: vi.fn(async () => true) }
+    vi.stubGlobal('caches', almacen)
+
+    await apiClient
+      .get('/sessions', {
+        adapter: responde(403, { message: 'Consentimiento requerido', consent_status: 'revoked' }),
+      })
+      .catch(() => {})
+
+    expect(almacen.delete).toHaveBeenCalledWith('mabel-sessions-history')
+    vi.advanceTimersByTime(5000)
+  })
+
+  it('otro 403 (rol, cuenta deshabilitada) no borra las cachés', async () => {
+    const almacen = { delete: vi.fn(async () => true) }
+    vi.stubGlobal('caches', almacen)
+
+    await apiClient.get('/sessions', { adapter: responde(403, 'Acceso denegado') }).catch(() => {})
+
+    expect(almacen.delete).not.toHaveBeenCalled()
+  })
 })
